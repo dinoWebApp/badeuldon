@@ -1,92 +1,156 @@
-# T3 — 픽스처 날짜 폭탄 근본 해소 (03 구현)
+# 03_implementation — T3: 회원 삭제 시 결제 기록 비식별 보관 5년 (AUTH-1.5·ADMIN-3·Q33)
 
-소유 파일만 수정: `test/fixtures/invoices.yml` · `test/fixtures/payment_passes.yml` (앱 코드·테스트 코드 변경 0)
+작성: badeuldon-developer-lite (병렬 배치 웨이브 1) · 2026-11-26
 
-## 1. 행별 판별표 — invoices.yml `token_expires_at`
+## 변경 파일 (소유 파일만)
 
-모든 행의 기존 고정값은 `due_on + 60일 end_of_day`(모델 발행 규칙)와 일치. 테스트는 전부
-travel_to 과거 고정 시점(2026-10-12~18, KST)에서 판정하므로 상대 미래값 전환은 논리적으로 안전.
-예외는 아래 "경계 판정" 행.
+| 파일 | 변경 |
+|:--|:--|
+| `db/migrate/20261126090000_create_withdrawn_payment_records.rb` | 신설 |
+| `db/schema.rb` | 이 마이그레이션 반영(전용 dev DB에서 적용 — 아래 주의 참조) |
+| `app/models/withdrawn_payment_record.rb` | 신설 |
+| `app/models/user.rb` | 콜백 1개 + private 메서드 1개만 추가(연관 선언·기존 코드 무변경) |
+| `app/jobs/withdrawn_payment_records/purge_job.rb` | 신설 |
+| `config/recurring.yml` | production·development 1잡씩 2블록 추가 |
+| `test/models/withdrawn_payment_record_test.rb` | 신설 (7테스트) |
+| `test/jobs/withdrawn_payment_records/purge_job_test.rb` | 신설 (4테스트) |
+| `test/jobs/withdrawn_payment_records/recurring_registration_test.rb` | 신설 (1테스트) |
+| `test/services/users/withdrawal_service_test.rb` | "정상 탈퇴" 테스트에 주문 1건 추가 + 보관 단언 추가(기존 단언 유지) |
 
-| 픽스처 행 | 기존 고정값 | 용도·사용 테스트(대표) | 판정 | 새 값 |
-|:--|:--|:--|:--|:--|
-| delta_issued | 2026-11-30 | 유효 링크 표본(최다 사용 — viewer 컨트롤러·시스템·reminders) **+ 만료 경계**: `ViewerControllerTest`가 travel_to("2026-12-01")로 만료 404 기대 | **보류** — 교차 의존(남은 우려 참조) | 고정 유지 + 보류 사유 주석 |
-| delta_overdue | 2026-10-31 | **만료 경계**: `InvoiceTest` "reminders_dispatchable은 만료 링크를 제외한다" — travel_to("2026-10-31 23:00") 포함 / travel_to("2026-11-01") 제외 | **보류** — travel_to 고정이라 날짜 폭탄 아님(영구 재현), 경계 판정에 쓰이므로 규칙상 전환 금지 | 고정 유지 |
-| delta_due_soon | 2026-12-14 | 유효 링크(무효 토큰 매트릭스에서는 void!로 폐기 — 만료일 미관여)·DASH 뱃지 | 상대 전환 | `<%= ACTIVE_TOKEN_EXPIRES_AT %>` |
-| delta_viewed | 2026-12-19 | 유효 링크·열람 상태 | 상대 전환 | `<%= ACTIVE_TOKEN_EXPIRES_AT %>` |
-| delta_promised | 2026-12-24 | 유효 링크·약속(매트릭스에서 regenerate_token! — 만료일 미관여) | 상대 전환 | `<%= ACTIVE_TOKEN_EXPIRES_AT %>` |
-| delta_partially_paid | 2026-12-29 | 유효 링크·부분입금 | 상대 전환 | `<%= ACTIVE_TOKEN_EXPIRES_AT %>` |
-| delta_paid | 2026-11-18(**이미 과거**) | paid 종결 — viewer에서는 위조 파라미터 id로만 사용(`viewer_promises_test`), 링크 유효성 미기대(오늘 기준 이미 만료 상태로 스위트 통과 실측) | 상대 전환(유효 기준 유지) | `<%= ACTIVE_TOKEN_EXPIRES_AT %>` |
-| delta_voided | 2026-11-13(**이미 과거**) | token nil — 만료일 무의미·과거 만료 의미만 | 과거 상대 전환 | `<%= EXPIRED_TOKEN_EXPIRES_AT %>` (=10.days.ago.end_of_day) |
+**주의(db/schema.rb)**: 작업 시점에 T2의 마이그레이션(`20261126050721_add_refused_phone_to_clients`)이
+이미 워크트리에 pending 상태로 있어, 전용 dev DB 마이그레이션 시 `db/schema.rb` diff에
+T2 분(`refused_phone` 컬럼)이 함께 포함된다. T3 신설분은 `withdrawn_payment_records` 테이블
++ `version: 2026_11_26_090000` 승격뿐이다 — 통합 단계(3-S)에서 자연 해소.
 
-`ACTIVE_TOKEN_EXPIRES_AT = 30.days.from_now.end_of_day` — 파일 상단 ERB 상수로 정의(로드 시점 Rails TZ=KST 평가, TIME-1 오프셋 유지).
+## 마이그레이션 전문
 
-## 2. payment_passes.yml
+```ruby
+class CreateWithdrawnPaymentRecords < ActiveRecord::Migration[8.1]
+  def change
+    create_table :withdrawn_payment_records do |t|
+      # Order의 enum 정수값을 그대로 복사한다(값 의미는 Order 모델 단일 출처).
+      t.integer :product, null: false
+      t.integer :item_type, null: false
+      t.integer :amount, null: false
+      t.integer :status, null: false
+      # 보관 멱등 키 — 원본 주문의 PG 주문번호(식별자가 아닌 주문번호).
+      t.string :pg_order_id, null: false
+      t.string :pg_payment_id
+      t.datetime :order_created_at
+      t.datetime :paid_at
+      t.datetime :refunded_at
+      # 보존 기준일(탈퇴 시각) — 5년 경과분 파기 범위 조회 인덱스.
+      t.datetime :withdrawn_at, null: false
 
-| 행 | 기존 | 용도·사용 테스트 | 판정 | 새 값 |
-|:--|:--|:--|:--|:--|
-| delta_active_pass | 2026-12-30(폭탄 본체) | 6개 테스트 파일이 참조하나 2026-11-26 수정(C-1·X-1)으로 전부 "테스트 안에서 패스 직접 생성"으로 바뀌어 usable 만료일 의존 제거 — 남은 사용처는 존재·목록 렌더뿐(grep 실측, 만료일 단언 0) | 상대 전환 | `expires_at: <%= 90.days.from_now.end_of_day %>` |
+      t.timestamps null: false
+    end
 
-양 파일 헤더에 "만료·유효 기간은 상대값이다 — 고정 날짜를 새로 넣지 않는다(test-date-time-bombs 패턴 3)" 추가.
+    add_index :withdrawn_payment_records, :pg_order_id, unique: true
+    add_index :withdrawn_payment_records, :withdrawn_at
+  end
+end
+```
 
-## 3. 변환 전후 diff 요약
+## 콜백 위치와 prepend 근거
 
-- invoices.yml: 헤더 주석 확장(패턴 3·보류 예외 명시) + ERB 상수 블록 신설 + `token_expires_at` 8행 중 6행 상대 전환(활성 5·과거 1), 2행 고정 보류(주석 포함).
-- payment_passes.yml: 헤더 주석 확장(폭탄 선례 명시) + `expires_at` 상대 전환.
+`app/models/user.rb` — `belongs_to :referred_by_sales_rep` 직후(Association 블록 끝):
 
-## 4. 테스트 실행 결과
+```ruby
+before_destroy :archive_payment_records, prepend: true
+```
 
-지정 파일 6개, `DATABASE_URL=sqlite3:tmp/parallel/T3/test.sqlite3`:
+`prepend: true`가 없으면 `has_many :orders, dependent: :destroy`가 먼저 실행돼 주문이 이미
+지워진 뒤 콜백이 돌고 사본이 0건이 된다. `User.destroy!` 경로는 2개 — 회원 탈퇴
+(`Users::WithdrawalService`, 수정 금지·무변경)와 관리자 계정 삭제(`Admins::AccountPurgeService`,
+수정 금지·무변경)이며 콜백 한 곳으로 두 경로가 공통 보장된다. private
+`archive_payment_records` → `WithdrawnPaymentRecord.archive!(self)` — Model→Model 참조만
+(서비스 호출 없음, §4.2 준수). 같은 트랜잭션 안에서 실행되므로 destroy 실패·롤백 시 보관 행도
+원복된다(테스트 ⑧로 고정).
+
+## 멱등 구현 방식 (테스트 근거)
+
+`insert_all(..., unique_by:)`의 SQLite 지원 여부에 의존하지 않고 **사전 제외 방식**을 택했다:
+
+```ruby
+already_archived = where(pg_order_id: user.orders.select(:pg_order_id)).pluck(:pg_order_id)
+rows = user.orders.where.not(pg_order_id: already_archived).map { ... }
+return 0 if rows.empty?
+insert_all(rows, record_timestamps: true)
+```
+
+- 유니크 인덱스가 이중 방어(경합 시 `ActiveRecord::RecordNotUnique` — 재시도해도 유니크로 흡수).
+- 테스트: `WithdrawnPaymentRecord.archive!(user)` 두 번 호출 → 두 번째 0건·count 1(모델 테스트 ⑤).
+- 원본 enum 값은 `order.read_attribute(:product)` 등으로 **정수값**을 직접 복사(enum 문자열
+  매핑에 의존하지 않음).
+
+## 컬럼 화이트리스트 대조표 (Q33)
+
+| Order 컬럼 | 보관 테이블 | 비고 |
+|:--|:--|:--|
+| product / item_type / amount / status | O (int) | enum 정수값 그대로 |
+| pg_order_id | O (유니크) | 주문번호 — 멱등 키·식별자 아님 |
+| pg_payment_id | O | PG 결제번호 |
+| created_at | O → order_created_at | |
+| paid_at / refunded_at | O | |
+| withdrawn_at | O (not null) | 보존 기준일 = 탈퇴 시각 |
+| **user_id** | **X** | 회원 식별자 — 테스트로 부재 단언 |
+| **pg_billing_key** | **X** | 빌링키 |
+| **metadata** | **X** | 구매자 정보(invoice_id 등) 포함 가능 |
+| **refund_reason** | **X** | 자유 텍스트 |
+| 이메일·이름·전화번호 등 User 컬럼 | **X** | 테스트로 보관 행 문자열 컬럼에 개인정보 문자열 부재 단언 |
+
+## enum 공유 방식
+
+Order의 enum 리터럴을 동일 값으로 선언하고 주석으로 "Order 모델이 단일 출처 — 값 변경 시
+양쪽 동기화 필수"를 명시했다(`Order.products` 해시 참조 공유보다 autoload·마샬링 이슈가 없는
+단순한 방식). 접두어 충돌 없음(`product`·`status`·`item_type`).
+
+## 테스트 결과
 
 ```
-test/models/invoice_test.rb  test/controllers/viewer_controller_test.rb
-test/models/payment_pass_test.rb  test/controllers/app/billings_controller_test.rb
-test/controllers/viewer_promises_test.rb  test/controllers/app/profiles_controller_test.rb
-→ 139 runs, 838 assertions, 0 failures, 0 errors, 0 skips
+DATABASE_URL=sqlite3:tmp/parallel/T3/test.sqlite3 bin/rails test \
+  test/models/withdrawn_payment_record_test.rb \
+  test/jobs/withdrawn_payment_records test/services/users
+→ 27 runs, 237 assertions, 0 failures, 0 errors, 0 skips
 ```
 
-- 1차 실행(3 failures): delta_issued를 상대 전환해 viewer 만료 경계 2건 실패 → 보류로 복귀해 해소. 나머지 1건(IPv6 45자, viewer_controller_test:147)은 T2가 소유하는 IP 헬퍼 변경 진행 중 재결합으로 판단 — 2차 실행에서는 자연 해소(T2 결과에 좌우됨, 본 태스크 범위 밖).
+- 모델 7: ① 상태 4종(paid·pending·failed·cancelled) 섞은 주문 N건 → N건 보관·전 컬럼 일치
+  (prepend 누락 시 이 테스트가 깨진다 — 주석 명시) ② 컬럼 화이트리스트 + 개인정보 문자열 부재
+  ③ 원본 Order 연쇄 삭제 유지 ④ 주문 0건 → 보관 0건 ⑤ 멱등 ⑥ expired 경계(4y364d 유지·
+  5y+1s 만료, travel_to) ⑧ 트랜잭션 롤백 원복
+- 잡 4: 5년 경과만 삭제·경계 ±1초·재실행 멱등·로그 건수만(주문번호 값 부재)
+- recurring 등록 대조 1: production·development 04:35 KST
+- 서비스: 탈퇴 뒤 Order 0건 + 보관 사본 2건(product·item_type·amount·status·withdrawn_at 일치,
+  화이트리스트 컬럼 부재) — 기존 단언 전부 유지
 
-## 5. 보류 행과 사유
+**교훈(재현 방지)**: 디버그용 runner가 전용 test.sqlite3에 커밋한 잔여 행이 테스트를 오염시킨
+실측이 있었다(깨끗한 DB에서는 전부 통과). 병렬 전용 DB 재생성은 파일 삭제 후 `db:create db:migrate`.
+또한 이 minitest에서 `assert_equal(nil, nil)`이 "Use assert_nil" 힌트 예외로 실패 처리되므로
+nullable 비교는 nil 분기로 작성했다.
 
-1. **delta_issued (2026-11-30)** — 근본 해소가 **테스트 수정 없이는 불가능한 교차 의존**:
-   - `ViewerControllerTest`("만료된 토큰…404"·"무효 토큰 4종 본문 동일")는 travel_to("2026-12-01")로 이 픽스처의 만료를 **경계 판정**에 쓴다 → 만료일이 2026-12-01보다 과거여야 영구 통과.
-   - 반면 시스템 테스트(`viewer_test`·`viewer_promise_test`·`viewer_refusal_test`)는 travel 없이 wall-clock에서 유효 링크로 쓴다 → 만료일이 영구 미래여야 함.
-   - 단일 픽스처로 양립 불가. 현 고정값은 **2026-11-30까지는 통과, 2026-11-30 이후 시스템 테스트 3파일이 실패하는 진짜 폭탄** — 해소는 테스트 수정이 필요해 금지 규칙상 보류.
-   - **권장 후속(3-S 또는 별도 위임)**: viewer 컨트롤러 테스트의 만료 경계를 `delta_overdue`(이미 과거 경계용으로 확정된 행)로 옮기거나, 테스트 내 `travel_to(invoices(:delta_issued).token_expires_at + 1.minute)` 상대화 → 그 뒤 delta_issued를 상대값으로 전환.
-2. **delta_overdue (2026-10-31)** — `InvoiceTest`가 travel_to 고정 시점에서 양방향 경계 판정. travel_to는 오늘 날짜와 무관하므로 폭탄 아님 — 영구 고정 유지가 정답.
+## 정적 검증
 
-## 6. 남은 우려
+- `bin/rubocop <소유 ruby 파일 8개>` → 8 files inspected, no offenses
+  (`config/recurring.yml`을 rubocop에 직접 넘기면 Ruby 파서로 구문 오류가 나는데 이는 yml
+  강제 파싱의 오탐 — `bin/ci` 전체 스캔 대상이 아니어도 무해)
+- `bin/rails zeitwerk:check` → Otherwise, all is good!
+- `git status --short`: 소유 파일 + 다른 태스크(T1·T2·공유 문서) 변경만 확인 — 타인 소유 파일 무수정
 
-- delta_issued 폭탄은 **2026-11-30에 터진다**(시스템 테스트 viewer 3파일). 본 배치 7-S 전체 테스트가 그 전에 실행된다면 통과하지만, 병합 전에 위 권장 후속을 반영할 것을 강력 권고.
-- `test/fixtures/invoices.yml`의 `due_on`·`issued_at` 등 나머지 고정 날짜는 travel_to 기준일(2026-10-12) 앵커로 쓰이므로(패턴 2 교훈) 이번 범위에서 의도적으로 유지.
-- viewer_controller_test의 IPv6 실패 1건은 T2 소유 — 본 태스크와 무관하나 최종 3-S에서 T2 결과 확인 필요.
-- zeitwerk:check는 ERB 픽스처 문법을 검증하지 않아 미실행 — 대신 테스트 실행에서 픽스처 로드 오류 0으로 확인.
+## 운영 조회 예시 (runner — 건수·집계만)
 
-## 후속 — delta_issued 폭탄 해소·재발 방지 가드
+```bash
+bin/rails runner 'puts WithdrawnPaymentRecord.count'                          # 보관 총 건수
+bin/rails runner 'puts WithdrawnPaymentRecord.expired.count'                  # 5년 경과(파기 예정)
+bin/rails runner 'puts WithdrawnPaymentRecord.group(:item_type).count'        # 품목별 집계
+bin/rails runner 'WithdrawnPaymentRecords::PurgeJob.perform_now'              # 수동 파기(건수 반환)
+```
 
-### 변경 내용
-1. **viewer_controller_test.rb** (후속 소유 허가분) — 만료 경계 travel_to 2곳을 픽스처 상대 시각으로 교체:
-   - L258 주석 갱신("만료 2026-11-30 23:59:59" → "만료 = 만기일 + 60일 end_of_day (상대값)"), L260 `travel_to(Time.zone.parse("2026-12-01 09:00"))` → `travel_to(invoice.token_expires_at + 1.minute)`
-   - L311 `travel_to(Time.zone.parse("2026-12-01 09:00"))` → `travel_to(expired.token_expires_at + 1.minute)`
-   - 단언(404·VIEW-6 문구·상태 불변·본문 동일)은 불변.
-2. **invoices.yml** — `delta_issued.token_expires_at` → `<%= ACTIVE_TOKEN_EXPIRES_AT %>`. "변환 보류" 4줄 주석 삭제, 한 줄 주석으로 교체("활성 링크 — 상대값, travel 없는 시스템 테스트가 유효 링크로 사용"). 헤더 예외 문장은 기존대로 delta_overdue만 고정 예외(정정 불요 — 이미 그렇게 기술돼 있었음).
-3. **test/fixtures_no_future_date_test.rb 신설** — `test/fixtures/*.yml` 전수(동적 Dir): 줄 단위 ERB 블록(`<%…%>`, 여러 줄 헤더 포함) 추적 후 ERB 밖에서 `20\d{2}-\d{2}-\d{2}` 리터럴 추출 → `Date.parse` → `Date.current` 초과 시 파일·라인·날짜 나열로 실패. `# fixtures_no_future_date` 인라인 마커 줄은 제외(사유 명시 요건). wall-clock 실행, travel 없음.
+개별 건 조회는 pg_order_id로만 가능하다(회원 역참조 불가 — 비식별 설계).
 
-### 조사 결과 — 픽스처 미래 고정 리터럴 전수(2026-11-26 기준)
-- 전체 `test/fixtures/*.yml` ERB 블록 밖 날짜 리터럴 전수 조사 → **미래 고정 리터럴 0건**(invoices.yml 최대값 2026-11-11 due_on·payment_passes 0건). 먼 미래("사실상 무기한") 값도 없음 → **인라인 마커 예외 0건**, 가드는 즉시 통과 상태로 신설.
+## 남은 우려 (법무·후속)
 
-### 테스트 결과
-- 단위 6파일(viewer_controller·viewer_refusal·viewer_promises·viewer_promises_rate_limit·invoice_test·가드): **100 runs, 604 assertions, 0 failures**.
-- 시스템 4파일(viewer_test·viewer_refusal·viewer_promise·app_invoice_reminders): **14 runs, 98 assertions, 0 failures**.
-- rubocop(viewer_controller_test·가드): **0 offenses**.
-
-### 보고 — 소유 밖 잔존 의존 (3-S에서 처리 필요)
-- **`test/controllers/app/invoices_controller_test.rb:651-668` "만료 임박·만료 표기는 유효기간 7일 전·경과로 분기한다 (SHARE-2)"** — delta_issued의 만료를 2026-11-30으로 **정확히 고정 의존**: travel_to("2026-11-24")에서 "만료 임박" 배지 + 리터럴 문구 `"2026-11-30까지 열람할 수 있습니다."` 단언, travel_to("2026-12-01")에서 "링크 만료" 단언. delta_issued가 상대값(30일 뒤)이 된 지금 **이 테스트 3단언은 실패한다** — 본 파일은 후속 소유 범위 밖(T2·T4·T5 아님 — 공유)이라 수정하지 않았다. 같은 방식의 상대화 필요: 만료 임박 경계를 `travel_to(invoice.token_expires_at - 6.days)` 등으로, 문구 단언은 `I18n/동적 조립` 또는 `token_expires_at.strftime` 보간으로 교체.
-- 그 밖의 `2026-11-30`·`2026-12-01` grep 히트는 구독 current_period_end(PLAN)·약속일 파라미터·업그레이드 시나리오 등으로 delta_issued와 무관 — 영향 없음.
-
-### 후속 2 — invoices_controller_test 잔존 의존 해소
-- **변경**: `test/controllers/app/invoices_controller_test.rb` "만료 임박·만료 표기는 유효기간 7일 전·경과로 분기한다 (SHARE-2)"(651행) 고정 travel 3곳·리터럴 문구를 픽스처 상대 시각으로 교체 — `travel_to(token_expires_at - 6.days)`(임박)·`+ 1.minute`(경과)·`- 20.days`(정상). 문구 단언은 `expires_on.strftime('%Y-%m-%d')` 보간 — 뷰 헬퍼 `display_date`가 `%Y-%m-%d`(app/helpers/app/base_helper.rb:118)로 확인됨. 임박 판정은 헬퍼가 시각 단위(`expires_at > 7.days.from_now`, InvoicesHelper::LINK_EXPIRY_SOON_DAYS)라 `- 6.days`로 확실히 임박 구간 진입. 단언 의미 불변.
-- **grep 잔존**: `2026-11-30|2026-12-01` 히트는 구독 current_period_end(PLAN)·약속일 파라미터·업그레이드 시나리오 등 delta_issued 무관 값과 가드 테스트의 역사 서술 주석(test/fixtures_no_future_date_test.rb:7-8 — 동작 의존 없음)뿐. 픽스처 yml 0건.
-- **결과**: 지정 5세트(invoices_controller·viewer_controller·invoice_test·가드·test/services/invoices) **123 runs, 746 assertions, 0 failures** · rubocop(invoices_controller_test) 0 offenses.
-- **완결**: delta_issued 날짜 폭탄(2026-11-30 발화 예정) 근본 해소 — 3개 테스트 파일 전부 픽스처 상대값 기준으로 전환, 재발 방지 가드 상시 가동.
+1. **보존 범위·식별 불가능성의 법적 충분성은 법무 확인 권장**(Q33 원문과 동일 — 코드·방침 정합만 보장).
+   티켓(분쟁 3년)·발송 기록 보존은 미구현(PRD AUTH-1.5 "알려진 한계" ⑤⑥).
+2. 탈퇴 뒤에는 원본 주문이 없으므로 관리자 환불 실행·재발급 불가 — PG 콘솔 수동(이미 방침에 고지).
+3. 보관 테이블의 `pg_payment_id`는 PG 조사 시 결제 건 역조회 키다(개인정보 아님으로 판단 — 법무 확인 여지).
+4. SALES 월 정산·재가입 혜택 등 AUTH-1.5 "알려진 한계" ①②는 본 태스크 범위 밖(PRD 기록됨).

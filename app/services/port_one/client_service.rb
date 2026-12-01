@@ -47,6 +47,13 @@ module PortOne
                       channelKey: channel_key, customer: { id: customer_id } })
     end
 
+    # 빌링키 조회 — 카드 등록 저장 전 BillingKeyVerifier가 포트원 서버 응답으로만 빌링키를
+    # 확정하도록 한다(PLAN-5 2026-12-01 — SDK 리다이렉트 값 단독 저장 금지).
+    def get_billing_key(billing_key:, store_id: default_store_id)
+      request(method: :get,
+              path: "/billing-keys/#{escape(billing_key)}?storeId=#{escape(store_id)}")
+    end
+
     # 자동결제 차감(정기결제) — Plus 월 구독 갱신. payment_id는 서버가 채번한 주문 번호
     # (pg_order_id)를 그대로 쓰며, 포트원이 이 ID로 중복 차감을 거부한다(멱등).
     # 응답은 결제 결과 스냅샷({ payment: {...} } — Order.metadata 보관).

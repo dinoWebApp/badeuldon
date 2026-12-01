@@ -73,6 +73,8 @@ class RecurringInvoiceTest < ActiveSupport::TestCase
     schedule = build_schedule(day: 28)
     schedule.save!
     travel_to(Time.zone.parse("2026-11-28 07:00")) do
+      # 커서 기준은 구값(next_issue_on) — save!의 초기화는 실제 오늘 기준이라 당일 발행 상태를 명시한다
+      schedule.update!(next_issue_on: Date.current)
       schedule.advance!(issue_invoice)
       assert_equal Date.new(2026, 11, 28), schedule.last_issued_on
       assert_equal Date.new(2026, 12, 28), schedule.next_issue_on  # 월 경계 — 28일은 항상 존재

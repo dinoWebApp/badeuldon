@@ -188,7 +188,7 @@ class FPlanReviewFixHttpTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_redirected_to app_billing_path
-    assert_match(/발급 토큰/, flash[:alert])
+    assert_match(/카드 등록 정보가 없습니다/, flash[:alert])
     assert_predicate subscription.reload, :active? # 해지로 이어지지 않는다
     assert_predicate subscription, :plus?
   end

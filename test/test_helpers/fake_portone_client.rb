@@ -20,6 +20,22 @@ class FakePortOneClient
       channel: { type: live ? "LIVE" : "TEST" }, currency: currency }
   end
 
+  # 빌링키 조회(get_billing_key) 응답 조립 헬퍼 — 2026-12-01 운영 실측 응답(심볼 키)을 그대로
+  # 재현한다. channelGroup은 스펙과 달리 실응답에 없어 포함하지 않고, status는 "ISSUED"다.
+  # 인자로 준 값으로 만들 뿐 응답에 빠진 필드를 자동으로 채우지 않는다 — 빌링키 검증
+  # (PortOne::BillingKeyVerifier)이 실제 응답 형태 그대로 통과·실패하는지를 고정하는 용도다.
+  def self.issued_billing_key(billing_key:, customer_id:, channel_key:, channel_type: "TEST")
+    { status: "ISSUED", billingKey: billing_key, merchantId: "merchant_fake",
+      storeId: "store_fake", methods: [ { type: "CARD", card: {} } ],
+      channels: [ { type: channel_type, id: "channel_fake", key: channel_key,
+                   name: "채널", pgProvider: "INICIS_V2", pgMerchantId: "merchant_fake" } ],
+      customer: { id: customer_id, name: "홍길동", email: "test@example.com",
+                  phoneNumber: "01000000000" },
+      issueId: "issue_fake", issueName: "받을돈 정기결제 등록",
+      requestedAt: "2026-12-01T06:43:14Z", issuedAt: "2026-12-01T06:44:05Z",
+      pgBillingKeyIssueResponses: [] }
+  end
+
   attr_reader :calls
 
   # 메서드별 기본 성공 응답(Hash)과 raise_on 예외(Exception 인스턴스)를 주입한다.
@@ -29,9 +45,10 @@ class FakePortOneClient
                  charge_billing_key: { payment: { id: "payment_fake_1", status: "PAID" } },
                  get_payment: { id: "payment_fake_1", status: "PAID" },
                  cancel_payment: { cancellation: { status: "SUCCEEDED" } },
+                 get_billing_key: { billingKey: "billing_key_fake_1", status: "ISSUED" },
                  raise_on: {})
     @responses = { confirm_payment:, issue_billing_key:, charge_billing_key:,
-                   get_payment:, cancel_payment: }
+                   get_payment:, cancel_payment:, get_billing_key: }
     @raise_on = raise_on
     @calls = Hash.new { |hash, key| hash[key] = [] }
   end
@@ -54,6 +71,12 @@ class FakePortOneClient
 
   def get_payment(payment_id:, store_id: nil)
     record(:get_payment, payment_id:, store_id:)
+  end
+
+  # 조회 전용 — 테스트가 준 응답 해시를 그대로 돌려준다(자동 보강 없음 — 검증기 테스트가
+  # 실제 응답 형태를 그대로 다룬다).
+  def get_billing_key(billing_key:, store_id: nil)
+    record(:get_billing_key, billing_key:, store_id:)
   end
 
   def cancel_payment(payment_id:, reason:, store_id: nil)

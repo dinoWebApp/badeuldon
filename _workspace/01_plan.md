@@ -1,91 +1,96 @@
-# 01_plan — 병렬 배치(절약): 남은 후속 — 판단 위임 (2026-11-26, lite 모드·parallel)
+# 01_plan.md — 카드 등록 콜백이 포트원 SDK의 `billingKey` 응답을 처리하도록 수정
 
-## 배경
+- 요청: `/badeuldon_orchestrator_lite` "카드 등록 콜백이 포트원 SDK의 billingKey 응답을 처리하도록 수정(PLAN-5·런칭 체크리스트 §7 52)" (2026-12-01)
+- 파이프라인: **Full** (0→1→✋→2→3→4→5→(6)→7→8→9) · 실행 모드: **절약** (developer-lite / reviewer-lite / tester-lite)
+- 규모 판정 근거: 돈 경로(빌링키 저장)의 로직 수정이면서 앱 파일 6개(컨트롤러·서비스·클라이언트·검증기 신설·JS·뷰 주석)·테스트 5개+를 건드리고, PRD에 구현 확정 문단이 필요하며, 실행 검증(부트·경로 응답)이 필요하다.
 
-사용자: "남은 후속을 알아서 판단해서 진행해주세요. 현재 운영 서버의 계정들은 100프로 테스트 계정들입니다. 관련 정보들은 다 삭제해도됩니다."
+## 1. 배경 — 운영 실측(2026-12-01)
 
-### 사용자 발언으로 해소된 것 (문서 반영 — 코드 변경 없음)
-1. **결정 필요 ①(약관 제11조 당일 시행 vs 제14조 30일 공지) → 해소.** 운영 회원 9개가 전부 테스트 계정이므로 "개정 전 약관으로 계약한 실제 회원"이 없다 — 2026-11-26 당일 공고·시행과 부칙 문장("정식 오픈 전 공고·같은 날 시행, 이후 개정은 제14조 ②")이 그대로 유효하다. 약관 수정 없음. 런칭 테스트 문서 §1-7·체크리스트 §8-6을 "확인 완료"로 갱신한다.
-2. **운영 테스트 계정·데이터 삭제 — 지금은 실행하지 않는다.** 삭제 허용은 받았지만(되돌릴 수 없는 운영 데이터 삭제) 런칭 테스트 계획이 기존 Plus 계정을 U1-C로 쓰고 있어 지우면 테스트 준비가 깨진다. 런칭 테스트의 정리 단계(`LAUNCH_TEST_CHECKLIST.md` §6) 또는 별도 요청 때 실행하는 것이 맞다고 판단했다.
+- 15:44 사용자가 iPhone Safari에서 U1-N으로 「카드 등록하기」 → KG이니시스 모바일 결제창에서 **인증서 요구 없이**(카드 번호·유효기간·생년월일만 입력 — 카드 비밀번호 없음) 빌링키가 발급됐다. 운영 웹 로그: `Started GET "/app/subscription/card_callback?billingKey=<48자>&transactionType=ISSUE_BILLING_KEY"`.
+- 그런데 화면에는 `"카드 인증 정보(발급 토큰)가 없습니다"`가 뜨고 구독의 `pg_billing_key`는 그대로 빈 값이다(요금제 "카드 등록: 미등록"). 발급된 키는 포트원에는 남아 있다(아래 §2-4 실측 — `status "ISSUED"`).
+- 원인: `App::SubscriptionsController#issue_token`은 `params[:issue_token]`·`params[:billingIssueToken]`만 읽고, `Subscriptions::UpgradeService#register_card`는 토큰이 없으면 거부하며, `PortOne::ClientService#issue_billing_key`는 `POST /billing-keys/confirm`(토큰 교환)만 부른다. JS 폴백(`portone_billing_controller.js:61`)도 `response.billingIssueToken ?? ""`를 넘긴다. **SDK의 기본 응답은 `billingKey`다.**
+- PC에서는 KG이니시스 정책(결제창 빌링키 발급 시 PC 공인인증 필수) 때문에 인증서 없이는 발급 자체가 불가해 이 결함이 가려져 있었다(체크리스트 §7 51 — 별건·결정 대기). 이번 수정은 §7 52만 다룬다.
+- 자동 테스트가 놓친 이유: SDK·리디렉션의 실제 응답 형태를 다루는 테스트가 없었다(대역·테스트가 토큰 경로만 가정). 11-25 결제 확정 검증 사고와 같은 유형.
 
-### 오케스트레이터 판단 — 이번 배치에 넣을 것 (코드)
-직전 두 배치의 완료 보고가 남긴 후속 중 **코드로 바로 되고 리스크가 관리 가능한 것** 4건.
+## 2. 직접 확인한 외부 사실 (오케스트레이터가 원문·실측으로 확인 — 지시서에 그대로 쓴다)
 
-| ID | 태스크 | Rule ID | 규모 | 왜 하는가 |
-|:--|:--|:--|:--|:--|
-| T1 | **감사 로그 IP — 서비스 계층 12곳 보완**: 서비스가 감사를 남길 때 컨트롤러의 `ClientIp.of(request)` 값을 전달받아 기록 | ADMIN-2·Q32 | Standard | 오후 배치 T2에서 컨트롤러 계층은 통일했으나 서비스 계층(`payments/record_service`·`admins/{role,member_admin,account_purge}_service`·`orders/refund_service`)은 IP가 비어 있다 |
-| T2 | **수신 거부 레거시 nil 폴백 제거**: `refused_phone`이 없는 거부 행을 상속 원천으로 보던 방어 경로를 없애고, 테스트의 단독 마킹을 헬퍼로 통일 | VIEW-7·Q30 | Small | 운영엔 nil 행이 없고(T4 소급) 폴백은 "우회 마킹이 옛 한계를 부활시켜도 통과시키는" 기술 부채 — 리뷰가 2단계 제거를 권고 |
-| T3 | **탈퇴·계정 삭제 시 결제 기록 비식별 보관(5년)**: 회원 행이 삭제될 때 주문(결제·환불)의 **식별 불가능한 사본**을 별도 테이블에 남기고 5년 뒤 파기 | AUTH-1.5·ADMIN-3, 개인정보방침 §3 | Standard+마이그레이션 1건 | 결정 필요 ②(법정 5년 보존 vs 탈퇴 시 삭제)의 구현 — 오후 보고에서 "주문을 식별 불가능하게 바꿔 보관"을 권장했던 안. 방침 §3이 이미 "계약·결제 기록 5년 보존"을 예외로 못박고 있어 코드가 방침을 따르게 한다 |
-| T4 | **기술 부채 2건**: 픽스처 가드 강화(ERB와 같은 줄에 섞인 날짜·슬래시·점 날짜도 탐지) + 대시보드 서비스 헤더 주석 2중화 정리 | (테스트 자산) | Fast | 리뷰 O-2·메모 |
+1. **포트원 브라우저 SDK 스키마 원문** (`https://developers.portone.io/schema/browser-sdk.yml`, `IssueBillingKeyResponse`): "리디렉션 없이 빌링키 발급 UI가 표시된 경우 반환값" — 필드 `transactionType: "ISSUE_BILLING_KEY"`, `billingKey`(**빌링키 — 필수**, "수동 승인 사용시 'NEEDS_CONFIRMATION'으로 전달됩니다"), `billingIssueToken`(**선택** — "수동 승인 사용시 수동 승인 API 호출에 필요한 토큰입니다"), `code`, `message`. 즉 `billingIssueToken`은 수동 승인 모드에서만 나온다.
+2. **SDK 번들(`cdn.portone.io/v2/browser-sdk.js`)의 리디렉션 조립 코드(원문)**:
+   `for (let [u, m] of Object.entries(r)) d.searchParams.set(u, m); d.searchParams.set("billingKey", f.billingKey), f.billingIssueToken && d.searchParams.set("billingIssueToken", f.billingIssueToken), f.code && d.searchParams.set("code", f.code), f.message && d.searchParams.set("message", f.message), f.pgCode && …("pgCode"), f.pgMessage && …("pgMessage")`
+   → 리디렉션 쿼리는 **성공: `billingKey`(+`transactionType`)**, 수동 승인 모드면 `billingKey=NEEDS_CONFIRMATION`과 `billingIssueToken`, **실패·취소: `code`·`message`·`pgCode`·`pgMessage`** (`errorCode`/`errorMessage`라는 이름은 없다).
+3. **서버 REST API(포트원 공식 OpenAPI v2 원문)**:
+   - `GET /billing-keys/{billingKey}?storeId=` — 빌링키 단건 조회. 200 응답은 `oneOf` [빌링키 삭제 완료 상태 건(`deletedAt` 필수) | 빌링키 발급 완료 상태 건(`deletedAt` 없음)]. 공통 필드: `status`, `billingKey`, `merchantId`, `storeId`, `methods[]`, `channels[]`(항목 `{ type: "채널 타입", id, key, name, pgProvider: "PG사 결제 모듈", pgMerchantId }` — required `type`·`pgProvider`·`pgMerchantId`), `customer{ id, name, email, phoneNumber, … }`, `customData`, `issueId`, `issueName`, `requestedAt`, `issuedAt`, `channelGroup{ id, name, isForTest }`, `pgBillingKeyIssueResponses[]`. `status`의 enum은 스펙에 없다.
+   - `POST /billing-keys/confirm` — 빌링키 발급 수동 승인. 본문 `storeId?`, `billingIssueToken`(필수), `isTest?`, `skipWebhook?`. 200 응답 `billingKey`(필수). (기존 `issue_billing_key`와 일치.)
+4. **실제 응답 실측(운영, 15:44에 발급된 키로 읽기 전용 조회 — 값은 출력하지 않음)**:
+   - 최상위 키(심볼): `[:status, :billingKey, :merchantId, :storeId, :methods, :channels, :customer, :issueId, :issueName, :requestedAt, :issuedAt, :pgBillingKeyIssueResponses]` — **`channelGroup`은 응답에 없다(스펙과 다름 → 검증에 쓰지 않는다)**.
+   - `status = "ISSUED"`, `issuedAt = "2026-12-01T06:44:05Z"`, `requestedAt = "2026-12-01T06:43:14Z"`, `deletedAt` 키 없음.
+   - `customer = { id, name, email, phoneNumber }`, `customer.id == 구독.pg_customer_key` → true.
+   - `channels`는 배열 1건: `{ type: "LIVE", id, key, name, pgProvider: "INICIS_V2", pgMerchantId }`, **`key == PortOne::ChannelKey.billing` → true**.
+   - `issueName = "받을돈 정기결제 등록"`, `methods = [{ type, card }]`.
+5. **클라이언트 파싱 규칙**: `PortOne::ClientService#parse`는 `JSON.parse(symbolize_names: true)` — 응답 해시의 키는 심볼이다(`PaymentVerifier` 주석의 전제와 같음).
 
-### 판단상 이번 배치에서 **빼는 것**
-| 후속 | 빼는 이유 |
-|:--|:--|
-| 시작 09시 좁은 창 회원의 **전날 사전통보** | 알림톡 템플릿 문구("오늘 … 발송 예정")가 내일 발송과 맞지 않아 **새 템플릿 등록·솔라피 검수**(외부 서비스·검수 주기)가 필요한 제품 변경 — 자동 배치로 진행할 성격이 아님. 현행은 대시보드 카드가 취소 창을 제공(PRD REM-11 기록) |
-| 대시보드 후보별 쿼리 수 최적화 | 후보가 날짜 범위로 좁혀져 실영향이 작고, 발송 심장부(`DispatchService`)에 배치 조회 경로를 추가하는 리스크가 큼 |
-| 티켓(분쟁 처리) 기록 3년 보관 | 티켓 본문은 개인정보를 품어 비식별화 기준 설계가 필요(법무) — T3는 구조화된 결제 기록으로 한정 |
-| 운영 테스트 계정 삭제 | 위 2번 |
+## 3. 설계 (구현 지침)
 
-## 병렬 안전 판정 (§6.14 3조건)
+- **컨트롤러** `App::SubscriptionsController#update`(GET `/app/subscription/card_callback`):
+  - 입력 3종: `params[:billingIssueToken]`(또는 기존 `params[:issue_token]`) / `params[:billingKey]` / `params[:code]`+`params[:message]`.
+  - 우선순위: **토큰이 있으면 토큰 경로, 없으면 `billingKey` 경로**. 둘 다 없으면 실패 안내(아래)로 요금제에 303.
+  - 실패·취소 리디렉션(`code`가 있고 키·토큰이 없음): `alert: "카드 등록이 완료되지 않았습니다 (#{message})"` — message가 없으면 code. 토큰·키·code 모두 없으면 기존 문구 "카드 인증 정보(발급 토큰)가 없습니다"를 쓸 수 있으나, 더 읽기 쉬운 "카드 등록 정보가 없습니다. 다시 시도해 주세요"로 바꿔도 좋다(둘 중 하나를 테스트로 고정).
+  - 서비스 호출 인자: `Subscriptions::UpgradeService.new(user: Current.user, action: :register_card, billing_key:, issue_token:).call`. 액션 본문 10줄 이내·Strong Parameters는 `params.expect`를 쓰지 않아도 되는 단일 값 읽기(`params[:x].presence`) 관례 유지.
+- **서비스** `Subscriptions::UpgradeService#register_card`:
+  1. 키 확보 — `billing_key`가 비어 있고 토큰이 있으면 `@client.issue_billing_key(issue_token:, channel_key:, customer_id:)`의 `:billingKey`.
+  2. **검증** — `PortOne::BillingKeyVerifier.verify!(info: @client.get_billing_key(billing_key:), customer_id: subscription.pg_customer_key, channel_key: PortOne::ChannelKey.billing, live_channel: PortOne::ChannelKey.live_channel?)`.
+  3. 통과 시에만 `subscription.activate!(billing_key:)`(동작 불변 — 체험 중 등록이면 `status active`, `current_period_end = max(오늘, 체험 종료) + 1개월`).
+  4. 검증 실패·API 오류는 `UpgradeError`(사유만 — 키·토큰 값은 메시지·로그에 넣지 않음) + `Rails.logger.warn`(사유·회원 id만). 구독은 변경하지 않는다(fail-closed).
+- **검증기 신설** `app/services/port_one/billing_key_verifier.rb` (`PortOne::BillingKeyVerifier` — ActiveRecord에 의존하지 않는 순수 Ruby 클래스, `PaymentVerifier` 선례):
+  - `VerificationError(reason:, detail:)`, reasons: `malformed` / `customer_mismatch` / `channel_mismatch` / `env_mismatch` / `deleted` / `key_mismatch`.
+  - 검증(전부 §2-4 실측 형태 기준, 모르는 형태는 전부 실패):
+    ① `info`가 심볼 키 Hash일 것(문자열 키·배열·문자열·nil은 `malformed`) ② `info.dig(:customer, :id)`가 `customer_id`와 같을 것 ③ `info[:channels]`가 Array이고 그 중 `key == channel_key`인 항목이 있을 것 ④ 그 항목의 `type`이 환경 기대값과 같을 것(운영 `LIVE`, 그 외 `TEST` — `live_channel:` 인자로 받음. `PaymentVerifier`의 채널 종류 판정과 같은 기대값) ⑤ `info[:deletedAt]`이 없거나 nil일 것(삭제 완료 변형이면 `deleted`) ⑥ `info[:billingKey]`가 조회한 키와 같을 것.
+  - `channelGroup`·`status` 값은 판정에 쓰지 않는다(실응답에 없음·enum 미공개).
+- **클라이언트** `PortOne::ClientService#get_billing_key(billing_key:, store_id: default_store_id)` — `get_payment`와 같은 형태로 `GET /billing-keys/#{escape(billing_key)}?storeId=#{escape(store_id)}`. `issue_billing_key`(confirm)는 토큰 경로용으로 유지.
+- **JS** `app/javascript/controllers/portone_billing_controller.js`:
+  - Promise 응답에 `code`가 없으면: `response.billingIssueToken`이 있으면 `?billingIssueToken=`, 없으면 `response.billingKey`를 `?billingKey=`로 실어 콜백 URL로 이동(둘 다 없으면 "카드 등록 결과를 확인할 수 없습니다" 안내). 기존 `issue_token` 쿼리는 더 이상 쓰지 않아도 된다(컨트롤러가 수용하므로 남겨도 무해).
+  - 실패 안내 문구를 "카드 등록에 실패했습니다"에서 **"카드 등록이 완료되지 않았습니다 (message ?? code)"**로(사용자가 직접 닫은 경우 — PC 실측 메시지 "사용자가 빌링키 발급을 취소하였습니다").
+  - 주석을 실제 흐름대로 갱신. **import는 importmap 이름만**(`controllers/portone_shared`) — 상대 경로 금지(2026-11-27 운영 결함).
+- **뷰 주석** `app/views/app/billings/show.html.erb` 117~121행의 흐름 주석을 실제와 맞게 갱신(표시 변경 없음). ERB 주석(`<%# %>`) 안에 `%>`·`<% end %>`를 넣지 않는다(2026-11-27 프로필 화면 결함).
 
-| 조건 | 판정 | 근거 |
-|:--|:--|:--|
-| 1. 파일 소유권 분리 | **충족** | 아래 표. 단 **T1·T3이 모두 계정 삭제 경로와 관련**하나 — T1은 서비스 인자(`ip:`)만, T3은 `User` 모델 콜백만 건드려 파일이 겹치지 않는다(`account_purge_service.rb`는 T1 소유, T3은 무수정) |
-| 2. 의존 없음 | **충족** | 서로의 산출물을 참조하지 않음 |
-| 3. 공유 파일 비수정 | **충족** | 마이그레이션·`config/recurring.yml`은 T3 단독. routes·PRD·AGENTS·progress.json은 태스크가 직접 수정하지 않음 |
+## 4. 대상 파일 (예상)
 
-## 파일 소유권 표
+| 구분 | 파일 | 변경 |
+|:---|:---|:---|
+| app | `app/controllers/app/subscriptions_controller.rb` | `update`·토큰/키/실패 입력 분기 |
+| app | `app/services/subscriptions/upgrade_service.rb` | `register_card`·키 확정·검증·저장 |
+| app | `app/services/port_one/client_service.rb` | `get_billing_key` 추가 |
+| app(신설) | `app/services/port_one/billing_key_verifier.rb` | 검증기 |
+| app | `app/javascript/controllers/portone_billing_controller.js` | 폴백 URL·문구·주석 |
+| app | `app/views/app/billings/show.html.erb` | 주석만 |
+| test | `test/services/port_one/billing_key_verifier_test.rb`(신설), `test/services/port_one/client_service_test.rb`, `test/services/subscriptions/upgrade_service_test.rb`, `test/controllers/app/subscriptions_controller_test.rb`, `test/test_helpers/fake_portone_client.rb` | 아래 §5 |
+| 문서 | `PRD.md`(PLAN-5 구현 확정 문단·KG PC 인증서 제약 알려진 한계), `AGENTS.md`(운영 노트·진행 상황) | Phase 2·9 (오케스트레이터) |
 
-| 태스크 | 앱 코드 | 테스트 |
-|:--|:--|:--|
-| T1 | `app/services/payments/record_service.rb` · `app/services/admins/role_service.rb` · `app/services/admins/member_admin_service.rb` · `app/services/admins/account_purge_service.rb` · `app/services/orders/refund_service.rb` · 호출처: `app/controllers/app/payments_controller.rb` · `app/controllers/admin/base_controller.rb` · `app/controllers/admin/admins_controller.rb` · `app/controllers/admin/members_controller.rb` · `app/controllers/admin/orders_controller.rb` | `test/services/payments/` · `test/services/admins/` · `test/services/orders/` · `test/controllers/admin/{admins,members,orders}_controller_test.rb` · `test/controllers/app/payments_*_test.rb` |
-| T2 | `app/models/client.rb` | 신설 `test/test_helpers/refusal_test_helper.rb` + `test/test_helper.rb`(require 1줄) · 단독 마킹을 쓰는 테스트(아래 목록) · `test/models/client_test.rb`(센서 테스트 반전) |
-| T3 | `db/migrate/`(신설 1건) · `db/schema.rb` · `app/models/withdrawn_payment_record.rb`(신설) · `app/models/user.rb`(콜백 1개) · `app/jobs/withdrawn_payment_records/purge_job.rb`(신설) · `config/recurring.yml` | 신설 `test/models/withdrawn_payment_record_test.rb` · `test/jobs/withdrawn_payment_records/` · `test/services/users/withdrawal_service_test.rb` |
-| T4 | `app/services/dashboards/reminder_actions_service.rb`(**주석만**) | `test/fixtures_no_future_date_test.rb` |
+마이그레이션·라우트 변경 없음.
 
-금지(전 태스크 공통): `config/routes.rb` · `db/`(T3 외) · `PRD.md`·`AGENTS.md`·런칭 테스트 문서 · `config/locales/*` · `test/fixtures/*` · `config/recurring.yml`(T3 외) · 다른 태스크의 소유 파일.
+## 5. 테스트 시나리오 (Rule ID: PLAN-5 — 카드 등록 결과 확정)
 
-## 확정 규칙 (Phase 2에서 PRD에 기록)
+- 검증기: 정상(§2-4 실측 형태 그대로의 해시) / `customer.id` 불일치 / 채널 키 불일치 / `type` 불일치(운영에서 TEST, 비운영에서 LIVE) / `deletedAt` 있음 / `billingKey` 불일치 / 문자열 키 해시·`channels`가 배열 아님·nil → 전부 실패.
+- 클라이언트: `get_billing_key`의 메서드·경로·쿼리(`client_service_test`의 HTTP transport stub 선례).
+- 서비스: 키 경로(get_billing_key → 검증 → `activate!` — status active·키 저장·주기 기대값) / 토큰 경로(confirm → 검증 → `activate!`) / 검증 실패(4종) → `UpgradeError`·구독 불변 / `PortOne::ApiError` → `UpgradeError` / 토큰·키 모두 없음 → 안내.
+- 컨트롤러: `billingKey` 쿼리 → 303 + notice / `billingIssueToken` 쿼리 → 303 + notice / `code`만 → 303 + alert(저장 없음) / 미로그인 → 로그인으로 / 타 회원의 키(customer 불일치 대역) → 저장 없음.
+- 회귀: `test/system/javascript_controllers_load_test.rb`·`test/integration/javascript_importmap_test.rb` 통과, `bin/ci` 전체 통과, 시스템 테스트 전체.
+- **대역 규칙**: `FakePortOneClient#get_billing_key`는 테스트가 준 해시를 그대로 돌려주고 **빠진 필드를 자동으로 채우지 않는다**. 실측 형태(§2-4)를 그대로 복사한 픽스처 해시 하나를 공용으로 두고 변형은 테스트 안에서 명시적으로 만든다.
 
-### T1 서비스 계층 감사 IP
-- 서비스 진입점에 선택 인자 `ip: nil`을 추가하고 서비스 안의 `AuditLogs::RecordService.call`에 `ip:`를 넘긴다. 컨트롤러 호출처는 `ip: ClientIp.of(request)`를 넘긴다.
-  - `Payments::RecordService.new(invoice:, amount:, paid_on:, notify_thanks: true, ip: nil)` — 입금 기록은 회원 행위(감사 액션은 기존 그대로).
-  - `Admins::RoleService.create_admin!`·`change_role!`·`unlock!`·`record_denied!`에 `ip:`.
-  - `Admins::MemberAdminService.toggle_suspension!`·`change_plan!`에 `ip:`.
-  - `Admins::AccountPurgeService.call(admin:, user:, confirm_email:, ip: nil)`.
-  - `Orders::RefundService.new(admin:, order:, reason:, client:, ip: nil)` — 감사 3종(attempt·failed·refund)에 기록.
-- 인자를 주지 않는 호출(runner·기존 테스트)은 기존대로 nil — 기존 테스트가 깨지지 않아야 한다. 액션 본문 10줄 이내 유지.
+## 6. 리스크
 
-### T2 수신 거부 폴백 제거
-- `Client#inherit_refusal_from_same_phone`의 2순위 폴백(`.or(siblings.where(refused_phone: nil).same_phone_digits(phone_digits))`)을 **삭제** — 상속 원천은 `refused_phone == phone_digits`만. `refused_phone`이 없는 거부 행은 자기 자신만 거부(발송 차단은 유지)이고 상속을 퍼뜨리지 않는다(덜 차단하는 안전한 방향).
-- 테스트 공용 헬퍼 `mark_refused(client, at: Time.current)`(`update_columns(refused_at:, refused_phone: client.phone_digits)`)를 신설하고 `test/test_helper.rb`에서 require. `update_column(:refused_at, …)` 단독 마킹을 쓰는 테스트를 전부 헬퍼로 교체(상속을 기대하는 시나리오가 정상 작동하도록). 파일: `test/queries/dashboards/todays_sends_query_test.rb` · `test/models/client_test.rb` · `test/models/invoice_test.rb` · `test/system/viewer_refusal_test.rb` · `test/system/app_invoice_reminders_test.rb` · `test/controllers/viewer_refusal_test.rb` · `test/controllers/app/invoices_controller_test.rb` · `test/controllers/app/clients_controller_test.rb` · `test/controllers/app/invoices_reminders_test.rb` (grep으로 전수 확인).
-- "폴백 센서" 테스트(`client_test.rb`)는 뜻을 반전해 **"refused_phone 없는 단독 마킹 행은 상속 원천이 아니다"**를 고정.
+- 검증 조건이 실제 응답과 어긋나 정상 등록을 막을 수 있다 → 실측 응답으로 고정 테스트 + **배포 뒤 사용자가 휴대폰으로 실제 재등록**해 확인(J-04-1~3).
+- 테스트 채널(로컬·CI)에서 `channels[].type`이 `"TEST"`인지는 미실측(운영 `LIVE`만 확인). 로컬에서 실제 등록은 하지 않는다(외부 실호출 금지) — 운영 실측으로 확인하고, 어긋나면 즉시 보고.
+- 15:44에 발급된 미사용 빌링키 1건이 포트원에 남아 있다(우리 DB에는 없음·자동결제 영향 없음). 삭제 여부는 사용자 결정(범위 밖).
 
-### T3 결제 기록 비식별 보관
-- 트리거: `User`의 `before_destroy`(**`prepend: true`** — `has_many :orders, dependent: :destroy`보다 먼저 실행돼야 주문이 지워지기 전에 사본을 남긴다). 회원 탈퇴(`Users::WithdrawalService`)·관리자 계정 삭제(`Admins::AccountPurgeService`)가 모두 `user.destroy!`를 쓰므로 **두 경로가 한 콜백으로 보장**된다. 같은 트랜잭션 안.
-- 테이블 `withdrawn_payment_records`(식별 정보 없음): `product`(int) · `item_type`(int) · `amount`(int) · `status`(int) · `pg_order_id`(string, 유니크 — 멱등) · `pg_payment_id`(string) · `order_created_at` · `paid_at` · `refunded_at` · `withdrawn_at`(not null) · timestamps. **넣지 않는 것**: `user_id`·이메일·이름·전화번호·`pg_billing_key`·`metadata`(구매자 정보 포함 가능)·`refund_reason`(자유 텍스트).
-- 모델 `WithdrawnPaymentRecord`: `self.archive!(user)` — `user.orders` 각 행을 위 컬럼으로 복사(`insert_all`·`pg_order_id` 유니크로 멱등 — `on_duplicate_skip`는 SQLite에서 미지원이면 `insert_all(..., record_timestamps: true)` 후 `ActiveRecord::RecordNotUnique` 구조가 아니면 find_or_create_by — 안전한 방식을 Developer가 테스트로 확인), `scope :expired`(withdrawn_at < 5년 전). 관리 화면은 만들지 않는다(콘솔·runner로 조회 — 문서에 조회 예시 기록).
-- 파기: `WithdrawnPaymentRecords::PurgeJob`(만료 행 삭제·건수만 로그) + `config/recurring.yml` 매일 04:35 KST(production·development).
-- 보존 기간은 **탈퇴 시점부터 5년**(법정 기간의 가장 보수적인 기준). 마이그레이션은 이 배치의 유일한 것.
+## 7. 범위 밖 (이번 런에서 하지 않는다)
 
-### T4 기술 부채
-- `test/fixtures_no_future_date_test.rb`: ERB 태그가 섞인 줄은 **줄 전체를 건너뛰지 말고 ERB 태그 부분만 제거한 뒤 검사**, 날짜 구분자 `-`·`/`·`.` 모두 탐지. 현재 픽스처가 모두 통과해야 함.
-- `app/services/dashboards/reminder_actions_service.rb` 헤더의 ①② 규칙 설명(11~22행)을 `Reminders::SendSchedule`로 안내하는 짧은 포인터로 축소(코드 변경 없음).
+- PC 공동인증서 제약(체크리스트 §7 51): QR 안내·다른 PG 채널·API 빌링키 발급 — 사용자 결정 대기. PRD에는 "알려진 제약"으로만 기록.
+- 운영 배포·커밋: 사용자 요청 시 `badeuldon-git-deploy`.
+- `LAUNCH_TEST_CHECKLIST.md`의 미커밋 변경(오늘의 테스트 기록)은 이번 변경에 포함하지 않는다 — 서브에이전트가 건드리지 않는다(백업: `tmp/backups/LAUNCH_TEST_CHECKLIST.md.*-before-orch`).
 
-## 동시성·검증 설계
-- 동시성 상한 3: 웨이브 1 = T1·T2·T3, T4는 먼저 끝난 슬롯에 스폰.
-- 태스크별 전용 테스트 DB `tmp/parallel/<task-id>/test.sqlite3`. T3의 마이그레이션은 전용 개발 DB에만 적용해 `db/schema.rb` 갱신, 통합 단계에서 개발 DB에 1회 적용.
-- 리뷰어는 reviewer-lite(GLM-5.3-Flash/max — 오후 실측), 테스터는 tester-lite.
+## 8. 에이전트 지시 요약
 
-## 리스크
-
-| 리스크 | 대응 |
-|:--|:--|
-| T3 콜백 순서 — `prepend: true`를 빠뜨리면 주문이 먼저 삭제돼 사본이 0건 | 지시서에 명시, 모델 테스트로 "탈퇴 후 보관 행 수 == 탈퇴 전 주문 수" 단언, 리뷰 집중 |
-| T3가 개인정보를 보관 테이블에 복사하는 것 | 컬럼 화이트리스트를 지시서에 명시, 테스트로 `user_id`·이메일·빌링키·metadata가 보관 행에 없음을 단언 |
-| T2 폴백 제거로 단독 마킹 테스트가 깨짐 | 헬퍼 일괄 교체 + 전체 대상 파일 실행, 깨진 것은 헬퍼로 해결(앱 로직 추가 금지) |
-| T1 서비스 시그니처 변경의 파급 | `ip:`는 선택 인자(기본 nil) — 인자 없는 기존 호출·테스트는 무변경 통과 |
-| 법적 해석(T3 보관 기준·식별 불가능성) | 오케스트레이터·리뷰어 판단은 코드·방침 정합 기준 — 법무 확인 권장을 보고에 명시 |
-
-## 파이프라인
-0 → 1-P → ✅승인(multiSelect) → 2(PRD v0.52 직렬) → 3-P(웨이브 1: T1·T2·T3 → T4) → 3-S(소유권·마이그레이션 1회·rubocop·zeitwerk) → 5 리뷰(4건 병렬) → 6? → 7 테스터 보강 → 7-S(`bin/ci`·시스템) → 8 실행 검증 → 9 문서·보고(약관 시행일 결정 해소 반영 포함).
+- **Developer (developer-lite)**: §2·§3·§4를 그대로 준다. "직접 확인한 사실"을 전제로 삼고 추측으로 바꾸지 않는다. 외부 스펙과 맞지 않는 점이 있으면 구현을 멈추고 보고. 수정은 Edit/Write만, git으로 워크트리 파일을 쓰거나 되돌리지 않는다, 테스트에서 포트원 실호출 금지.
+- **Reviewer (reviewer-lite)**: PLAN-5 정합성·fail-closed(검증 우회 경로·토큰/키 우선순위·예외 처리)·대역이 운영 응답을 낙관적으로 만들지 않는지·JS·ERB 주석 함정·아키텍처(의존 방향·10줄).
+- **Tester (tester-lite)**: §5 시나리오 + 실측 응답 형태 고정 테스트 + 회귀(`bin/ci`·시스템 테스트).

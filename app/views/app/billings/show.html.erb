@@ -116,8 +116,9 @@
              data-portone-billing-customer-phone-value="<%= @portone_customer_phone %>"
              data-portone-billing-issue-id-value="<%= @portone_billing_issue_id %>">
           <%# type="button" — 클릭은 위젯 호출(Stimulus)만 하고 폼 전송은 없다.
-              카드 인증 완료 후 위젯이 돌려준 빌링키 발급 토큰(billingIssueToken)을 콜백으로
-              전달하면 서버가 포트원 /billing-keys/confirm으로 빌링키를 발급한다. %>
+              카드 인증 완료 후 위젯이 돌려준 빌링키(billingKey — SDK 기본 응답) 또는 발급
+              토큰(billingIssueToken — 수동 승인 모드)을 콜백으로 전달하면 서버가 빌링키를
+              확정·검증해 구독에 저장한다. %>
           <button type="button" data-action="portone-billing#register"
                   class="mt-4 inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900">
             카드 등록하기

@@ -12,11 +12,12 @@ module Subscriptions
   class UpgradeService
     class UpgradeError < StandardError; end
 
-    def initialize(user:, action:, issue_token: nil, order: nil, payment: nil,
+    def initialize(user:, action:, issue_token: nil, billing_key: nil, order: nil, payment: nil,
                    channel_key: nil, client: PortOne::ClientService.new)
       @user = user
       @action = action.to_sym
       @issue_token = issue_token
+      @billing_key = billing_key
       @order = order
       @payment = payment || {}
       @channel_key = channel_key
@@ -49,14 +50,25 @@ module Subscriptions
       raise UpgradeError, "무료 체험은 계정당 1회만 이용할 수 있습니다. 카드를 등록해 Plus로 이용해 주세요"
     end
 
-    # 카드 등록·빌링키 발급 — 위젯이 발급한 토큰(billingIssueToken)을 빌링키로 교환해 저장하고
-    # 활성 전환한다. Free 사용자가 체험 없이 바로 카드를 등록하면 유료 Plus로 즉시 활성화된다
-    # (동일 플로우).
+    # 카드 등록·빌링키 확정 — SDK의 기본 응답은 billingKey이고 수동 승인 모드만
+    # billingIssueToken을 돌려준다(PLAN-5 2026-12-01). 키가 있으면 그대로, 없으면 토큰으로
+    # 발급(confirm)해 확정한 뒤, 저장 전에 포트원 재조회로 검증하고 통과 시에만 활성 전환한다.
+    # Free 사용자가 체험 없이 바로 카드를 등록하면 유료 Plus로 즉시 활성화된다(동일 플로우).
     def register_card
       subscription = resolve_subscription
-      raise UpgradeError, "카드 인증 정보(발급 토큰)가 없습니다" if @issue_token.blank?
+      # 이미 카드가 등록된 이용 중 구독(active/trialing)의 재호출 차단(PLAN-5 — 자기 빌링키
+      # 콜백 반복으로 activate!가 주기를 무료 연장하는 우회 방지). 해지(cancelled) 상태의
+      # 재등록(기존 주기 종료 뒤 새 주기)과 키 없는 Free·만료는 허용한다.
+      if subscription.pg_billing_key.present? && (subscription.active? || subscription.trialing?)
+        raise UpgradeError, "이미 등록된 카드가 있습니다"
+      end
+      raise UpgradeError, "카드 등록 정보가 없습니다. 다시 시도해 주세요" if @billing_key.blank? && @issue_token.blank?
 
-      subscription.activate!(billing_key: issue_billing_key!(subscription))
+      # 토큰 우선 — 수동 승인 모드 리다이렉트는 billingKey=NEEDS_CONFIRMATION과
+      # billingIssueToken을 함께 전달하므로 토큰이 있으면 발급 경로로 확정한다.
+      billing_key = @issue_token.present? ? issue_billing_key!(subscription) : @billing_key
+      verify_billing_key!(subscription, billing_key)
+      subscription.activate!(billing_key: billing_key)
     end
 
     # 해지(PLAN-5) — 이용 중인 Plus(체험 포함)만 해지하며, 이용은 기간 종료까지 유지된다.
@@ -161,6 +173,27 @@ module Subscriptions
       )
       response.fetch(:billingKey)
     rescue PortOne::ApiError => e
+      raise UpgradeError, "카드 등록에 실패했습니다 (#{e.message})"
+    end
+
+    # 빌링키 검증(PLAN-5 — fail-closed) — 저장 전에 포트원에서 재조회한 발급 건을 구독
+    # (고객·정기결제 채널·환경)과 대조한다. 어긋나면 구독은 변경하지 않는다. 사유는 로그에
+    # 기록하되 키·토큰 값은 메시지·로그에 넣지 않는다(P4 — 사용자 안내는 라벨만).
+    def verify_billing_key!(subscription, billing_key)
+      info = @client.get_billing_key(billing_key: billing_key)
+      PortOne::BillingKeyVerifier.verify!(
+        info: info, billing_key: billing_key,
+        customer_id: subscription.pg_customer_key,
+        channel_key: portone_channel_key_billing,
+        live_channel: PortOne::ChannelKey.live_channel?
+      )
+    rescue PortOne::BillingKeyVerifier::VerificationError => e
+      Rails.logger.warn("[Subscriptions::UpgradeService] 빌링키 검증 실패 reason=#{e.reason} " \
+                        "user_id=#{@user.id}")
+      raise UpgradeError, "카드 등록이 완료되지 않았습니다 (#{e.label})"
+    rescue PortOne::ApiError => e
+      Rails.logger.warn("[Subscriptions::UpgradeService] 빌링키 조회 실패 code=#{e.code} " \
+                        "user_id=#{@user.id}")
       raise UpgradeError, "카드 등록에 실패했습니다 (#{e.message})"
     end
 

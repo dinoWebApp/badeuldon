@@ -63,11 +63,22 @@ class Subscriptions::UpgradeServiceTest < ActiveSupport::TestCase
     assert_predicate @user.subscription.reload, :expired?  # 전이 없음
   end
 
-  # ── register_card (카드 등록·빌링키 발급 — PLAN-5) ──
+  # ── register_card (카드 등록·빌링키 확정 — PLAN-5 2026-12-01) ──
+  # SDK 기본 응답은 billingKey, 수동 승인 모드만 billingIssueToken — 두 경로 모두 저장 전에
+  # 포트원 재조회 검증(get_billing_key → BillingKeyVerifier)을 거치고 통과 시에만 활성화된다.
 
-  test "카드 등록은 발급 토큰으로 빌링키를 교환해 저장하고 Plus 이용 중으로 전환한다" do
+  # 토큰·키 경로 공용 — 발급 결과 키에 대응하는 실측 형태 조회 응답을 만든다(운영 실측을
+  # FakePortOneClient.issued_billing_key로 재현 — test 환경 기대값 TEST 채널·주입 채널 키).
+  def issued_info(billing_key:, fake_channel_key: @billing_channel_key)
+    FakePortOneClient.issued_billing_key(billing_key: billing_key,
+                                         customer_id: @user.subscription.reload.pg_customer_key,
+                                         channel_key: fake_channel_key, channel_type: "TEST")
+  end
+
+  test "카드 등록(토큰 경로)은 발급 토큰으로 빌링키를 교환하고 검증해 저장·활성화한다" do
     @user.create_subscription!(plan: :free)
-    fake = FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_issued" })
+    fake = FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_issued" },
+                                 get_billing_key: issued_info(billing_key: "tok_billing_issued"))
 
     travel_to(Time.zone.parse("2026-10-15 09:00")) do
       Subscriptions::UpgradeService.new(user: @user, action: :register_card,
@@ -84,23 +95,212 @@ class Subscriptions::UpgradeServiceTest < ActiveSupport::TestCase
     assert_equal [ { issue_token: "issue_card_1", channel_key: @billing_channel_key,
                      customer_id: @user.subscription.pg_customer_key, store_id: nil } ],
                  fake.calls[:issue_billing_key]
+    # 발급 결과 키를 그대로 재조회한다(검증 입력 — 저장 전 무결성 확인)
+    assert_equal [ { billing_key: "tok_billing_issued", store_id: nil } ],
+                 fake.calls[:get_billing_key]
   end
 
-  test "발급 토큰 없는 카드 등록은 거부되고 포트원을 호출하지 않는다" do
+  test "카드 등록(billingKey 경로)은 SDK 기본 응답의 키를 검증해 저장하고 발급 confirm을 호출하지 않는다" do
+    @user.create_subscription!(plan: :free)
+    fake = FakePortOneClient.new(get_billing_key: issued_info(billing_key: "bk_sdk_default_1"))
+
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        billing_key: "bk_sdk_default_1",
+                                        channel_key: @billing_channel_key, client: fake).call
+
+      subscription = @user.subscription.reload
+      assert_predicate subscription, :active?
+      assert_equal "bk_sdk_default_1", subscription.pg_billing_key
+      assert_equal Time.zone.parse("2026-11-15 09:00"), subscription.current_period_end
+    end
+    assert_empty fake.calls[:issue_billing_key]           # 키 경로 — 토큰 교환 없음
+    assert_equal [ { billing_key: "bk_sdk_default_1", store_id: nil } ],
+                 fake.calls[:get_billing_key]
+  end
+
+  test "토큰·키 모두 없는 카드 등록은 거부되고 포트원을 호출하지 않는다" do
     @user.create_subscription!(plan: :free)
     fake = FakePortOneClient.new
 
     error = assert_raises(Subscriptions::UpgradeService::UpgradeError) do
-      Subscriptions::UpgradeService.new(user: @user, action: :register_card, issue_token: "",
-                                        client: fake).call
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        issue_token: "", billing_key: "", client: fake).call
     end
 
-    assert_match(/발급 토큰/, error.message)
+    assert_match(/카드 등록 정보가 없습니다/, error.message)
     assert_empty fake.calls.values.flatten
     assert_predicate @user.subscription.reload, :active?   # free/active 유지
   end
 
-  test "빌링키 발급 실패 시 거부되고 구독이 유지된다 (포트원 ApiError 전파)" do
+  test "이미 카드가 등록된 활성 Plus 구독의 재등록은 거부되고 주기·키가 유지된다 (PLAN-5 C-1)" do
+    period_end = Time.zone.parse("2026-11-15 09:00")
+    @user.create_subscription!(plan: :plus, status: :active, pg_billing_key: "bk_existing_1",
+                               current_period_start: Time.zone.parse("2026-10-15 09:00"),
+                               current_period_end: period_end)
+    fake = FakePortOneClient.new(get_billing_key: issued_info(billing_key: "bk_existing_1"))
+
+    error = assert_raises(Subscriptions::UpgradeService::UpgradeError) do
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        billing_key: "bk_existing_1",
+                                        channel_key: @billing_channel_key, client: fake).call
+    end
+
+    assert_equal "이미 등록된 카드가 있습니다", error.message
+    assert_empty fake.calls[:get_billing_key]             # 포트원 API 호출 없음
+    assert_empty fake.calls[:issue_billing_key]
+    subscription = @user.subscription.reload
+    assert_equal "bk_existing_1", subscription.pg_billing_key
+    assert_equal period_end, subscription.current_period_end
+  end
+
+  test "체험 중(키 없음)·해지(키 있음)·만료(Free) 구독은 카드 등록을 허용한다 (PLAN-5 C-1)" do
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      # 1) trialing (키 없음)
+      @user.create_subscription!(plan: :plus, status: :trialing, trial_ends_at: 10.days.from_now)
+      fake = FakePortOneClient.new(get_billing_key: issued_info(billing_key: "bk_trial_1"))
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        billing_key: "bk_trial_1",
+                                        channel_key: @billing_channel_key, client: fake).call
+      assert_predicate @user.subscription.reload, :active?
+      assert_equal "bk_trial_1", @user.subscription.pg_billing_key
+
+      # 2) cancelled (키 있음 — 해지 잔여 기간 중 재등록: 기존 주기 종료 뒤 새 주기)
+      existing_end = Time.zone.parse("2026-11-20 09:00")
+      @user.subscription.update!(status: :cancelled, current_period_end: existing_end)
+      fake = FakePortOneClient.new(get_billing_key: issued_info(billing_key: "bk_reregister_1"))
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        billing_key: "bk_reregister_1",
+                                        channel_key: @billing_channel_key, client: fake).call
+      sub = @user.subscription.reload
+      assert_predicate sub, :active?
+      assert_equal "bk_reregister_1", sub.pg_billing_key
+      assert_equal existing_end + 1.month, sub.current_period_end
+
+      # 3) expired (Free — 키 없음)
+      @user.subscription.update!(plan: :free, status: :expired, pg_billing_key: nil,
+                                 current_period_start: nil, current_period_end: nil)
+      fake = FakePortOneClient.new(get_billing_key: issued_info(billing_key: "bk_expired_1"))
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        billing_key: "bk_expired_1",
+                                        channel_key: @billing_channel_key, client: fake).call
+      sub = @user.subscription.reload
+      assert_predicate sub, :active?
+      assert_equal "bk_expired_1", sub.pg_billing_key
+    end
+  end
+
+  test "검증 실패(고객·채널·환경·삭제)는 거부되고 구독이 유지된다 (fail-closed)" do
+    @user.create_subscription!(plan: :free)
+    customer_id = @user.subscription.reload.pg_customer_key
+    mismatches = {
+      customer: FakePortOneClient.issued_billing_key(billing_key: "bk_1", customer_id: "cust_other",
+                                                     channel_key: @billing_channel_key),
+      channel: FakePortOneClient.issued_billing_key(billing_key: "bk_1", customer_id: customer_id,
+                                                    channel_key: "ch_other"),
+      deleted: FakePortOneClient.issued_billing_key(billing_key: "bk_1", customer_id: customer_id,
+                                                    channel_key: @billing_channel_key)
+                               .merge(deletedAt: "2026-12-01T10:00:00Z"),
+      env: FakePortOneClient.issued_billing_key(billing_key: "bk_1", customer_id: customer_id,
+                                                channel_key: @billing_channel_key,
+                                                channel_type: "LIVE") # 비운영 기대값 TEST
+    }
+
+    mismatches.each do |reason, info|
+      fake = FakePortOneClient.new(get_billing_key: info)
+
+      error = assert_raises(Subscriptions::UpgradeService::UpgradeError) do
+        Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                          billing_key: "bk_1",
+                                          channel_key: @billing_channel_key, client: fake).call
+      end
+
+      assert_match(/카드 등록이 완료되지 않았습니다/, error.message)
+      refute_match(/bk_1/, error.message)                 # 키 값은 안내에 노출하지 않는다
+      subscription = @user.subscription.reload
+      assert_predicate subscription, :free?               # 플랜 전환 없음
+      assert_nil subscription.pg_billing_key
+      assert_not_nil reason                               # 사유 분기 존재 확인(문서화 용도)
+    end
+  end
+
+  test "빌링키 조회 실패 시 거부되고 구독이 유지된다 (포트원 ApiError 전파)" do
+    @user.create_subscription!(plan: :free)
+    fake = FakePortOneClient.new(raise_on: { get_billing_key:
+                            PortOne::ApiError.new(status: 404, code: "BILLING_KEY_NOT_FOUND",
+                                                  message: "빌링키가 존재하지 않습니다") })
+
+    error = assert_raises(Subscriptions::UpgradeService::UpgradeError) do
+      Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                        billing_key: "bk_gone", channel_key: @billing_channel_key,
+                                        client: fake).call
+    end
+
+    assert_match(/카드 등록에 실패했습니다/, error.message)
+    assert_predicate @user.subscription.reload, :free?
+    assert_nil @user.subscription.pg_billing_key
+  end
+
+  test "토큰 경로에서 발급은 성공해도 재조회 검증 실패면 저장하지 않는다 (confirm 후 우회 차단)" do
+    @user.create_subscription!(plan: :free)
+    foreign_info = FakePortOneClient.issued_billing_key(
+      billing_key: "tok_token_path_foreign", customer_id: "cust_of_someone_else",
+      channel_key: @billing_channel_key, channel_type: "TEST"
+    )
+    fake = FakePortOneClient.new(issue_billing_key: { billingKey: "tok_token_path_foreign" },
+                                 get_billing_key: foreign_info)
+
+    io = StringIO.new
+    original_logger = Rails.logger
+    Rails.logger = Logger.new(io)
+
+    begin
+      error = assert_raises(Subscriptions::UpgradeService::UpgradeError) do
+        Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                          issue_token: "issue_foreign_1",
+                                          channel_key: @billing_channel_key, client: fake).call
+      end
+    ensure
+      Rails.logger = original_logger
+    end
+
+    assert_match(/카드 등록이 완료되지 않았습니다/, error.message)
+    subscription = @user.subscription.reload
+    assert_predicate subscription, :free?
+    assert_nil subscription.pg_billing_key
+    # 발급(confirm)과 재조회(get_billing_key)는 모두 일어났다 — 저장만 막힌다(fail-closed)
+    assert_equal [ { billing_key: "tok_token_path_foreign", store_id: nil } ],
+                 fake.calls[:get_billing_key]
+    # 로그에는 사유·회원 id만 있고 키·토큰 값은 없다(P4)
+    assert_match(/reason=customer_mismatch/, io.string)
+    assert_match(/user_id=#{@user.id}/, io.string)
+    assert_not_includes io.string, "tok_token_path_foreign"
+    assert_not_includes io.string, "issue_foreign_1"
+  end
+
+test "토큰 경로에서 발급 성공 뒤 재조회가 ApiError면 거부되고 구독이 유지된다" do
+  @user.create_subscription!(plan: :free)
+  fake = FakePortOneClient.new(
+    issue_billing_key: { billingKey: "tok_retrieve_timeout" },
+    raise_on: { get_billing_key:
+                PortOne::ApiError.new(status: nil, code: "TIMEOUT", message: "응답 시간 초과") }
+  )
+
+  error = assert_raises(Subscriptions::UpgradeService::UpgradeError) do
+    Subscriptions::UpgradeService.new(user: @user, action: :register_card,
+                                      issue_token: "issue_retrieve_1",
+                                      channel_key: @billing_channel_key, client: fake).call
+  end
+
+  assert_match(/카드 등록에 실패했습니다/, error.message)
+  subscription = @user.subscription.reload
+  assert_predicate subscription, :free?
+  assert_nil subscription.pg_billing_key
+  assert_equal [ { billing_key: "tok_retrieve_timeout", store_id: nil } ],
+               fake.calls[:get_billing_key]
+end
+
+test "빌링키 발급 실패 시 거부되고 구독이 유지된다 (포트원 ApiError 전파)" do
     @user.create_subscription!(plan: :free)
     fake = FakePortOneClient.new(raise_on: { issue_billing_key:
                             PortOne::ApiError.new(status: 400, code: "PG_PROVIDER_ERROR",

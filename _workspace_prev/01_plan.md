@@ -1,88 +1,91 @@
-# 01_plan — 병렬 배치(절약): 후속 과제 뭉치 (2026-11-26, lite 모드·parallel)
+# 01_plan — 병렬 배치(절약): 남은 후속 — 판단 위임 (2026-11-26, lite 모드·parallel)
 
 ## 배경
 
-직전 배치(회원 탈퇴·수신 거부 번호 단위·대시보드 오늘의 액션 — `_workspace_prev/`)의 완료 보고가 남긴 후속 과제 중
-**코드로 바로 진행 가능한 것**을 묶는다. 법무·운영 판단이 필요한 것(약관 시행일 확인·탈퇴 시 법정 보존 기록·SALES 정산 소실 등
-탈퇴 알려진 한계 5건)과 가치가 낮은 것(대시보드 성능·문구 후속)은 이번 배치에서 제외 — 완료 보고에 명시.
-시점: main `d658c78` + 미커밋 71경로(직전 배치·런칭 테스트 문서·하네스 문서 — 기존 관례대로 위에 쌓고 "커밋 배포" 시 범위별 분리 커밋).
+사용자: "남은 후속을 알아서 판단해서 진행해주세요. 현재 운영 서버의 계정들은 100프로 테스트 계정들입니다. 관련 정보들은 다 삭제해도됩니다."
 
-## 태스크 후보 (게이트에서 사용자 선택)
+### 사용자 발언으로 해소된 것 (문서 반영 — 코드 변경 없음)
+1. **결정 필요 ①(약관 제11조 당일 시행 vs 제14조 30일 공지) → 해소.** 운영 회원 9개가 전부 테스트 계정이므로 "개정 전 약관으로 계약한 실제 회원"이 없다 — 2026-11-26 당일 공고·시행과 부칙 문장("정식 오픈 전 공고·같은 날 시행, 이후 개정은 제14조 ②")이 그대로 유효하다. 약관 수정 없음. 런칭 테스트 문서 §1-7·체크리스트 §8-6을 "확인 완료"로 갱신한다.
+2. **운영 테스트 계정·데이터 삭제 — 지금은 실행하지 않는다.** 삭제 허용은 받았지만(되돌릴 수 없는 운영 데이터 삭제) 런칭 테스트 계획이 기존 Plus 계정을 U1-C로 쓰고 있어 지우면 테스트 준비가 깨진다. 런칭 테스트의 정리 단계(`LAUNCH_TEST_CHECKLIST.md` §6) 또는 별도 요청 때 실행하는 것이 맞다고 판단했다.
 
-| ID | 태스크 | Rule ID | 규모 | 비고 |
+### 오케스트레이터 판단 — 이번 배치에 넣을 것 (코드)
+직전 두 배치의 완료 보고가 남긴 후속 중 **코드로 바로 되고 리스크가 관리 가능한 것** 4건.
+
+| ID | 태스크 | Rule ID | 규모 | 왜 하는가 |
 |:--|:--|:--|:--|:--|
-| T1 | 휴대폰 인증 기록 파기 잡 — 만료(24시간) 지난 `phone_verifications` 행을 매일 삭제 | AUTH-9 | Small | PRD AUTH-9 알려진 한계 해소. rate limit(1분·1시간)·가입 이중 검증(30분) 창과 무관한 24시간 기준 |
-| T2 | 클라이언트 IP 전역 통일 — `CF-Connecting-IP` 우선 헬퍼 1개로 감사 로그·세션·새 IP 감지·rate limit 적용 | ADMIN-2, AUTH-7, AUTH-9 | Standard | **운영 결함 해소 포함**: 운영은 전부 CF 터널 경유라 `remote_ip`가 전부 같은 값 — 감사 IP·관리자 새 IP 알림·등록 rate limit이 사실상 무의미. 뷰어의 `viewer_client_ip`(선례)를 전역 헬퍼로 추출 |
-| T3 | 픽스처 날짜 폭탄 근본 해소 — `invoices.yml`·`payment_passes.yml`의 고정 미래 만료일을 ERB 상대값으로 | (테스트 자산 — 기술 부채) | Small | `notices.yml`·`coupons.yml`·`sales_referral_codes.yml`은 이미 ERB 상대값(선례). 만료(과거) 픽스처는 의도 유지 |
-| T4 | 수신 거부를 번호에 고정 — `clients.refused_phone` 신설(마이그레이션), 거부 시점의 번호를 저장하고 상속·전파의 기준으로 | VIEW-7(Q30) | Standard | 알려진 한계 해소: 거부된 거래처 행의 번호를 바꾸면 그 행이 새 번호의 상속 원천이 되는 문제. 행 단위 거부 판정(`client.refused?`)·되돌림 없음 원칙은 불변. **이번 배치의 유일 마이그레이션** |
-| T5 | 사전통보 발송 시각 정합 — 09:00 사전통보가 실제 발송일이 아닌 날을 안내하지 않게(DASH-2와 같은 실제 발송 시각 판정) | REM-11, REM-3 | Standard | 알림톡 문구는 변경하지 않는다(템플릿 재검수 불요) — **통보 대상 선별 로직만** 수정. `PrenoticeService` |
+| T1 | **감사 로그 IP — 서비스 계층 12곳 보완**: 서비스가 감사를 남길 때 컨트롤러의 `ClientIp.of(request)` 값을 전달받아 기록 | ADMIN-2·Q32 | Standard | 오후 배치 T2에서 컨트롤러 계층은 통일했으나 서비스 계층(`payments/record_service`·`admins/{role,member_admin,account_purge}_service`·`orders/refund_service`)은 IP가 비어 있다 |
+| T2 | **수신 거부 레거시 nil 폴백 제거**: `refused_phone`이 없는 거부 행을 상속 원천으로 보던 방어 경로를 없애고, 테스트의 단독 마킹을 헬퍼로 통일 | VIEW-7·Q30 | Small | 운영엔 nil 행이 없고(T4 소급) 폴백은 "우회 마킹이 옛 한계를 부활시켜도 통과시키는" 기술 부채 — 리뷰가 2단계 제거를 권고 |
+| T3 | **탈퇴·계정 삭제 시 결제 기록 비식별 보관(5년)**: 회원 행이 삭제될 때 주문(결제·환불)의 **식별 불가능한 사본**을 별도 테이블에 남기고 5년 뒤 파기 | AUTH-1.5·ADMIN-3, 개인정보방침 §3 | Standard+마이그레이션 1건 | 결정 필요 ②(법정 5년 보존 vs 탈퇴 시 삭제)의 구현 — 오후 보고에서 "주문을 식별 불가능하게 바꿔 보관"을 권장했던 안. 방침 §3이 이미 "계약·결제 기록 5년 보존"을 예외로 못박고 있어 코드가 방침을 따르게 한다 |
+| T4 | **기술 부채 2건**: 픽스처 가드 강화(ERB와 같은 줄에 섞인 날짜·슬래시·점 날짜도 탐지) + 대시보드 서비스 헤더 주석 2중화 정리 | (테스트 자산) | Fast | 리뷰 O-2·메모 |
 
-제외(보고): 대시보드 후보별 쿼리 수·같은 청구 두 카드 문구(가치 낮음·직전 코드 안정화 우선) / 약관 시행일·법정 보존 기록(사용자 결정 대기) / 탈퇴 알려진 한계 5건(법무·운영 판단).
+### 판단상 이번 배치에서 **빼는 것**
+| 후속 | 빼는 이유 |
+|:--|:--|
+| 시작 09시 좁은 창 회원의 **전날 사전통보** | 알림톡 템플릿 문구("오늘 … 발송 예정")가 내일 발송과 맞지 않아 **새 템플릿 등록·솔라피 검수**(외부 서비스·검수 주기)가 필요한 제품 변경 — 자동 배치로 진행할 성격이 아님. 현행은 대시보드 카드가 취소 창을 제공(PRD REM-11 기록) |
+| 대시보드 후보별 쿼리 수 최적화 | 후보가 날짜 범위로 좁혀져 실영향이 작고, 발송 심장부(`DispatchService`)에 배치 조회 경로를 추가하는 리스크가 큼 |
+| 티켓(분쟁 처리) 기록 3년 보관 | 티켓 본문은 개인정보를 품어 비식별화 기준 설계가 필요(법무) — T3는 구조화된 결제 기록으로 한정 |
+| 운영 테스트 계정 삭제 | 위 2번 |
 
 ## 병렬 안전 판정 (§6.14 3조건)
 
 | 조건 | 판정 | 근거 |
 |:--|:--|:--|
-| 1. 파일 소유권 분리 | **충족** | 아래 소유권 표 — T1~T5의 생성·수정 파일이 겹치지 않는다 |
-| 2. 의존 없음 | **충족** | 서로의 산출물을 참조하지 않는다. T5가 참조하는 `DispatchService` 상수·`scheduled_today_keys`는 직전 배치에서 완료된 기존 코드(선행 산출 참조 허용) |
-| 3. 공유 파일 비수정 | **충족** | `config/recurring.yml`은 T1 단독 소유. 마이그레이션은 T4 단독(배치 내 1건). routes·PRD·AGENTS·progress.json은 아무도 직접 수정하지 않음(Phase 2·3-S) |
+| 1. 파일 소유권 분리 | **충족** | 아래 표. 단 **T1·T3이 모두 계정 삭제 경로와 관련**하나 — T1은 서비스 인자(`ip:`)만, T3은 `User` 모델 콜백만 건드려 파일이 겹치지 않는다(`account_purge_service.rb`는 T1 소유, T3은 무수정) |
+| 2. 의존 없음 | **충족** | 서로의 산출물을 참조하지 않음 |
+| 3. 공유 파일 비수정 | **충족** | 마이그레이션·`config/recurring.yml`은 T3 단독. routes·PRD·AGENTS·progress.json은 태스크가 직접 수정하지 않음 |
 
 ## 파일 소유권 표
 
 | 태스크 | 앱 코드 | 테스트 |
 |:--|:--|:--|
-| T1 | `app/jobs/phone_verifications/purge_job.rb`(신설) · `app/models/phone_verification.rb`(스코프·주석) · `config/recurring.yml`(production·development 1잡씩) | `test/jobs/phone_verifications/purge_job_test.rb`(신설) |
-| T2 | `app/controllers/concerns/client_ip.rb`(신설) · `app/controllers/viewer_controller.rb`(헬퍼 위임) · `app/controllers/concerns/authentication.rb` · `app/controllers/registrations_controller.rb` · `app/controllers/app/profiles_controller.rb` · `app/controllers/admin/sessions_controller.rb` · `app/controllers/admin/passwords_controller.rb` · `app/controllers/admin/sales_reps_controller.rb` · `app/controllers/admin/sales_commissions_controller.rb` · `app/controllers/sales/sessions_controller.rb` | 위 컨트롤러·concern의 기존 테스트 + IP 단언 보강(`test/controllers/` 해당 파일들) |
-| T3 | — (테스트 자산만) | `test/fixtures/invoices.yml` · `test/fixtures/payment_passes.yml` (+ 각 파일 헤더 주석) |
-| T4 | `db/migrate/`(신설 1건) · `app/models/client.rb` · `app/services/promises/register_service.rb` · `app/controllers/app/clients_controller.rb` | `test/models/client_test.rb` · `test/services/promises/register_service_test.rb` · `test/controllers/app/clients_controller_test.rb` |
-| T5 | `app/services/reminders/prenotice_service.rb` | `test/services/reminders/prenotice_service_test.rb`(필요시 신설·보강) |
+| T1 | `app/services/payments/record_service.rb` · `app/services/admins/role_service.rb` · `app/services/admins/member_admin_service.rb` · `app/services/admins/account_purge_service.rb` · `app/services/orders/refund_service.rb` · 호출처: `app/controllers/app/payments_controller.rb` · `app/controllers/admin/base_controller.rb` · `app/controllers/admin/admins_controller.rb` · `app/controllers/admin/members_controller.rb` · `app/controllers/admin/orders_controller.rb` | `test/services/payments/` · `test/services/admins/` · `test/services/orders/` · `test/controllers/admin/{admins,members,orders}_controller_test.rb` · `test/controllers/app/payments_*_test.rb` |
+| T2 | `app/models/client.rb` | 신설 `test/test_helpers/refusal_test_helper.rb` + `test/test_helper.rb`(require 1줄) · 단독 마킹을 쓰는 테스트(아래 목록) · `test/models/client_test.rb`(센서 테스트 반전) |
+| T3 | `db/migrate/`(신설 1건) · `db/schema.rb` · `app/models/withdrawn_payment_record.rb`(신설) · `app/models/user.rb`(콜백 1개) · `app/jobs/withdrawn_payment_records/purge_job.rb`(신설) · `config/recurring.yml` | 신설 `test/models/withdrawn_payment_record_test.rb` · `test/jobs/withdrawn_payment_records/` · `test/services/users/withdrawal_service_test.rb` |
+| T4 | `app/services/dashboards/reminder_actions_service.rb`(**주석만**) | `test/fixtures_no_future_date_test.rb` |
 
-금지(전 태스크 공통): `config/routes.rb` · `db/`(T4 외) · `PRD.md`·`AGENTS.md` · `config/locales/*` · `test/fixtures/*`(T3 외) · `config/recurring.yml`(T1 외) · 다른 태스크의 소유 파일. 불가피하면 수정하지 않고 보고서에 적는다(3-S에서 반영).
+금지(전 태스크 공통): `config/routes.rb` · `db/`(T3 외) · `PRD.md`·`AGENTS.md`·런칭 테스트 문서 · `config/locales/*` · `test/fixtures/*` · `config/recurring.yml`(T3 외) · 다른 태스크의 소유 파일.
 
-## 확정 규칙 (PRD v0.50 기준 — Phase 2에서 선택 태스크분 갱신)
+## 확정 규칙 (Phase 2에서 PRD에 기록)
 
-### T1 파기 잡
-- `PhoneVerifications::PurgeJob` — `PhoneVerification` 중 `created_at < 24.hours.ago` 전량 삭제(감사 대상 아님 — 인증 용도 단기 데이터). 멱등·배치 삭제. 재시도 `retry_on` 명시.
-- `config/recurring.yml` production·development에 매일 새벽(예: `30 4 * * * Asia/Seoul`) 등록 — 기존 잡 문법(fugit cron·KST 접미사) 준용.
-- 모델에 `scope :purgeable` + AUTH-9 주석 갱신(알려진 한계 해소). 테스트: 23:59:59 유지 / 24시간+ 삭제 / consumed 창(30분) 내 행 유지.
+### T1 서비스 계층 감사 IP
+- 서비스 진입점에 선택 인자 `ip: nil`을 추가하고 서비스 안의 `AuditLogs::RecordService.call`에 `ip:`를 넘긴다. 컨트롤러 호출처는 `ip: ClientIp.of(request)`를 넘긴다.
+  - `Payments::RecordService.new(invoice:, amount:, paid_on:, notify_thanks: true, ip: nil)` — 입금 기록은 회원 행위(감사 액션은 기존 그대로).
+  - `Admins::RoleService.create_admin!`·`change_role!`·`unlock!`·`record_denied!`에 `ip:`.
+  - `Admins::MemberAdminService.toggle_suspension!`·`change_plan!`에 `ip:`.
+  - `Admins::AccountPurgeService.call(admin:, user:, confirm_email:, ip: nil)`.
+  - `Orders::RefundService.new(admin:, order:, reason:, client:, ip: nil)` — 감사 3종(attempt·failed·refund)에 기록.
+- 인자를 주지 않는 호출(runner·기존 테스트)은 기존대로 nil — 기존 테스트가 깨지지 않아야 한다. 액션 본문 10줄 이내 유지.
 
-### T2 클라이언트 IP
-- 헬퍼 1개(예: `ClientIp.of(request)`) — `CF-Connecting-IP` 존재 시 그 값(단일 IP 형태 검증 — 스푸핑된 쉼표 목록은 fallback), 없으면 `request.remote_ip`. 뷰어의 기존 `viewer_client_ip` 로직을 헬퍼로 위임(동작 불변).
-- 적용처: 감사 로그 `ip:` 전체(관리자 세션 5종·비밀번호 재설정·영업 세션 4종·sales_reps·sales_commissions·가입 인증·회원 탈퇴), 세션 생성 `ip_address`(authentication concern), 관리자 `last_login_ip`·새 IP 알림·`new_ip_login`, **등록 rate limit `by:`**(운영에서 전 방문자가 한 버킷으로 묶이는 결함 해소).
-- 테스트: 헤더 있음/없음·형식 이상 값 fallback — 컨트롤러 테스트로 감사 IP·rate limit 단언 보강.
+### T2 수신 거부 폴백 제거
+- `Client#inherit_refusal_from_same_phone`의 2순위 폴백(`.or(siblings.where(refused_phone: nil).same_phone_digits(phone_digits))`)을 **삭제** — 상속 원천은 `refused_phone == phone_digits`만. `refused_phone`이 없는 거부 행은 자기 자신만 거부(발송 차단은 유지)이고 상속을 퍼뜨리지 않는다(덜 차단하는 안전한 방향).
+- 테스트 공용 헬퍼 `mark_refused(client, at: Time.current)`(`update_columns(refused_at:, refused_phone: client.phone_digits)`)를 신설하고 `test/test_helper.rb`에서 require. `update_column(:refused_at, …)` 단독 마킹을 쓰는 테스트를 전부 헬퍼로 교체(상속을 기대하는 시나리오가 정상 작동하도록). 파일: `test/queries/dashboards/todays_sends_query_test.rb` · `test/models/client_test.rb` · `test/models/invoice_test.rb` · `test/system/viewer_refusal_test.rb` · `test/system/app_invoice_reminders_test.rb` · `test/controllers/viewer_refusal_test.rb` · `test/controllers/app/invoices_controller_test.rb` · `test/controllers/app/clients_controller_test.rb` · `test/controllers/app/invoices_reminders_test.rb` (grep으로 전수 확인).
+- "폴백 센서" 테스트(`client_test.rb`)는 뜻을 반전해 **"refused_phone 없는 단독 마킹 행은 상속 원천이 아니다"**를 고정.
 
-### T3 픽스처 상대 만료일
-- `invoices.yml`의 `token_expires_at` 행과 `payment_passes.yml`의 `delta_active_pass`를 ERB 상대값으로(`<%= … %>` — 각 행의 용도 확인 후: "활성 링크"는 미래 상대값, "만료 안내" 픽스처는 과거 상대값 유지). 각 행이 어떤 테스트에서 쓰이는지 먼저 확인하고 변환 뒤 관련 테스트 실행.
-- 2026-11-26 현재 이미 과거가 된 행(예: 2026-11-13·11-18)은 용도에 따라 정리. **날짜 의존 경계 판정에 상대 픽스처를 쓰지 않는다**는 기존 교훈(test-date-time-bombs 패턴 2)을 지시서에 명시 — travel하는 테스트가 해당 픽스처를 경계 판정에 쓰면 그 테스트를 같이 고친다.
+### T3 결제 기록 비식별 보관
+- 트리거: `User`의 `before_destroy`(**`prepend: true`** — `has_many :orders, dependent: :destroy`보다 먼저 실행돼야 주문이 지워지기 전에 사본을 남긴다). 회원 탈퇴(`Users::WithdrawalService`)·관리자 계정 삭제(`Admins::AccountPurgeService`)가 모두 `user.destroy!`를 쓰므로 **두 경로가 한 콜백으로 보장**된다. 같은 트랜잭션 안.
+- 테이블 `withdrawn_payment_records`(식별 정보 없음): `product`(int) · `item_type`(int) · `amount`(int) · `status`(int) · `pg_order_id`(string, 유니크 — 멱등) · `pg_payment_id`(string) · `order_created_at` · `paid_at` · `refunded_at` · `withdrawn_at`(not null) · timestamps. **넣지 않는 것**: `user_id`·이메일·이름·전화번호·`pg_billing_key`·`metadata`(구매자 정보 포함 가능)·`refund_reason`(자유 텍스트).
+- 모델 `WithdrawnPaymentRecord`: `self.archive!(user)` — `user.orders` 각 행을 위 컬럼으로 복사(`insert_all`·`pg_order_id` 유니크로 멱등 — `on_duplicate_skip`는 SQLite에서 미지원이면 `insert_all(..., record_timestamps: true)` 후 `ActiveRecord::RecordNotUnique` 구조가 아니면 find_or_create_by — 안전한 방식을 Developer가 테스트로 확인), `scope :expired`(withdrawn_at < 5년 전). 관리 화면은 만들지 않는다(콘솔·runner로 조회 — 문서에 조회 예시 기록).
+- 파기: `WithdrawnPaymentRecords::PurgeJob`(만료 행 삭제·건수만 로그) + `config/recurring.yml` 매일 04:35 KST(production·development).
+- 보존 기간은 **탈퇴 시점부터 5년**(법정 기간의 가장 보수적인 기준). 마이그레이션은 이 배치의 유일한 것.
 
-### T4 수신 거부 번호 고정
-- 마이그레이션: `clients.refused_phone`(string, nullable — 인덱스 불요). 거부 접수·전파 시점의 전화번호를 함께 저장.
-- 상속(`inherit_refusal_from_same_phone`)·전파(`propagate_refusal_to_same_phone`)의 매칭을 행의 현재 `phone`이 아니라 **거부 시점 번호(`refused_phone`)** 기준으로 변경 — 거부된 행이 번호를 바꿔도 새 번호로 상속을 퍼뜨리지 않는다.
-- 발송 가드 등 `client.refused?` 판정(행 단위)·되돌림 없음 원칙·화면 문구는 불변. 기존 거부 데이터(운영 0건 — 실측) 소급 불요.
-- 테스트: 기존 전파·상속 테스트 전부 통과 + "거부된 행의 번호 변경 뒤 새 번호로 등록한 거래처는 상속받지 않음"·"바뀐 행 자체는 여전히 거부 상태" 경계.
-
-### T5 사전통보 발송 시각 정합
-- `PrenoticeService`의 통보 대상 선별에 실제 발송 시각 판정을 적용 — 대상 스텝의 `send_at`(재예약 슬롯 또는 `user.next_remind_slot(다음 스캔 시각)` — 직전 배치의 `Dashboards::ReminderActionsService` 산정 규칙과 동일)이 **오늘**인 청구만 사전통보. 알림톡 템플릿·문구 무변경.
-- `steps_due_today`(PRENOTICE_KEYS)·발송 스캔 로직은 불변. 테스트: 주말 이월분(월요일 오전 통보), REM-3 창에 14시가 없는 회원(오늘 통보 안 함), 재예약 슬롯이 오늘 오전인 회원(통보함).
+### T4 기술 부채
+- `test/fixtures_no_future_date_test.rb`: ERB 태그가 섞인 줄은 **줄 전체를 건너뛰지 말고 ERB 태그 부분만 제거한 뒤 검사**, 날짜 구분자 `-`·`/`·`.` 모두 탐지. 현재 픽스처가 모두 통과해야 함.
+- `app/services/dashboards/reminder_actions_service.rb` 헤더의 ①② 규칙 설명(11~22행)을 `Reminders::SendSchedule`로 안내하는 짧은 포인터로 축소(코드 변경 없음).
 
 ## 동시성·검증 설계
-
-- 동시성 상한 3: 선택 태스크를 위험·소요 순으로 2웨이브 분배(예: 웨이브 1 = T1·T2·T3, 웨이브 2 = T4·T5). 단일 태스크 선택이면 단독.
-- **태스크별 테스트 DB**: `DATABASE_URL=sqlite3:tmp/parallel/<task-id>/test.sqlite3` 격리 실행(기존 실측 관례). 전체 테스트·시스템 테스트·`db:migrate`·서버 기동은 태스크에서 금지 — 3-S·7-S에서 통합 실행.
-- 자체 검증은 자기 소유 파일의 테스트만. 범위 밖 회귀는 7-S 전체 테스트로.
-- **위임 실측 주의**: `badeuldon-reviewer-lite`의 `thoughtLevel: max` 상향(2026-11-26)은 **새 세션부터 적용**이라 — 이 세션의 reviewer-lite 스폰은 정의 이전값(high)으로 나올 수 있다. 실측해 기록하고 불일치 사유를 완료 보고에 명시한다(max 실측은 다음 세션).
+- 동시성 상한 3: 웨이브 1 = T1·T2·T3, T4는 먼저 끝난 슬롯에 스폰.
+- 태스크별 전용 테스트 DB `tmp/parallel/<task-id>/test.sqlite3`. T3의 마이그레이션은 전용 개발 DB에만 적용해 `db/schema.rb` 갱신, 통합 단계에서 개발 DB에 1회 적용.
+- 리뷰어는 reviewer-lite(GLM-5.3-Flash/max — 오후 실측), 테스터는 tester-lite.
 
 ## 리스크
 
 | 리스크 | 대응 |
 |:--|:--|
-| T2 적용처 20곳+ — 누락·오표시 | 호출처 목록을 지시서에 전수 나열(실측 grep 기준), 테스트로 감사 IP 단언 보강, 7-S 전체 회귀 |
-| T2 rate limit에 스푸핑 가능 헤더 사용 | 헤더는 CF 터널 경유 요청에만 존재(운영 원본 포트 비공개 — AGENTS.md 배포 인프라), 단일 IP 형식 검증 + fallback. PRD에 근거 기록 |
-| T3 픽스처 변경이 travel 테스트와 재결합(패턴 2 폭탄) | 행별 용도 확인 후 변환, 변환 뒤 관련 테스트 즉시 실행, 날짜 의존 경계 판정 금지 규칙 지시서 명시 |
-| T4 마이그레이션·행위 변경 — 절약 모드(Flash/low)에서 섬세한 로직 | 지시서에 현재 구현·경계를 전부 명시, 리뷰에서 집중 검증, 실패 시 일반 모드 재위임 검토 |
-| T5 발송 심장부 인접 수정 | `steps_due_today`·스캔 불변 지시, 기존 dispatch·send 테스트 회귀 실행 |
-| 알림톡 템플릿 재검수 리스크 | T5는 문구·템플릿 무변경(선별 로직만)으로 설계 |
+| T3 콜백 순서 — `prepend: true`를 빠뜨리면 주문이 먼저 삭제돼 사본이 0건 | 지시서에 명시, 모델 테스트로 "탈퇴 후 보관 행 수 == 탈퇴 전 주문 수" 단언, 리뷰 집중 |
+| T3가 개인정보를 보관 테이블에 복사하는 것 | 컬럼 화이트리스트를 지시서에 명시, 테스트로 `user_id`·이메일·빌링키·metadata가 보관 행에 없음을 단언 |
+| T2 폴백 제거로 단독 마킹 테스트가 깨짐 | 헬퍼 일괄 교체 + 전체 대상 파일 실행, 깨진 것은 헬퍼로 해결(앱 로직 추가 금지) |
+| T1 서비스 시그니처 변경의 파급 | `ip:`는 선택 인자(기본 nil) — 인자 없는 기존 호출·테스트는 무변경 통과 |
+| 법적 해석(T3 보관 기준·식별 불가능성) | 오케스트레이터·리뷰어 판단은 코드·방침 정합 기준 — 법무 확인 권장을 보고에 명시 |
 
 ## 파이프라인
-
-0 → 1-P → ✅승인(multiSelect·배치 1회) → 2(선택 태스크분 PRD 직렬) → 3-P(병렬 fan-out, 상한 3·2웨이브) → 3-S(소유권 대조·마이그레이션 1회·rubocop·zeitwerk) → 4 → 5(리뷰) → 6? → 7(테스트 보강·7-P) → 7-S(`bin/ci` 1회·시스템) → 8(실행 검증) → 9(보고·문서).
+0 → 1-P → ✅승인(multiSelect) → 2(PRD v0.52 직렬) → 3-P(웨이브 1: T1·T2·T3 → T4) → 3-S(소유권·마이그레이션 1회·rubocop·zeitwerk) → 5 리뷰(4건 병렬) → 6? → 7 테스터 보강 → 7-S(`bin/ci`·시스템) → 8 실행 검증 → 9 문서·보고(약관 시행일 결정 해소 반영 포함).

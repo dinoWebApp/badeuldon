@@ -1,5 +1,6 @@
 require "test_helper"
 require_relative "../../test_helpers/portone_stubbing"
+require_relative "../../test_helpers/fake_portone_client"
 
 # PortOne::ClientService — 포트원 V2 래퍼 단위 테스트(PLAN-5·_workspace/03_implementation.md §1).
 # 전송 계층(Net::HTTP.start)을 대역으로 교체해(with_http_transport — 실호출 금지 방어선) 요청
@@ -197,6 +198,41 @@ module PortOne
 
       assert_equal 404, error.status
       assert_equal "PAYMENT_NOT_FOUND", error.code
+    end
+
+    # ── get_billing_key (빌링키 조회 — 카드 등록 확정 검증, PLAN-5 2026-12-01) ──
+
+    test "빌링키 조회는 storeId 질의 GET이며 응답을 심볼 키 해시로 돌려준다" do
+      info = FakePortOneClient.issued_billing_key(billing_key: "bk_get_1",
+                                                  customer_id: "cust_1",
+                                                  channel_key: "ch_billing",
+                                                  channel_type: "TEST")
+      transport = FakePortOneTransport.new(response: http_ok(info.to_json))
+
+      result = with_http_transport(transport) do
+        @client.get_billing_key(billing_key: "bk_get_1")
+      end
+
+      assert_equal info, result
+      request = transport.requests.sole
+      assert_instance_of Net::HTTP::Get, request
+      assert_equal "/billing-keys/bk_get_1?storeId=store-test", request.path
+      assert_nil request["Idempotency-Key"]                 # GET — 멱등 키 없음
+      assert_nil request.body
+    end
+
+    test "빌링키 조회 실패(404)도 ApiError로 정규화된다" do
+      transport = FakePortOneTransport.new(
+        response: http_not_found({ type: "BILLING_KEY_NOT_FOUND",
+                                   message: "빌링키가 존재하지 않습니다" }.to_json)
+      )
+
+      error = with_http_transport(transport) do
+        assert_raises(ApiError) { @client.get_billing_key(billing_key: "bk_x") }
+      end
+
+      assert_equal 404, error.status
+      assert_equal "BILLING_KEY_NOT_FOUND", error.code
     end
 
     # ── cancel_payment (결제 취소 — 전액 환불) ──

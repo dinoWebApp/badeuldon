@@ -1,71 +1,43 @@
-# 08_run_report — 남은 후속(판단 위임): 감사 IP 서비스 계층 + 수신 거부 레거시 폴백 제거 + 회원 삭제 시 결제 기록 비식별 보관 + 기술 부채 (ADMIN-2·VIEW-7·AUTH-1.5·ADMIN-3·Q33)
+# 08_run_report.md — 실행 검증 (Phase 8)
 
-## 결론 (최종 상태 — 리뷰·수정·Tester·통합 게이트까지 반영)
+- 작업: 카드 등록 콜백이 포트원 SDK의 `billingKey` 응답을 처리하도록 수정 (PLAN-5·체크리스트 §7 52) · 절약 모드 · Full
+- 일시: 2026-12-01 16:29~16:35 (오케스트레이터가 직접 실행)
 
-| 태스크 | 구현 | 리뷰 | 테스트 |
-|:--|:--|:--|:--|
-| T1 감사 IP — 서비스 계층 | 서비스 5개 진입점에 `ip:` 선택 인자, 감사 호출 12곳 기록, 호출 컨트롤러 5곳이 `ClientIp.of(request)` 전달 | APPROVED(W1 → Tester로 해소) | 개발 11건 + 테스터 8건(컨트롤러 CF 헤더 E2E 3건·RoleService 내부 denial 2건·환불 실패·nil 호환) |
-| T2 수신 거부 레거시 폴백 제거 | 상속 원천 `refused_phone` 단일 기준, 공용 헬퍼 `mark_refused`, 단독 마킹 28곳 교체·센서 테스트 반전 | APPROVED(W1 → 헬퍼 통일) | 기존 시나리오 유지 + 쿼리 테스트 경계 5건 |
-| T3 결제 기록 비식별 보관 | `withdrawn_payment_records` 테이블(마이그레이션 1건)·`WithdrawnPaymentRecord.archive!`·`User` 파괴 콜백(`prepend: true`)·파기 잡(매일 04:35 KST)·탈퇴 화면 보존 안내 | APPROVED(W3 → 주석·관리자 삭제 경로 단언·화면 안내 모두 반영) | 개발 13건 + 수정 1건(관리자 계정 삭제 경로) |
-| T4 기술 부채 | 픽스처 가드 강화(ERB 혼합 줄·점/슬래시 날짜·존재하지 않는 날짜)·대시보드 서비스 주석 정리 | APPROVED(W1 → 예외 처리 반영) | 가드 자체 단언 7건 |
+## bin/ci
 
-**게이트**: `bin/ci` 통과(1분 33초) — RuboCop 461파일 0 offenses · 젬 취약점 0 · importmap 취약점 0 · Brakeman 경고 0 · 전체 테스트 **1,927 runs 12,109 assertions 0 failures**(이번 배치 전 1,885 → +42) · 시드 통과. 시스템 테스트 전체 **23 runs 189 assertions 0 failures**(새 헬퍼가 시스템 테스트에서도 로드됨). 개발 서버 기동 확인(공개 화면 200·`/app` 계열 비로그인 302·뷰어 가짜 토큰 404·비로그인 DELETE 422·로그 오류 0). 개발 DB runner sanity: `User` 파괴 콜백 첫 번째가 `:archive_payment_records`·보관 테이블 컬럼 화이트리스트 실측.
-
-**리뷰**: 리뷰어 3명(4건) 모두 APPROVED(BLOCKER 0·CRITICAL 0·WARNING 6). 수정 라운드(FIX3)에서 모두 반영 — 재리뷰 없음(오케스트레이터가 diff·테스트로 확인).
-
-**Tester**: 신규 13건 전부 통과, 앱 결함 없음. `app/` 전체 감사 호출 30곳 중 IP 누락 0건.
-
-**위임 실측**: 스폰 10회(에이전트 재개 1회 포함) 전부 프로필 일치 — developer-lite·tester-lite GLM-5.3-Flash/low, reviewer-lite GLM-5.3-Flash/max.
-
-## 사용자 확인·판단으로 해소된 결정
-
-1. **약관 제11조 당일 시행(제14조 30일 공지와의 관계)** — 사용자 확인: 운영 서버의 계정은 전부 테스트 계정. 개정 전 약관으로 계약한 실제 회원이 없으므로 당일 시행·부칙 문장 그대로. 약관 수정 없음 — 런칭 테스트 문서 §1-7·§8-6만 "확인 완료"로.
-2. **탈퇴 시 결제 기록의 법정 5년 보존** — T3으로 구현(결정 기록 Q33). **법무 확인 권장은 유지**(보존 범위의 법적 충분성·티켓 기록 3년 보존 여부).
-3. **운영 테스트 계정 삭제** — 허용은 받았으나 **실행하지 않았다**: 런칭 테스트 계획이 기존 Plus 계정을 U1-C로 쓰고 있고 되돌릴 수 없는 삭제라, 테스트 뒤 정리 단계(`LAUNCH_TEST_CHECKLIST.md` §6) 또는 별도 요청 때 실행하는 판단.
-
-## ⚠️ 사고 보고 — 서브에이전트의 파일 덮어쓰기와 복구
-
-**발생**: T2 Developer(절약)가 작업 중 "원본 확인"을 위해 `git show HEAD:<파일>`로 테스트 파일을 덮어써서, **커밋되지 않은 오전·오후 배치의 테스트 추가분이 지워졌다.** Developer가 스스로 보고하고 기억·덤프로 근사 복원했지만 실제 손실이 있었다.
-
-| 파일 | 손실(복구 전) | 처리 |
+| 회차 | 결과 | 비고 |
 |:--|:--|:--|
-| `test/controllers/app/invoices_controller_test.rb` | 오후에 고친 "만료 임박" 상대 날짜 테스트가 고정 날짜로 복귀(다른 Developer들이 보고한 정체불명 실패의 원인)·`include ActiveJob::TestHelper` 삭제·테스트명 변경 | 스냅샷 원본+의도 교체로 복원 |
-| `test/controllers/app/invoices_reminders_test.rb` | 상속 거부 청구 테스트의 배너 단언 2개·재개/재시작 요청 뒤 상태 불변 단언 4개 삭제 | 〃 |
-| `test/controllers/app/clients_controller_test.rb` | 1순위 상속 테스트의 리다이렉트·`refused_phone`·목록 배지 단언 삭제 | 〃 |
-| `test/controllers/app/clients_reminders_test.rb` | 단언 2개 삭제 | 〃 |
-| `test/queries/dashboards/todays_sends_query_test.rb` | untracked 파일이 0바이트화 → Developer가 10테스트로 재작성 | 재작성본 유지(리뷰가 명세 대조로 적합 확인·테스터가 빠진 경계 5건 보강) |
+| 1회차(16:29) | **CI_EXIT=1** | 정적 검사는 전부 통과(rubocop 466파일 0 offenses·젬 취약점 0·importmap 취약점 0·Brakeman 경고 0·시드 통과). 전체 테스트 1,962 runs 1 failures — `RecurringInvoiceTest` "advance! — …(월 경계)"(`test/models/recurring_invoice_test.rb:78`). 이번 변경과 무관한 **날짜 폭탄**: 스케줄을 `travel_to` 바깥(실제 오늘)에서 `save!`해 `next_issue_on`이 오늘(12-01) 기준 12-28로 초기화되고, travel 11-28에서 `advance!` 뒤 2027-01-28(기대 12-28). 11-29부터 실패해 온 것으로 보임. 모델 동작은 정상(코드 버그 아님) |
+| 수정 | tester-lite | travel 안에서 `schedule.update!(next_issue_on: Date.current)` 1줄(형제 테스트 `hold!`·`due_or_overdue`와 같은 관례). 같은 패턴 점검 — `test/services/recurring_invoices/issue_service_test.rb`(헬퍼가 커서를 고정)·`test/controllers/app/recurring_invoices_controller_test.rb`·`test/jobs/sales_recurring_test.rb`·시스템 테스트: 발견 없음 |
+| **2회차(16:31)** | **CI_EXIT=0 (36.7초)** | rubocop 466파일 0 offenses · bundler-audit 취약점 0 · importmap 취약점 0 · Brakeman Security Warnings 0 · **전체 테스트 1,962 runs 12,393 assertions 0 failures 0 errors**(이번 런 전 1,929 → **+33**) · 시드 통과 |
 
-**복구 방법**: ZCode가 Edit·Write 호출마다 파일의 변경 전 내용을 `~/.zcode/cli/artifacts/`에 남기는 것을 이용해 덮어쓰기 전 원본을 재구성(10,503건의 스냅샷 색인), "원본 + T2가 의도한 교체(`mark_refused`)" 판과 현재본을 대조해 4개 파일을 복원. 나머지 4개 파일은 원본+의도 교체와 바이트 동일 확인.
+## 시스템 테스트 전체 (로컬 bin/ci는 시스템 테스트를 돌리지 않음 — 별도 실행)
 
-**오케스트레이터 자체 실수**: 복구 스크립트가 재구성 원본을 임시 폴더가 아닌 실제 경로에 써서 5개 파일이 약 5분간 원본 상태로 바뀌었다. 사고 직전에 떠둔 작업 트리 백업(`tmp/backups/worktree-20261126-1532.tar.gz`)에서 바로 복원 — 잃은 것 없음.
+- `bin/rails test:system` → **24 runs, 191 assertions, 0 failures, 0 errors** (변경 전과 같은 24건 — 이번 런에서 시스템 테스트 추가 없음, `javascript_controllers_load_test`가 변경된 JS 모듈 `controllers/portone_billing`도 브라우저에서 import한다)
 
-**재발 방지**: 하네스 규약 **v4.2.3** — 병렬 fan-out 위임 제약에 "워크트리 되돌림 금지"(git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다·수정은 Edit/Write 도구만·미커밋 배치가 있으면 fan-out 전 백업) 추가, 전역·프로젝트 스킬·사본 동기화. 이후 지시서에는 명시했고 FIX3·테스터는 git 쓰기 없이 진행.
+## 개발 서버 부트·경로 응답 (development, 포트 3020)
 
-**검증**: 전체 테스트 수가 1,885 → 1,927로 증가(손실로 줄지 않음), 전체 게이트·시스템 테스트 통과.
+- `bin/rails db:prepare` → `bin/rails server -p 3020`: **부트 정상**("Listening on http://127.0.0.1:3020"), 기동 로그에 오류·FATAL 없음.
+- 비로그인 GET 응답:
 
-## 검증하지 못한 것
+| 경로 | 응답 |
+|:--|:--|
+| `/` | 200 |
+| `/session/new` | 200 |
+| `/app/billing` | 302 → `/session/new` |
+| `/app/subscription/card_callback` | 302 → `/session/new` (인증 필요 — 기존 그대로) |
+| `/app/subscription/card_callback?billingKey=…&transactionType=ISSUE_BILLING_KEY` | 302 → `/session/new` |
+| `/app/subscription/card_callback?code=X&message=Y` | 302 → `/session/new` |
+| `/b/not-a-real-token` | 404 |
 
-- `todays_sends_query_test.rb`의 오후 배치 최종본은 스냅샷에 없어(Bash로 수정된 구간) 원문 대조 불가 — 재작성본+보강본이 쿼리 명세를 커버하는지는 리뷰어의 정적 대조와 테스트로만 확인.
-- 운영에서 관리자 계정 삭제·회원 탈퇴 시 보관 행이 실제로 쌓이는지 — 운영 주문 0건이라 현재 검증 불가(로컬 테스트로만).
-- 보존 범위·식별 불가능성의 법적 충분성(법무).
+- 요청 뒤 로그: 오류 0건(Completed 5xx·FATAL 없음). 외부 API(포트원·솔라피·바로빌) 호출은 없다 — 로그인 없는 GET만 보냈고 결제·발송 경로는 건드리지 않았다. 서버는 확인 뒤 종료.
 
-## 후속 과제 (이번 런에서 고치지 않음)
+## 로그인 상태 동작 확인
 
-| # | 내용 | 제안 |
-|:--|:--|:--|
-| 1 | 시작 09시 좁은 창 회원의 **전날 사전통보** | 알림톡 템플릿 문구 변경·솔라피 검수 필요 — 제품 결정 |
-| 2 | 대시보드 후보별 쿼리 수(3~7쿼리) | 성능 최적화 — 영향 작음 |
-| 3 | 결제 기록 보존의 **법적 충분성**·티켓(분쟁 처리) 기록 3년 보존 여부 | 법무 확인 |
-| 4 | 운영 테스트 계정·데이터 삭제 | 런칭 테스트 뒤 또는 별도 요청 시 |
-| 5 | **미커밋 변경이 배치 3개분으로 쌓여 있다** | 커밋·배포 요청 시 범위별 분리 커밋 권장 |
+- 개발 서버에서 로그인해 콜백을 직접 치는 확인은 하지 않았다 — 개발 DB 회원의 비밀번호를 쓰지 않고, 포트원 조회가 실제 API를 부르는 경로라서다. 콜백의 분기(키·토큰·실패 안내·재등록 거부)는 컨트롤러·서비스 테스트(FakePortOneClient·실측 응답 형태)로 확인했다. **운영 실측은 배포 뒤 사용자의 휴대폰 카드 재등록(J-04-1~3)으로 한다.**
 
-## 런칭 테스트 문서
+## 남은 리스크 (운영 실측 대상)
 
-- §1-7·§8-6 약관 시행일 "확인 완료"로 갱신, 체크리스트 재생성(371항목·15단계, 테스트 1,927건).
-
-## 종료·정리
-
-- PRD v0.52(AUTH-1.5·ADMIN-3 결제 기록 비식별 보존 / ADMIN-2 서비스 계층 감사 IP / VIEW-7 레거시 폴백 제거 / Q33).
-- AGENTS.md: 규칙 색인 3행·구현 진행 상황·예정·운영 노트 3건·하네스 변경 이력(v4.2.3).
-- 하네스 규약 v4.2.3(전역·프로젝트 사본·전역 스킬·오케스트레이터 스킬).
-- `_workspace/`: 01_plan·02_prd_update·00_delegation_log(스폰 10회)·05_review(리뷰 4건 전문)·07_test_report·`parallel/T1~T4·FIX3/`.
+- 테스트 채널(로컬·CI)의 `channels[].type`이 `"TEST"`라는 가정은 미실측(운영은 `"LIVE"` 실측). 운영 등록에는 영향이 없고, 테스트 채널로 실제 발급을 해 보는 일이 없어 그대로 둔다.
+- 15:44에 발급된 미사용 빌링키 1건이 포트원에 남아 있다(우리 DB에는 없음·자동결제 영향 없음). 삭제 여부는 사용자 결정.
+- PC에서는 여전히 공동인증서 본인인증이 필요하다(체크리스트 §7 51 — 대안 결정 대기, PRD PLAN-5 알려진 제약으로 기록).

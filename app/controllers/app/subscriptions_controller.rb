@@ -1,5 +1,5 @@
-# 구독 상태 전환(F-PLAN) — create: 체험 시작, update: 카드 등록(빌링키 발급 — 위젯 GET 콜백과
-# 수동 PATCH가 발급 토큰 유무로 수렴), cancel: 해지(PATCH 전용). 흐름·가드는
+# 구독 상태 전환(F-PLAN) — create: 체험 시작, update: 카드 등록(빌링키 확정 — 위젯 GET 콜백과
+# 수동 PATCH가 빌링키·발급 토큰 유무로 수렴), cancel: 해지(PATCH 전용). 흐름·가드는
 # Subscriptions::UpgradeService가 담당하고 컨트롤러는 진입·응답만 한다.
 #
 # 쿠폰 예약은 가입 시(추천 코드 → Sales::AttachFirstChargeCouponService)로 한정한다 —
@@ -18,11 +18,15 @@ class App::SubscriptionsController < App::BaseController
     redirect_to app_billing_path, status: :see_other, alert: e.message
   end
 
-  # 카드 등록 전용 — 발급 토큰 없는 요청(악성 GET 링크 포함)은 서비스 가드로 거부되며
-  # 상태 변경으로 이어지지 않는다. coupon_code 파라미터는 받지 않는다(위 판정 주석).
+  # 카드 등록 전용 — 토큰·키 모두 없는 요청(악성 GET 링크·사용자 취소 포함)은 서비스 가드로
+  # 거부되며 상태 변경으로 이어지지 않는다. coupon_code 파라미터는 받지 않는다(위 판정 주석).
   def update
+    if issue_token.blank? && (billing_key.blank? || params[:code].present?)
+      return redirect_to app_billing_path, status: :see_other, alert: card_callback_alert
+    end
+
     Subscriptions::UpgradeService.new(user: Current.user, action: :register_card,
-                                      issue_token: issue_token).call
+                                      billing_key: billing_key, issue_token: issue_token).call
     record_coupon_redeemed_audit
     redirect_to app_billing_path, status: :see_other,
                 notice: "카드가 등록되어 Plus 이용이 활성화되었습니다."
@@ -51,11 +55,30 @@ class App::SubscriptionsController < App::BaseController
                                   detail: subscription.coupon.code, ip: ClientIp.of(request))
   end
 
-  # 카드 인증 위젯이 돌려준 빌링키 발급 토큰(billingIssueToken) — 서버가 포트원
-  # /billing-keys/confirm으로 빌링키를 발급한다. 전달 경로는 2종이다(C2): SDK 리다이렉트는
-  # 응답 필드명 그대로 billingIssueToken 쿼리로, PC 위젯 Promise 폴백(JS 수동 이동)은
-  # issue_token 쿼리로 온다.
+  # 카드 인증 위젯이 돌려준 결과 — SDK의 기본 응답은 billingKey이고 수동 승인 모드만
+  # billingIssueToken을 돌려준다(PLAN-5 2026-12-01). 전달 경로는 2종이다(C2): SDK 리다이렉트는
+  # 응답 필드명 그대로 billingKey·billingIssueToken 쿼리로, PC 위젯 Promise 폴백(JS 수동 이동)은
+  # 같은 쿼리명으로 온다(구 issue_token 쿼리도 호환을 위해 수용). 토큰 경로만 서버가
+  # 포트원 /billing-keys/confirm으로 발급한다.
   def issue_token
     @issue_token ||= params[:issue_token].presence || params[:billingIssueToken].presence
+  end
+
+  def billing_key
+    return @billing_key if defined?(@billing_key)
+
+    raw = params[:billingKey].presence
+    @billing_key = (raw == "NEEDS_CONFIRMATION") ? nil : raw
+  end
+
+  # 실패·취소 리디렉션 또는 빈 요청의 사용자 안내 — 실패는 SDK가 code·message 쿼리로 전달하고,
+  # 값 자체는 안내 문구 외에 저장·로그하지 않는다(P4). message는 길이 제한(100자)으로 절단한다.
+  def card_callback_alert
+    if params[:code].present?
+      detail = params[:message].to_s.squish.truncate(100).presence || params[:code]
+      "카드 등록이 완료되지 않았습니다 (#{detail})"
+    else
+      "카드 등록 정보가 없습니다. 다시 시도해 주세요"
+    end
   end
 end

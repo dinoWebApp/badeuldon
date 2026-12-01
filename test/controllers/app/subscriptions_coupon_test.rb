@@ -10,6 +10,17 @@ require_relative "../../test_helpers/fake_portone_client"
 class App::SubscriptionsCouponTest < ActionDispatch::IntegrationTest
   include PortOneStubbing
 
+  # 카드 등록(빌링키 검증 포함) — 채널 키·환경 판정을 밀봉하고 검증 통과형 조회 응답을 만든다.
+  def with_sealed_billing_channel
+    with_portone_channel_keys(billing: "test-channel-billing", live: false) { yield }
+  end
+
+  def issued_info(billing_key)
+    FakePortOneClient.issued_billing_key(billing_key: billing_key,
+                                         customer_id: users(:gamma).subscription.reload.pg_customer_key,
+                                         channel_key: "test-channel-billing", channel_type: "TEST")
+  end
+
   test "비인증 요청은 302로 로그인 화면에 리다이렉트된다 (AUTH-1)" do
     patch app_subscription_path, params: { coupon_code: "WELCOME2026" }
 
@@ -34,8 +45,11 @@ class App::SubscriptionsCouponTest < ActionDispatch::IntegrationTest
     subscription.update!(coupon_id: coupons(:amount_coupon).id)
     sign_in_as user
 
-    with_portone_client(FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_coupon_http" })) do
-      patch app_subscription_path, params: { issue_token: "issue_card_coupon_1" }
+    with_sealed_billing_channel do
+      with_portone_client(FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_coupon_http" },
+                                                get_billing_key: issued_info("tok_billing_coupon_http"))) do
+        patch app_subscription_path, params: { issue_token: "issue_card_coupon_1" }
+      end
     end
 
     assert_redirected_to app_billing_path
@@ -53,9 +67,12 @@ class App::SubscriptionsCouponTest < ActionDispatch::IntegrationTest
     subscription.update!(coupon_id: coupons(:amount_coupon).id)
     sign_in_as user
 
-    with_portone_client(FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_coupon_ip" })) do
-      patch app_subscription_path, params: { issue_token: "issue_card_coupon_ip" },
-            headers: { "CF-Connecting-IP" => "203.0.113.42" }
+    with_sealed_billing_channel do
+      with_portone_client(FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_coupon_ip" },
+                                                get_billing_key: issued_info("tok_billing_coupon_ip"))) do
+        patch app_subscription_path, params: { issue_token: "issue_card_coupon_ip" },
+              headers: { "CF-Connecting-IP" => "203.0.113.42" }
+      end
     end
 
     assert_redirected_to app_billing_path
@@ -69,8 +86,11 @@ class App::SubscriptionsCouponTest < ActionDispatch::IntegrationTest
     user.create_subscription!(plan: :free)
     sign_in_as user
 
-    with_portone_client(FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_plain_http" })) do
-      patch app_subscription_path, params: { issue_token: "issue_card_plain_1" }
+    with_sealed_billing_channel do
+      with_portone_client(FakePortOneClient.new(issue_billing_key: { billingKey: "tok_billing_plain_http" },
+                                                get_billing_key: issued_info("tok_billing_plain_http"))) do
+        patch app_subscription_path, params: { issue_token: "issue_card_plain_1" }
+      end
     end
 
     assert_redirected_to app_billing_path
