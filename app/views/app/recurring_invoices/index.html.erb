@@ -41,9 +41,15 @@
                   <span class="inline-flex rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-400">해지</span>
                 <% end %>
               </td>
-              <td class="px-5 py-4 whitespace-nowrap tabular-nums text-stone-700"><%= display_date(schedule.next_issue_on) %></td>
-              <td class="hidden px-5 py-4 text-stone-700 md:table-cell">
-                <%= number_to_currency(schedule.items.sum { |item| item.quantity * item.unit_price }, unit: "₩", precision: 0, delimiter: ",") %>
+              <td class="px-5 py-4 whitespace-nowrap tabular-nums text-stone-700">
+                <% if schedule.cancelled? %>
+                  <span class="text-stone-400">해지됨 — <%= display_date(schedule.updated_at) %></span>
+                <% else %>
+                  <%= display_date(schedule.next_issue_on) %>
+                <% end %>
+              </td>
+              <td class="hidden px-5 py-4 tabular-nums text-stone-700 md:table-cell">
+                <%= won(schedule.items.sum { |item| item.quantity * item.unit_price }) %>
               </td>
               <td class="hidden px-5 py-4 text-stone-600 lg:table-cell">
                 <% if schedule.last_skip_reason.present? %>

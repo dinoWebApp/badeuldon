@@ -430,6 +430,13 @@ class App::InvoicesControllerTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_entity
       assert_select "#alert",
                     text: "Free 플랜은 매월 3건까지 발행할 수 있습니다. Plus로 무제한 이용할 수 있습니다"
+      # §7 45 — 실패 재렌더는 발행 전 초안 상태 그대로(청구번호·"대기 중" 미노출·발행 버튼 유지) + 요금제 링크
+      assert_select "h1", text: "청구서 초안"
+      assert_select "span", text: "초안"
+      assert_select "span", text: "대기 중", count: 0
+      assert_no_match(/BD-20261012-004/, response.body)
+      assert_select "input[type=submit][value='발행하기']", count: 1
+      assert_select "a[href=?]", app_billing_path, text: "요금제 보기", count: 1
       assert fourth.reload.draft?
     end
   end

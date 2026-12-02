@@ -1,8 +1,8 @@
 <%# ADMIN-3 회원 목록 — 검색(이름/이메일)·플랜·상태 필터. %>
-<div class="admin-card">
+<div class="admin-card mb-4">
   <h1 class="admin-title">회원 관리</h1>
 
-  <%= form_with url: admin_members_path, method: :get, local: true, class: "mb-4 flex flex-wrap items-end gap-2" do %>
+  <%= form_with url: admin_members_path, method: :get, local: true, class: "flex flex-wrap items-end gap-2" do %>
     <div>
       <label class="block text-xs text-stone-500 mb-1" for="q">이름·이메일 검색</label>
       <%= text_field_tag :q, params[:q], placeholder: "이름 또는 이메일",
@@ -20,7 +20,9 @@
     </div>
     <%= submit_tag "검색", class: "bg-stone-800 text-white rounded px-4 py-1.5 text-sm hover:bg-stone-700" %>
   <% end %>
+</div>
 
+<div class="admin-card overflow-x-auto p-0">
   <table class="w-full text-sm">
     <thead>
       <tr class="text-left text-xs text-stone-500 border-b border-stone-200">
@@ -57,5 +59,5 @@
       <% end %>
     </tbody>
   </table>
-  <p class="mt-3 text-xs text-stone-400">최대 100건까지 표시합니다.</p>
 </div>
+<p class="mt-3 text-xs text-stone-400">최대 100건까지 표시합니다.</p>

@@ -27,7 +27,7 @@
           <%= plan_status_description(@subscription) %>
         </p>
         <p class="mt-1.5 text-xs leading-relaxed text-stone-500">
-          카드 등록: <%= @subscription.pg_billing_key.present? ? "완료 — 자동 결제로 이용 중" : "미등록" %>
+          <%= card_registration_status_text(@subscription) %>
         </p>
       </div>
 
@@ -100,13 +100,89 @@
     <section class="mt-8 rounded-2xl border border-stone-200 bg-white p-6 shadow-sm" aria-label="카드 등록">
       <h2 class="text-base font-bold text-stone-800">카드(자동결제) 등록</h2>
       <p class="mt-2 text-sm leading-relaxed text-stone-600">
-        카드를 등록하면 체험이 끝난 뒤 월 <%= number_with_delimiter(Subscription::PLUS_MONTHLY_PRICE) %>원으로 자동 결제되어 Plus가 계속됩니다.
+        <% if @subscription.trialing? %>
+          카드를 등록하면 체험이 끝난 뒤(<%= @subscription.trial_ends_at&.strftime("%Y-%m-%d") %>) 월 <%= number_with_delimiter(Subscription::PLUS_MONTHLY_PRICE) %>원으로 자동 결제되어 Plus가 계속됩니다.
+        <% else %>
+          카드를 등록하면 <strong class="font-semibold text-stone-800">등록 즉시</strong> 월 <%= number_with_delimiter(Subscription::PLUS_MONTHLY_PRICE) %>원이 결제되어 Plus 유료 주기가 시작됩니다(이후 매월 자동 결제).
+        <% end %>
       </p>
 
       <% if @portone_channel_key_billing.present? && @portone_customer_phone.present? %>
-        <%# KG이니시스 필수 파라미터 — customer.fullName·email·phoneNumber(PC) 모두 값이
-            있어야 위젯이 뜬다. 연락처는 프로필 선택 입력이라 없으면 위젯 대신 등록 안내. %>
-        <div data-controller="portone-billing"
+        <%# PLAN-5·Q40 — PC(md 이상)는 KG이니시스 공동인증서 제약을 우회하기 위해 24시간 1회용
+            QR·링크를 발급해 휴대폰에서 등록하고 3초 폴링으로 완료를 감지한다. UA 스니핑 없이
+            CSS 반응형 분기(hidden md:block / md:hidden)를 사용한다. %>
+        <div class="mt-4 hidden md:block"
+             data-controller="card-registration-poll"
+             data-card-registration-poll-issue-url-value="<%= card_registration_tokens_app_subscription_path %>"
+             data-card-registration-poll-status-url-value="<%= app_billing_path(format: :json) %>"
+             data-card-registration-poll-poll-interval-value="3000">
+          <div data-card-registration-poll-target="intro">
+            <p class="text-xs leading-relaxed text-stone-500">
+              PC에서는 공동인증서 없이 휴대폰으로 간편하게 카드를 등록할 수 있습니다.
+            </p>
+            <button type="button"
+                    data-action="card-registration-poll#start"
+                    data-card-registration-poll-target="startButton"
+                    class="mt-3 inline-flex min-h-11 cursor-pointer items-center rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-60">
+              QR로 카드 등록하기
+            </button>
+          </div>
+
+          <div class="mt-4 hidden rounded-xl border border-stone-200 bg-stone-50/70 p-5"
+               data-card-registration-poll-target="qrPanel">
+            <div class="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+              <img data-card-registration-poll-target="qrImage"
+                   alt="카드 등록 QR 코드"
+                   width="192"
+                   height="192"
+                   class="h-48 w-48 shrink-0 rounded-xl border border-stone-200 bg-white p-2 shadow-xs">
+              <div class="min-w-0 flex-1 space-y-3 text-left">
+                <p class="text-sm font-semibold leading-relaxed text-stone-800">
+                  휴대폰 카메라로 스캔해 주세요. 링크는 24시간 동안 한 번만 쓸 수 있습니다.
+                </p>
+                <div class="flex items-center gap-2">
+                  <input type="text"
+                         readonly
+                         aria-label="카드 등록 전용 링크"
+                         data-card-registration-poll-target="urlInput"
+                         class="min-w-0 flex-1 rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs text-stone-600 focus:border-emerald-700 focus:outline-none">
+                  <button type="button"
+                          data-action="card-registration-poll#copyUrl"
+                          class="inline-flex min-h-10 shrink-0 cursor-pointer items-center rounded-lg border border-stone-300 bg-white px-3 text-xs font-semibold text-stone-700 transition hover:border-stone-400 hover:bg-stone-50">
+                    링크 복사
+                  </button>
+                </div>
+                <p class="hidden text-xs font-semibold text-emerald-700"
+                   data-card-registration-poll-target="copyStatus"
+                   role="status"></p>
+                <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <p class="text-xs text-stone-500">
+                    휴대폰에서 등록을 마치면 이 화면이 자동으로 갱신됩니다.
+                  </p>
+                  <button type="button"
+                          data-action="card-registration-poll#start"
+                          class="cursor-pointer text-xs font-semibold text-stone-500 underline underline-offset-2 hover:text-stone-800">
+                    새 QR 발급하기
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-4 hidden rounded-xl bg-emerald-50 p-4 text-sm font-semibold text-emerald-800"
+               data-card-registration-poll-target="completedBanner"
+               role="status">
+            카드 등록이 완료되었습니다.
+          </div>
+
+          <p class="mt-3 hidden rounded-xl bg-amber-50 p-3.5 text-sm text-stone-700"
+             data-card-registration-poll-target="errorMessage"
+             role="alert"></p>
+        </div>
+
+        <%# 모바일(md 미만)은 인증서 없이 바로 빌링키 발급이 가능하므로 기존 위젯 버튼을 유지한다. %>
+        <div class="md:hidden"
+             data-controller="portone-billing"
              data-portone-billing-store-id-value="<%= @portone_store_id %>"
              data-portone-billing-channel-key-value="<%= @portone_channel_key_billing %>"
              data-portone-billing-customer-id-value="<%= @subscription.pg_customer_key %>"

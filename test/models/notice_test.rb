@@ -51,13 +51,43 @@ class NoticeTest < ActiveSupport::TestCase
     assert_includes Notice.published_now, notices(:important_active)
   end
 
-  test "live?·draft?·ended? 상태 술어 (ADMIN-6 목록 배지)" do
+  test "live?·draft?·scheduled?·ended? 상태 술어 (ADMIN-6 목록 배지)" do
     assert notices(:general_active).live?
+    assert_not notices(:general_active).scheduled?
     assert_not notices(:general_active).ended?
+
     draft = Notice.create!(title: "초안2", body: "b")
     assert draft.draft?
+    assert_not draft.scheduled?
     assert_not draft.live?
+    assert_not draft.ended?
+
     assert notices(:expired_notice).ended?
+    assert_not notices(:expired_notice).scheduled?
     assert_not notices(:expired_notice).live?
+
+    scheduled = Notice.create!(
+      title: "예약 공지", body: "b",
+      published_at: Time.zone.parse("2026-12-01 11:10"),
+      expires_at: Time.zone.parse("2026-12-01 12:00")
+    )
+
+    travel_to Time.zone.parse("2026-12-01 11:00") do
+      assert scheduled.scheduled?, "시작 시각 미래는 예약 상태"
+      assert_not scheduled.live?
+      assert_not scheduled.ended?, "미래 시작 공지는 종료가 아니다"
+    end
+
+    travel_to Time.zone.parse("2026-12-01 11:15") do
+      assert_not scheduled.scheduled?
+      assert scheduled.live?
+      assert_not scheduled.ended?
+    end
+
+    travel_to Time.zone.parse("2026-12-01 12:01") do
+      assert_not scheduled.scheduled?
+      assert_not scheduled.live?
+      assert scheduled.ended?
+    end
   end
 end

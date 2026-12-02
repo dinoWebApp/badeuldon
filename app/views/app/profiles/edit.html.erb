@@ -138,7 +138,7 @@
       <div class="mt-5 grid gap-5 sm:grid-cols-2">
         <div>
           <%= form.label :remind_start_hour, "시작 시각", class: "block text-sm font-medium text-stone-700" %>
-          <%= form.select :remind_start_hour, remind_start_hour_options,
+          <%= form.select :remind_start_hour, remind_start_hour_options, {},
                 class: profile_input_classes(@user, :remind_start_hour) %>
           <% if profile_error_message(@user, :remind_start_hour) %>
             <p class="mt-1.5 text-xs font-medium text-red-600"><%= profile_error_message(@user, :remind_start_hour) %></p>
@@ -146,7 +146,7 @@
         </div>
         <div>
           <%= form.label :remind_end_hour, "종료 시각", class: "block text-sm font-medium text-stone-700" %>
-          <%= form.select :remind_end_hour, remind_end_hour_options,
+          <%= form.select :remind_end_hour, remind_end_hour_options, {},
                 class: profile_input_classes(@user, :remind_end_hour) %>
           <% if profile_error_message(@user, :remind_end_hour) %>
             <p class="mt-1.5 text-xs font-medium text-red-600"><%= profile_error_message(@user, :remind_end_hour) %></p>

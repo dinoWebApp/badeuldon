@@ -125,5 +125,64 @@ module Reminders
       assert_equal "INELIGIBLE_PLAN", log.error_code                 # 자동은 자격 가드 대상 유지
       assert_empty @fake.calls
     end
+
+    test "동일 수신번호 거부(rate_limited?)는 70초 뒤 재시도로 enqueue한다 (Q38)" do
+      invoice = create_target
+      failing = FakeSolapiClient.new(
+        raise_on: { "confirm_d1" => Solapi::ApiError.new(status: 400, code: "HTTP_400",
+                                                         message: "동일 수신번호 제한 초과") }
+      )
+
+      travel_to(Time.zone.parse("2026-11-10 10:00:00")) do
+        with_solapi_client(failing) do
+          DeliverJob.perform_now(invoice.id, "confirm_d1", "debtor")
+        end
+
+        retry_entry = enqueued_jobs.sole
+        assert_equal "Reminders::DeliverJob", retry_entry["job_class"]
+        assert_equal({ "[Solapi::ApiError::RateLimit]" => 1 }, retry_entry["exception_executions"])
+        delay = retry_entry[:at] - Time.current.to_f
+        assert_operator delay, :>=, 70
+        assert_operator delay, :<=, 81  # 70초 + 기본 jitter(최대 15%)
+      end
+    end
+
+    test "모호 실패(TIMEOUT)는 30초 뒤 재시도로 enqueue한다 (Q38)" do
+      invoice = create_target
+      failing = FakeSolapiClient.new(
+        raise_on: { "confirm_d1" => Solapi::ApiError.new(status: nil, code: "TIMEOUT",
+                                                         message: "read timeout") }
+      )
+
+      travel_to(Time.zone.parse("2026-11-10 10:00:00")) do
+        with_solapi_client(failing) do
+          DeliverJob.perform_now(invoice.id, "confirm_d1", "debtor")
+        end
+
+        retry_entry = enqueued_jobs.sole
+        assert_equal "Reminders::DeliverJob", retry_entry["job_class"]
+        assert_equal({ "[Solapi::ApiError]" => 1 }, retry_entry["exception_executions"])
+        delay = retry_entry[:at] - Time.current.to_f
+        assert_operator delay, :>=, 30
+        assert_operator delay, :<=, 35  # 30초 + 기본 jitter(최대 15%)
+      end
+    end
+
+    test "5번째 scheduled_at 스칼라 인자는 U1 사전통보의 당일 멱등을 유지한다 (Q38·SEC-5)" do
+      invoice = create_target
+      scheduled_iso = Time.zone.local(2026, 11, 10, 9, 0).iso8601
+
+      travel_to(Time.zone.parse("2026-11-10 09:00:40")) do
+        with_solapi_client(@fake) do
+          DeliverJob.perform_now(invoice.id, "noti_prenotice", "user", "auto", scheduled_iso)
+          DeliverJob.perform_now(invoice.id, "noti_prenotice", "user", "auto", scheduled_iso)
+        end
+      end
+
+      log = MessageLog.where(invoice_id: invoice.id, recipient_role: :user).sole
+      assert_predicate log, :sent?
+      assert_equal Time.zone.local(2026, 11, 10, 9, 0), log.scheduled_at
+      assert_equal 1, @fake.calls.size
+    end
   end
 end

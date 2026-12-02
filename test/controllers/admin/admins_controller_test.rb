@@ -26,6 +26,17 @@ class Admin::AdminsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "staff@example.com", response.body
     assert_match "ops@example.com", response.body
+    assert_select "div.admin-card.overflow-x-auto.p-0 table"
+  end
+
+  test "new 폼은 저장된 로그인 자격증명 자동완성을 막도록 autocomplete를 지정한다 (AUTH-7.2)" do
+    admin_login(@owner)
+
+    get new_admin_admin_path
+
+    assert_response :success
+    assert_select "input[type=email][name='admin[email]'][autocomplete=off]"
+    assert_select "input[type=password][name='admin[password]'][autocomplete=new-password]"
   end
 
   test "index는 staff도 조회할 수 있다 (목록 조회 = admin 전원)" do

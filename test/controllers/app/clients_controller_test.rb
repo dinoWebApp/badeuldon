@@ -186,6 +186,40 @@ class App::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "거래처가 삭제되었습니다.", flash[:notice]
   end
 
+  test "발행 이력 보유 거래처의 상세·목록은 삭제 버튼을 비활성화하고 사유를 미리 안내한다 (§7 15·CLIENT-1)" do
+    sign_in_as users(:gamma)
+    client = clients(:gamma_main)
+    create_issued_invoice_for(client)
+
+    get app_client_path(client)
+    assert_response :success
+    assert_includes response.body, "발행 이력이 있어 삭제할 수 없는 거래처입니다"
+    assert_select "button[disabled][aria-disabled='true']", text: "삭제", count: 1
+    assert_select "form.button_to[action=?] input[name=_method][value=delete]", app_client_path(client), count: 0
+
+    get app_clients_path
+    assert_response :success
+    assert_includes response.body, "발행 이력이 있어 삭제할 수 없는 거래처입니다"
+    assert_select "button[disabled][aria-disabled='true']", text: "삭제", count: 1
+    assert_select "form.button_to[action=?] input[name=_method][value=delete]", app_client_path(client), count: 0
+  end
+
+  test "초안만 보유한 거래처의 상세·목록은 활성 삭제 버튼을 유지한다 (§7 15·CLIENT-1)" do
+    sign_in_as users(:gamma)
+    client = clients(:gamma_main)
+    create_draft_invoice_for(client)
+
+    get app_client_path(client)
+    assert_response :success
+    assert_not_includes response.body, "발행 이력이 있어 삭제할 수 없는 거래처입니다"
+    assert_select "form.button_to[action=?] button[data-turbo-confirm]", app_client_path(client), text: "삭제", count: 1
+
+    get app_clients_path
+    assert_response :success
+    assert_not_includes response.body, "발행 이력이 있어 삭제할 수 없는 거래처입니다"
+    assert_select "form.button_to[action=?] button[data-turbo-confirm]", app_client_path(client), text: "삭제", count: 1
+  end
+
   # ── 목록·상세 렌더(CLIENT-1) ──
 
   test "목록은 거래처 카드에 등록 정보를 렌더한다 (CLIENT-1)" do

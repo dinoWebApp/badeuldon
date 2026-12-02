@@ -130,6 +130,8 @@ class Admin::SalesRepsControllerTest < ActionDispatch::IntegrationTest
     patch rotate_code_admin_sales_rep_path(rep)
     assert_redirected_to admin_sales_reps_path
     assert_match(/새 추천 코드: /, flash[:notice])
+    follow_redirect!
+    assert_select "#notice", text: /새 추천 코드: /
     new_code = rep.reload.current_referral_code
     assert_not_equal old_code.code, new_code.code
     assert_equal Date.current - 1.day, old_code.reload.valid_until, "이전 코드 조기 종료"
@@ -138,6 +140,8 @@ class Admin::SalesRepsControllerTest < ActionDispatch::IntegrationTest
     patch rotate_code_admin_sales_rep_path(rep)
     assert_redirected_to admin_sales_reps_path
     assert_match(/멱등/, flash[:alert], "당일 재실행은 무변경 안내")
+    follow_redirect!
+    assert_select "#alert", text: /오늘 이미 발급된 코드가 있어/
     assert_equal new_code.code, rep.reload.current_referral_code.code
   end
 

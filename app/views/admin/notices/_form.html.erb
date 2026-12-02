@@ -19,7 +19,7 @@
             options_for_select([ [ "일반(배너)", "general" ], [ "중요(팝업)", "important" ] ], notice.importance),
             class: "border border-stone-300 rounded px-2 py-1.5 text-sm" %>
     </div>
-    <div class="flex gap-4">
+    <div class="flex flex-wrap gap-4">
       <div>
         <label class="block text-xs text-stone-500 mb-1" for="notice_published_at">게시 시작(비우면 초안)</label>
         <%= datetime_local_field :notice, :published_at, class: "border border-stone-300 rounded px-2 py-1.5 text-sm" %>

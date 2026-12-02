@@ -9,12 +9,17 @@ export default class extends Controller {
 
   static classes = ["verified"]
 
+  static values = { verified: { type: Boolean, default: false } }
+
   connect() {
-    this.verified = false
+    this.verified = this.verifiedValue
+    if (this.verified) {
+      this.applyVerifiedState()
+    }
   }
 
   async send() {
-    if (this.sending) return
+    if (this.sending || this.verified) return
     const phone = this.phoneTarget.value.trim()
     if (!phone) {
       this.showStatus("휴대폰 번호를 입력해 주세요.", false)
@@ -55,11 +60,7 @@ export default class extends Controller {
       const data = await this.post(verifyPhoneCodePath(), { phone, code })
       if (data.ok) {
         this.verified = true
-        this.codeGroupTarget.classList.add("hidden")
-        this.phoneTarget.readOnly = true
-        this.sendButtonTarget.disabled = true
-        this.showStatus("휴대폰 인증이 완료되었습니다.", true)
-        this.submitTarget.disabled = false
+        this.applyVerifiedState()
       } else {
         this.showStatus(data.error, false)
       }
@@ -69,6 +70,14 @@ export default class extends Controller {
       this.setButton(this.verifyButtonTarget, "인증번호 확인", false)
       this.verifying = false
     }
+  }
+
+  applyVerifiedState() {
+    this.codeGroupTarget.classList.add("hidden")
+    this.phoneTarget.readOnly = true
+    this.sendButtonTarget.disabled = true
+    this.showStatus("휴대폰 인증이 완료되었습니다.", true)
+    this.submitTarget.disabled = false
   }
 
   // 뷰 상태 표시 — 성공/실패 색상은 상태색(DESIGN-2)을 따른다.

@@ -56,6 +56,8 @@ class User < ApplicationRecord
 
   # AUTH-1.4 — 이메일 필수·고유(DB 고유 인덱스 위반을 500이 아닌 422 검증 실패로 처리)
   validates :email, presence: true, uniqueness: true
+  # AUTH-1(Q39) — 비밀번호 최소 8자(가입·변경 시 적용, allow_nil로 미변경 update·기존 짧은 계정 로그인 허용)
+  validates :password, length: { minimum: 8, too_short: "비밀번호는 8자 이상이어야 합니다" }, allow_nil: true
 
   # AUTH-1.3 — 프로필 저장 시 표시명·사업자 유형은 필수, 계좌 3종·연락처는 선택 입력(이후 수정 가능).
   # 가입(register/save)에는 적용되지 않는 컨텍스트 검증 — 미설정은 "프로필 미완료" 판정 근거.
@@ -74,7 +76,7 @@ class User < ApplicationRecord
 
   # AUTH-9 — 전화번호 유일(값 있을 때만 — null 다수 허용). DB 부분 유니크 인덱스와 이중 방어.
   # 형식은 하이픈 허용(정규화 이전 저장분 레거시 호환 — 신규 저장은 하이픈 제거 숫자만).
-  validates :phone, uniqueness: { allow_blank: true },
+  validates :phone, uniqueness: { allow_blank: true, message: "이미 가입된 휴대폰 번호입니다" },
                     format: { with: /\A\d{2,3}-?\d{3,4}-?\d{4}\z/,
                               message: "은(는) 휴대폰 번호 형식이어야 합니다" },
                     if: -> { phone.present? }

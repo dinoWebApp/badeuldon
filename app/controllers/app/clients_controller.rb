@@ -9,12 +9,18 @@ class App::ClientsController < App::BaseController
   def index
     @clients = Current.user.clients.order(:id)
     @limit_reached = Current.user.client_limit_reached?(Current.user.clients.count)
+    # CLIENT-1(§7 15) — 발행 이력(draft 제외) 보유 거래처는 목록에서도 삭제 버튼 비활성화·사전 안내
+    @issued_client_ids = Current.user.invoices.where(client_id: @clients.select(:id))
+                                .where.not(status: :draft).distinct.pluck(:client_id)
   end
 
   def show
     # CLIENT-3/4 — 거래처 카드·지급 성적표·약속 이행 이력(Q14 파생 판정 — Queries::Clients).
     @scorecard = Clients::PaymentScorecardQuery.call(client: @client)
     @compliance = Clients::PromiseComplianceQuery.call(client: @client)
+    # CLIENT-1(§7 15) — 발행 이력 보유 거래처의 삭제 불가 사전 안내용(모델 가드와 동일 조건)
+    @has_issued_invoices = Current.user.invoices.where(client_id: @client.id)
+                                  .where.not(status: :draft).exists?
   end
 
   def new

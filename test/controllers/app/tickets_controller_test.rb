@@ -27,11 +27,12 @@ class App::TicketsControllerTest < ActionDispatch::IntegrationTest
     assert_match "자주 묻는 질문", response.body
   end
 
-  test "검증 실패 — 422 재렌더·티켓 생성 안 됨 (응답 전략)" do
+  test "검증 실패 — 422 재렌더·오류 문구 노출·티켓 생성 안 됨 (응답 전략)" do
     assert_no_difference -> { Ticket.count } do
       post app_tickets_path, params: { ticket: { category: "bug", title: "", body: "" } }
     end
     assert_response :unprocessable_entity
+    assert_select "[role='alert']", count: 1
   end
 
   test "본문 2,001자·제목 101자는 422 (ADMIN-8 상한)" do
@@ -48,13 +49,14 @@ class App::TicketsControllerTest < ActionDispatch::IntegrationTest
     assert Ticket.last.etc?
   end
 
-  test "상세 — 본인 티켓은 200·스레드 발화 노출" do
+  test "상세 — 본인 티켓은 200·스레드 발화 및 ticket[body] 추가 질문 폼 노출" do
     ticket = Ticket.create!(user: @user, title: "내 문의")
     ticket.ticket_messages.create!(sender: :user, body: "최초 문의")
 
     get app_ticket_path(ticket)
     assert_response :success
     assert_match "최초 문의", response.body
+    assert_select "textarea[name='ticket[body]']", count: 1
   end
 
   test "타인 티켓 상세는 404 — 소유 스코프 (격리)" do
@@ -89,5 +91,19 @@ class App::TicketsControllerTest < ActionDispatch::IntegrationTest
     reset! # 세션 해제 — 비로그인 재현
     post app_tickets_path, params: { ticket: { category: "etc", title: "t", body: "b" } }
     assert_redirected_to new_session_path
+  end
+
+  test "시간당 5회 초과 작성은 429와 함께 안내 문구·폼을 렌더한다 (ADMIN-8)" do
+    store = App::TicketsController.cache_store
+    store.define_singleton_method(:increment) { |*_args, **_kwargs| 6 }
+    begin
+      post app_tickets_path, params: { ticket: { category: "etc", title: "문의 6", body: "내용 6" } }
+    ensure
+      store.singleton_class.remove_method(:increment)
+    end
+
+    assert_response :too_many_requests
+    assert_match "1시간에 5건까지 문의를 올릴 수 있습니다. 잠시 뒤 다시 시도해 주세요.", response.body
+    assert_select "form[action='#{app_tickets_path}']", count: 1
   end
 end

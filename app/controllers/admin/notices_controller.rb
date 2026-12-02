@@ -1,6 +1,6 @@
 # ADMIN-6 운영 공지 관리(Run C) — CRUD + 발행(publish)/종료(close).
-# 상태 전이는 예외적 동사라 member PATCH로 정당화(라우트 컨벤션). 발행 전 초안도 목록에
-# 상태 배지(초안·게시 중·종료)로 표시한다.
+# 상태 전이는 예외적 동사라 member PATCH로 정당화(라우트 컨벤션). 발행 전 초안·예약도 목록에
+# 상태 배지(초안·예약·게시 중·종료)로 표시한다.
 class Admin::NoticesController < Admin::BaseController
   before_action :set_notice, only: %i[ edit update publish close destroy ]
 
@@ -11,6 +11,8 @@ class Admin::NoticesController < Admin::BaseController
   def notice_status_badge(notice)
     if notice.draft?
       [ "초안", "bg-stone-100 text-stone-500" ]
+    elsif notice.scheduled?
+      [ "예약", "bg-blue-50 text-blue-700" ]
     elsif notice.live?
       [ "게시 중", "bg-green-50 text-green-700" ]
     else

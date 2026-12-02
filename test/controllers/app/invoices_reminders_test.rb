@@ -167,12 +167,14 @@ class App::InvoicesRemindersTest < ActionDispatch::IntegrationTest
       assert_response :see_other
       assert_match(/보낼 수 있는 안내 문구가 없습니다/, flash[:notice])
 
-      # nil 창 상태에서 show 재렌더 시 「다음 안내」 라벨 행이 아예 렌더되지 않는다(빈 표기 방지).
+      # nil 창 상태에서 show 재렌더 시 수동 발송 「다음 안내」 라벨은 렌더되지 않고,
+      # 약속 트랙 일정(§7 25)만 날짜와 함께 안내된다.
       # [2026-11-19 Tester] GET도 시나리오 시점(11-10) 안에서 수행한다 — 블록 밖이면 실제
       # 오늘 기준으로 판정해 약속일(11-20)이 내일이 되는 구간에 이 테스트가 실패했다.
       get app_invoice_path(invoice)
       assert_response :ok
-      assert_no_match(/다음 안내/, response.body)
+      assert_select "p", text: /다음 안내: 약속일 전날 안내\(2026-11-19\) · 약속일 다음 날 재요청\(2026-11-21\)/, count: 1
+      assert_select "span.font-bold.text-stone-600", count: 0
     end
 
     assert_empty MessageLog.where(invoice_id: invoice.id)          # 발송·기록 0건
@@ -296,7 +298,9 @@ class App::InvoicesRemindersTest < ActionDispatch::IntegrationTest
     # D-1 도래 — 수동 issue_notice(step_sent? 대상 밖)와 무관하게 자동 안내는 정상 발송된다.
     travel_to(Time.zone.parse("2026-11-26 14:00")) do                           # D-1 도래
       with_solapi_client(@fake) do
-        Reminders::DispatchService.new.call
+        perform_enqueued_jobs(only: Reminders::DeliverJob) do
+          Reminders::DispatchService.new.call
+        end
       end
     end
     logs = MessageLog.where(invoice_id: invoice.id, recipient_role: :debtor).order(:id)
@@ -323,7 +327,9 @@ class App::InvoicesRemindersTest < ActionDispatch::IntegrationTest
 
     travel_to(Time.zone.parse("2026-11-26 14:00")) do                           # 약속 전날 — 자동 스캔
       with_solapi_client(@fake) do
-        Reminders::DispatchService.new.call
+        perform_enqueued_jobs(only: Reminders::DeliverJob) do
+          Reminders::DispatchService.new.call
+        end
       end
     end
     logs = MessageLog.where(invoice_id: invoice.id, recipient_role: :debtor).order(:id)
@@ -738,6 +744,114 @@ class App::InvoicesRemindersTest < ActionDispatch::IntegrationTest
 
     assert_not invoice.reload.reminders_suspended?
     assert_empty MessageLog.where(invoice_id: invoice.id)
+  end
+
+  # ── §7 67 BLOCKER — 수신 거부(refusal) 응답이 있는 청구 상세 200 회귀 ──
+
+  test "수신 거부(refusal) 응답이 기록된 청구 상세가 500 없이 200으로 열리고 거부 라벨이 표시된다 (VIEW-7·§7 67)" do
+    invoice = invoices(:delta_issued)
+    travel_to(Time.zone.parse("2026-11-10 10:00")) do
+      # 실제 채무자 수신 거부 접수 경로(refused_at 마킹 + Promise kind=refusal 생성)
+      post viewer_promises_path(invoice.token), params: { promise: { kind: "refusal" } }
+      assert_response :see_other
+
+      sign_in_as users(:delta)
+      get app_invoice_path(invoice)
+      assert_response :ok
+      assert_match(/추가 안내 수신 거부/, response.body)
+      assert_match(/거부 접수 · 2026-11-10 10:00/, response.body)
+      assert_match(/이 거래처가 추가 안내 수신을 거부했습니다/, response.body)
+    end
+  end
+
+  test "사용자 향 알림의 동일 번호 반복 거부 실패에는 쉬운 문구만 보이고 다시 보내기 버튼은 없다 (§7 27)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_due_soon)
+    MessageLog.create!(
+      invoice: invoice, user: invoice.user, recipient_role: :user, origin: :auto,
+      template_key: "noti_promise", status: :failed,
+      error_code: "HTTP_400", error_message: "짧은 시간 안에 동일 수신번호로 반복 발송되어 접수가 거부되었습니다."
+    )
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_match(/같은 번호로 간 안내가 많아 잠시 거부되었습니다\. 잠시 뒤 다시 보내 주세요\./, response.body)
+    assert_select "button", text: "다시 보내기", count: 0
+  end
+
+  # ── §7 27 — 동일 수신번호 반복 거부 실패 행의 문구·재발송 버튼 ──
+
+  test "발송 이력의 동일 수신번호 반복 거부 실패는 쉬운 안내 문구와 다시 보내기 버튼을 보인다 (§7 27)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_due_soon)
+    MessageLog.create!(
+      invoice: invoice, user: invoice.user, recipient_role: :debtor, origin: :auto,
+      template_key: "confirm_d1", status: :failed,
+      error_code: "HTTP_400",
+      error_message: "짧은 시간 안에 동일 수신번호로 반복 발송되어 접수가 거부되었습니다."
+    )
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_match(/같은 번호로 간 안내가 많아 잠시 거부되었습니다\. 잠시 뒤 다시 보내 주세요\./, response.body)
+    assert_no_match(/짧은 시간 안에 동일 수신번호로 반복 발송/, response.body)
+    assert_select "form.button_to[action=?]", remind_app_invoice_path(invoice) do
+      assert_select "button", text: "다시 보내기", count: 1
+    end
+  end
+
+  test "동일 번호 거부 실패 행이라도 보류·상한·종결 상태에서는 다시 보내기 버튼이 없다 (§7 27 — 죽은 버튼 방지)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_due_soon)
+    invoice.update_column(:reminders_suspended_at, Time.zone.parse("2026-10-12 09:00"))
+    MessageLog.create!(
+      invoice: invoice, user: invoice.user, recipient_role: :debtor, origin: :auto,
+      template_key: "confirm_d1", status: :failed,
+      error_code: "HTTP_400", error_message: "동일 수신번호 반복 발송 거부"
+    )
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_match(/같은 번호로 간 안내가 많아/, response.body)
+    assert_select "button", text: "다시 보내기", count: 0
+  end
+
+  # ── §7 25 — 약속 트랙 자동 안내 일정 표시 ──
+
+  test "최신 약속이 있으면 자동 안내 현황에 약속일 전날·다음 날 일정을 날짜와 함께 표시한다 (PROMISE-3·§7 25)" do
+    sign_in_as users(:delta)
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 11, 9))
+    travel_to(Time.zone.parse("2026-11-10 10:00")) do
+      invoice.promises.create!(kind: :date_selected, promised_on: Date.new(2026, 11, 20))
+
+      get app_invoice_path(invoice)
+    end
+    assert_response :ok
+    assert_match(/다음 안내: 약속일 전날 안내\(2026-11-19\) · 약속일 다음 날 재요청\(2026-11-21\)/, response.body)
+  end
+
+  test "약속이 없는 청구 화면에는 약속 트랙 일정 표시가 없다 (§7 25)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_due_soon)
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_no_match(/약속일 전날 안내\(/, response.body)
+  end
+
+  # ── §7 44 — 무효 청구의 자동 안내 현황 문구 분기 ──
+
+  test "무효 청구 상세는 무효 전용 안내를 보이고 다시 보내기 권유 문구가 없다 (§7 44)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_voided)
+    invoice.update_column(:sequence_finished_at, Time.zone.parse("2026-08-15 13:00"))
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_match(/무효 처리된 청구서입니다 — 자동 안내가 중단되었습니다\./, response.body)
+    assert_no_match(/정기 안내를 마무리했습니다/, response.body)
+    assert_no_match(/안내 다시 보내기/, response.body)
   end
 
   private

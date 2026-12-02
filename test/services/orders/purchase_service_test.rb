@@ -35,6 +35,7 @@ class Orders::PurchaseServiceTest < ActiveSupport::TestCase
       assert_equal 1, fake.calls[:get_payment].size           # 승인 성공 뒤 재조회 1회
 
       pass = @user.payment_passes.sole
+      assert_equal @order.id, pass.order_id
       assert_equal 10, pass.total_uses
       assert_equal 10, pass.remaining_uses
       assert_equal Time.zone.parse("2027-01-13 09:00"), pass.expires_at  # 발급일 +90일

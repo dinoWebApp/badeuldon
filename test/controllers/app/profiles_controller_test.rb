@@ -34,6 +34,30 @@ class App::ProfilesControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[name='user[account_number]'][placeholder='예) 1234-5678-9012']"
   end
 
+  test "프로필 화면은 개발용 주석을 노출하지 않고 발송 시각 선택란·주간 요약 저장 버튼 스타일을 적용한다 (§7 28·29·30)" do
+    sign_in_as users(:gamma)
+    get edit_app_profile_path
+    assert_response :success
+
+    # §7 28 — ERB 주석 조기 종료로 인한 개발용 주석 노출 부재
+    assert_select "main" do |elements|
+      main_text = elements.first.text
+      assert_not_includes main_text, "app_profile_path"
+      assert_not_includes main_text, "noti_digest_setting"
+      assert_not_includes main_text, "%>"
+    end
+    assert_not_includes response.body, "app_profile_path 폼"
+
+    # §7 29 — 시작·종료 시각 select에 옵션 해시 누락 없이 스타일 클래스 적용
+    assert_select "select[name='user[remind_start_hour]'].rounded-xl.border", count: 1
+    assert_select "select[name='user[remind_end_hour]'].rounded-xl.border", count: 1
+
+    # §7 30 — 주간 수금 요약 저장 버튼 터치 영역(최소 44px·여백) 확보
+    assert_select "form[action=?]", app_notification_settings_path do
+      assert_select "input[type=submit][value='저장'].min-h-11.px-4.py-2", count: 1
+    end
+  end
+
   test "빈값 제출은 422와 필수 필드 한글 오류로 거부된다 (AUTH-1.3)" do
     sign_in_as users(:alpha)
     patch app_profile_path, params: { user: { display_name: "", business_type: "" } }

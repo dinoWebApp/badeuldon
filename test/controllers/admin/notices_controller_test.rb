@@ -9,16 +9,37 @@ class Admin::NoticesControllerTest < ActionDispatch::IntegrationTest
     @admin = admins(:ops)
   end
 
-  test "index는 목록을 렌더하고 초안·게시 중·종료를 함께 표시한다 (ADMIN-6)" do
-    admin_login(@admin)
-    Notice.create!(title: "초안 공지", body: "b") # published_at nil — 초안
+  test "index는 목록을 렌더하고 초안·예약·게시 중·종료를 구분해 표시한다 (ADMIN-6)" do
+    now = Time.zone.parse("2026-12-01 11:00")
+    admin_login(@admin, at: now)
+    Notice.create!(title: "초안 공지", body: "b")
+    Notice.create!(title: "예약 공지", body: "b", published_at: Time.zone.parse("2026-12-01 11:10"))
+    Notice.create!(title: "게시 공지", body: "b", published_at: Time.zone.parse("2026-12-01 10:00"))
+    Notice.create!(
+      title: "종료 공지", body: "b",
+      published_at: Time.zone.parse("2026-11-30 09:00"),
+      expires_at: Time.zone.parse("2026-12-01 10:00")
+    )
 
-    get admin_notices_path
-    assert_response :success
-    assert_match "정기 점검 안내", response.body
-    assert_match "초안 공지", response.body
-    assert_match "초안", response.body
-    assert_match "게시 중", response.body
+    travel_to now do
+      get admin_notices_path
+      assert_response :success
+      assert_select "tr", text: /초안 공지/ do
+        assert_select "span", text: "초안"
+      end
+      assert_select "tr", text: /예약 공지/ do
+        assert_select "span", text: "예약"
+        assert_select "span", text: "종료", count: 0
+      end
+      assert_select "tr", text: /게시 공지/ do
+        assert_select "span", text: "게시 중"
+      end
+      assert_select "tr", text: /종료 공지/ do
+        assert_select "span", text: "종료"
+      end
+      assert_select "nav.admin-nav.flex-wrap.whitespace-nowrap"
+      assert_select "div.admin-card.overflow-x-auto.p-0 table"
+    end
   end
 
   test "index 중요도 필터가 동작한다 (ADMIN-6)" do

@@ -11,20 +11,29 @@ class ViewerController < ApplicationController
 
   layout "viewer"
 
-  # VIEW-1·P3 — 열람·응답·완료 화면 모두 어떤 로그인 요구도 없다(토큰 보유 = 권한).
-  allow_unauthenticated_access only: %i[ show create promise_thanks refusal_thanks ]
+  # VIEW-1·P3 — 열람·비콘·응답·완료 화면 모두 어떤 로그인 요구도 없다(토큰 보유 = 권한).
+  allow_unauthenticated_access only: %i[ show record_view create promise_thanks refusal_thanks ]
   # F-PROMISE — 비인증 응답 경로의 스팸 방지: 토큰당 10회/10분(Rails cache increment —
   # 요청 건당 기록이므로 응답 폭주·자동화 남용을 제한한다).
   rate_limit to: 10, within: 10.minutes, by: -> { params[:token] }, only: :create
 
-  before_action :set_invoice, only: %i[ show create promise_thanks refusal_thanks ]
+  before_action :set_invoice, only: %i[ show record_view create promise_thanks refusal_thanks ]
 
+  # GET /b/:token — 청구서 뷰어 렌더. Q36(§7 75) — 서버 GET에서는 열람 이벤트를 기록하지
+  # 않는다(링크 스캐너·미리보기 봇의 프리페치로 거짓 열람 알림이 나가는 것을 원천 차단).
+  # 실제 열람 기록은 브라우저 로드 뒤 viewer_beacon_controller.js가 POST /b/:token/view로 보낸다.
   def show
+    @answered_inquiries = @invoice.promises.inquiry.answered.order(:answered_at, :id)  # PROMISE-6
+    @promise = @invoice.promises.build  # 응답 폼 베이스 — 검증 실패 422 재렌더 시 입력 보존
+  end
+
+  # POST /b/:token/view — 뷰어 열람 기록 JS 비콘(Q36·SHARE-3·SHARE-4).
+  # 서버 측 봇 UA 제외(ViewEvent.bot?)는 이중 방어로 TrackService 내부에서 그대로 유지한다.
+  def record_view
     ViewEvents::TrackService.new(
       invoice: @invoice, user_agent: request.user_agent, ip: viewer_client_ip
     ).call
-    @answered_inquiries = @invoice.promises.inquiry.answered.order(:answered_at, :id)  # PROMISE-6
-    @promise = @invoice.promises.build  # 응답 폼 베이스 — 검증 실패 422 재렌더 시 입력 보존
+    head :ok
   end
 
   # POST /b/:token/promises — 채무자 응답 접수(PROMISE-1/2·VIEW-7). 약속(this_week·
@@ -64,7 +73,13 @@ class ViewerController < ApplicationController
   # 템플릿·동일 상태 코드(VIEW-6 + 404)로 수렴한다.
   def set_invoice
     @invoice = Invoice.includes(:client).find_by(token: params[:token])
-    render :expired, status: :not_found unless link_accessible?
+    return if link_accessible?
+
+    if action_name == "record_view"
+      head :not_found
+    else
+      render :expired, status: :not_found
+    end
   end
 
   # 클라이언트 IP 판정은 전역 헬퍼 ClientIp.of(Q32 — CF-Connecting-IP 우선·단일 IP 형식 검증·

@@ -33,8 +33,10 @@ module Reminders
     # 스캔 경로는 SendService를 내부 생성하므로 클래스 생성 경로 방어선(with_solapi_client)으로
     # 가로챈다 — 약속 도과 훅(noti_promise_unkept)까지 함께 커버한다.
     def dispatched_logs_for(invoice)
-      with_solapi_client(@fake) do
-        DispatchService.new.call
+      perform_enqueued_jobs do
+        with_solapi_client(@fake) do
+          DispatchService.new.call
+        end
       end
       MessageLog.where(invoice_id: invoice.id, recipient_role: :debtor).order(:id)
     end
@@ -120,20 +122,21 @@ module Reminders
       end
     end
 
-    test "주말 nominal 스텝은 소급 창에서 월요일로 자연 이연된다 (REM-3 — 금 만기 → 월 발송)" do
+    test "주말 nominal 스텝(requeue_d7)은 소급 창에서 월요일로 자연 이연된다 (REM-3·Q37)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
-                                        due_on: Date.new(2026, 11, 6))      # 금요일 만기
+                                        due_on: Date.new(2026, 11, 1))      # 일 만기 — D+7=11-08(일), 소급 창 월요일(11-09)
 
       travel_to(Time.zone.parse("2026-11-09 09:00")) do                     # 같은 날 아침 산정
-        assert_equal [ "confirm_d1" ], DispatchService.new.steps_due_today(invoice)
+        assert_equal [ "requeue_d7" ], DispatchService.new.steps_due_today(invoice)
       end
 
       travel_to(MONDAY_2PM) do
-        # D+1 nominal이 일요일(11-08) — 창 종료가 월요일(11-09)이므로 월요일에 발송된다.
-        # invoice_notice nominal(11-05 목)의 창은 금요일에 닫혔다 — PAST_WINDOW.
+        # D+7 nominal이 일요일(11-08) — 창 종료가 월요일(11-09)이므로 월요일에 발송된다.
+        # invoice_notice·confirm_d1의 창은 이미 닫혔다 — PAST_WINDOW.
         assert_log_shapes dispatched_logs_for(invoice),
                           [ [ "invoice_notice", "skipped", "PAST_WINDOW" ],
-                            [ "confirm_d1", "sent", nil ] ]
+                            [ "confirm_d1", "skipped", "PAST_WINDOW" ],
+                            [ "requeue_d7", "sent", nil ] ]
       end
     end
 
@@ -495,8 +498,8 @@ module Reminders
                                         due_on: Date.new(2026, 11, 11))
 
       travel_to(TUESDAY_2PM) do
-        # 약속일 당일 시나리오 — date_selected는 당일 허용(결정 #3)
-        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 10))
+        # 약속일 전날(nominal == today — Q37 기준일 당일)
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 11))
         scanner = DispatchService.new
         assert_equal [ "promise_d1" ], scanner.scheduled_today_keys(invoice)
         assert_empty scanner.steps_due_today(invoice)   # promise_d1은 사전통보(REM-11) 밖
@@ -513,6 +516,142 @@ module Reminders
         scanner = DispatchService.new
         assert_equal [ "confirm_d1" ], scanner.scheduled_today_keys(invoice)
         assert_equal scanner.scheduled_today_keys(invoice), scanner.steps_due_today(invoice)
+      end
+    end
+
+    # ── Q38 — 같은 채무자 번호 발송 간격 분산(0·20·40초) ──
+
+    test "같은 채무자 번호 3통은 wait 0·20·40초로 나뉘어 DeliverJob에 enqueue된다 (Q38)" do
+      inv1 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 11))
+      inv2 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 11))
+      inv3 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 11))
+
+      travel_to(TUESDAY_2PM) do
+        DispatchService.new.call
+
+        enqueued_for_three = enqueued_jobs.select do |job|
+          job["job_class"] == "Reminders::DeliverJob" &&
+            [ inv1.id, inv2.id, inv3.id ].include?(job["arguments"].first)
+        end
+        assert_equal 3, enqueued_for_three.size
+        assert_equal [ 0, 20, 40 ],
+                     enqueued_for_three.map { |job| (job[:at] - Time.current.to_f).round }.sort
+      end
+    end
+
+    # ── Q37 — DATE_BOUND_KEYS 기준일 당일만 발송·하루 늦으면 DATE_BOUND_PASSED 1회 ──
+
+    test "DATE_BOUND 키(invoice_notice·confirm_d1·confirm_d1_opened·promise_d1)는 기준일 당일만 발송하고 하루 늦으면 DATE_BOUND_PASSED를 1회 기록한다 (Q37)" do
+      # 화요일(11-10) 기준 어제(11-09)가 nominal인 4가지 케이스(소급 창 안이지만 기준일 경과)
+      late_notice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                            due_on: Date.new(2026, 11, 10))   # invoice_notice nominal 11-09
+      late_confirm = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                             due_on: Date.new(2026, 11, 8))   # confirm_d1 nominal 11-09
+      late_opened = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                            due_on: Date.new(2026, 11, 8))    # confirm_d1_opened nominal 11-09
+      record_view_event(late_opened, first: true)
+      late_promise = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                             due_on: Date.new(2026, 11, 15))
+      # requeue_d7는 소급 창(하루 뒤) 발송 유지
+      late_requeue = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                             due_on: Date.new(2026, 11, 2))   # requeue_d7 nominal 11-09
+
+      travel_to(MONDAY_2PM) do
+        create_promise(late_promise, kind: :date_selected, promised_on: Date.new(2026, 11, 10))
+      end
+
+      travel_to(TUESDAY_2PM) do
+        scanner = DispatchService.new
+        assert_empty scanner.scheduled_today_keys(late_notice)
+        assert_empty scanner.scheduled_today_keys(late_confirm)
+        assert_empty scanner.scheduled_today_keys(late_opened)
+        assert_empty scanner.scheduled_today_keys(late_promise)
+        assert_empty scanner.steps_due_today(late_confirm)
+        assert_equal [ "requeue_d7" ], scanner.scheduled_today_keys(late_requeue)
+
+        perform_enqueued_jobs do
+          with_solapi_client(@fake) do
+            DispatchService.new.call
+          end
+        end
+
+        assert_log_shapes MessageLog.where(invoice_id: late_notice.id, recipient_role: :debtor),
+                          [ [ "invoice_notice", "skipped", "DATE_BOUND_PASSED" ] ]
+        assert_equal "DATE_BOUND_PASSED",
+                     MessageLog.find_by!(invoice_id: late_confirm.id, template_key: "confirm_d1").error_code
+        assert_equal "DATE_BOUND_PASSED",
+                     MessageLog.find_by!(invoice_id: late_opened.id, template_key: "confirm_d1_opened").error_code
+        assert_log_shapes MessageLog.where(invoice_id: late_promise.id, recipient_role: :debtor),
+                          [ [ "promise_d1", "skipped", "DATE_BOUND_PASSED" ] ]
+        assert_equal "sent",
+                     MessageLog.find_by!(invoice_id: late_requeue.id, template_key: "requeue_d7").status
+
+        # 재실행 시 DATE_BOUND_PASSED는 중복 기록되지 않는다(이력당 1회)
+        perform_enqueued_jobs do
+          with_solapi_client(@fake) do
+            DispatchService.new.call
+          end
+        end
+        assert_equal 1, MessageLog.where(invoice_id: late_notice.id, error_code: "DATE_BOUND_PASSED").count
+        assert_equal 1, MessageLog.where(invoice_id: late_promise.id, error_code: "DATE_BOUND_PASSED").count
+      end
+    end
+
+    # ── §7 58 — 재약속 뒤 재개 가능·약속 단계 since 판정 ──
+
+    test "이전 약속의 promise_d1 발송 기록이 있어도 새 약속 뒤 step_sent?는 false이고 restartable?는 true다 (§7 58)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))
+
+      travel_to(MONDAY_2PM) do
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 10))
+        MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "promise_d1",
+                           recipient_role: :debtor, status: :sent)
+      end
+
+      travel_to(TUESDAY_2PM) do
+        new_promise = create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 11))
+        scanner = DispatchService.new
+
+        assert_equal false, scanner.send(:step_sent?, invoice, "promise_d1", since: new_promise.created_at)
+        assert_equal [ "promise_d1" ], scanner.scheduled_today_keys(invoice)
+        assert_equal true, scanner.restartable?(invoice)
+      end
+    end
+
+    test "최신 약속 이전에 종결된 청구는 새 약속 트랙의 남은 단계가 있으면 재개 가능하다 (§7 58)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 5))
+
+      travel_to(MONDAY_2PM) do
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 9))
+        MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "promise_overdue",
+                           recipient_role: :debtor, status: :sent)
+        invoice.finish_sequence!
+      end
+
+      travel_to(TUESDAY_2PM) do
+        # 종결(월 14:00) 이후 새 약속 등록(화 14:00) — 새 트랙의 promise_d1(11-14)·promise_overdue(11-16) 남음
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 15))
+        scanner = DispatchService.new
+
+        assert_equal true, scanner.restartable?(invoice)
+
+        assert invoice.restart_sequence!
+      end
+
+      # 새 약속의 promise_d1 당일(11-14 토 → 평일 예시를 위해 11-13 금 약속일로도 검증)
+      travel_to(Time.zone.parse("2026-11-16 14:00")) do
+        assert_equal true, DispatchService.new.restartable?(invoice)
+      end
+
+      # 새 약속의 모든 스텝이 소급 창을 지난 뒤(11-20)에는 재개 불가
+      invoice.update_column(:sequence_finished_at, MONDAY_2PM)
+      travel_to(Time.zone.parse("2026-11-20 14:00")) do
+        assert_equal false, DispatchService.new.restartable?(invoice)
       end
     end
   end

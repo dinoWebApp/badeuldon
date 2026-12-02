@@ -4,7 +4,9 @@
 <html lang="ko">
   <head>
     <%= render "layouts/head" %>
-    <%= yield :head %>
+    <% if @noindex %>
+      <meta name="robots" content="noindex, nofollow">
+    <% end %>
   </head>
 
   <body class="min-h-dvh bg-cream text-stone-800">

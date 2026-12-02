@@ -5,6 +5,17 @@
         Pretendard·Tailwind·importmap 로드는 표면 공통 _head와 같은 원본을 쓴다(SURF-6 — 별도
         번들 분할은 기술 부채로 AGENTS 로드맵에 기록됨). %>
     <%= render "layouts/head" %>
+    <%# VIEW-1(§7 33) — iOS Safari·카카오톡 인앱에서 네이티브 date input이 고유 최소 폭과
+        그리드 항목 min-width:auto 때문에 카드 오른쪽 테두리 밖으로 돌출하는 결함을 방지한다. %>
+    <style>
+      input[type="date"],
+      input[type="datetime-local"] {
+        -webkit-appearance: none;
+        appearance: none;
+        min-width: 0;
+        max-width: 100%;
+      }
+    </style>
   </head>
 
   <%# 표면 ③ 청구서 뷰어 전용 레이아웃(VIEW-8·SURF-2) — 앱 내비·푸터·마케팅 요소를 일절

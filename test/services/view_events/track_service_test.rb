@@ -59,7 +59,7 @@ module ViewEvents
       assert_equal "pc", ViewEvent.device_from_user_agent("")
     end
 
-    test "봇 UA는 ViewEvent를 기록하지 않고 상태를 전이하지 않는다 (SHARE-3·PRD v0.27)" do
+    test "봇 UA는 ViewEvent를 기록하지 않고 상태를 전이하지 않는다 (SHARE-3·PRD v0.27·Q36)" do
       invoice = invoices(:delta_issued)
 
       bot_uas = [
@@ -74,20 +74,32 @@ module ViewEvents
         "Wget/1.21.3",
         "python-requests/2.31.0",
         "Slackbot-LinkExpanding 1.0 (+https://api.slack.com/robots)",
-        "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)"
+        "Mozilla/5.0 (compatible; Discordbot/2.0; +https://discordapp.com)",
+        "Mozilla/5.0 (compatible; XrayLinkScanner/1.0; +https://solapi.com)",
+        "CustomLinkScanner/1.0",
+        "URLPreview/1.0",
+        "LinkPreview/2.0",
+        "link-preview-bot/1.0",
+        "node-fetch/3.0",
+        "UptimeMonitor/1.0",
+        "HeadlessFirefox/120.0",
+        "facebookexternalhit/1.1;kakaotalk-scrap/1.0",
+        "Line-Poker/1.0"
       ]
       bot_uas.each do |bot_ua|
         TrackService.new(invoice: invoice, user_agent: bot_ua, ip: "192.0.2.99").call
-        assert ViewEvent.bot?(bot_ua)
+        assert ViewEvent.bot?(bot_ua), "#{bot_ua}는 봇으로 판정되어야 한다"
       end
 
       assert invoice.reload.issued?                      # 최초 열람 전이 없음
       assert_empty invoice.view_events                   # 기록 제외가 확정 설계
     end
 
-    test "봇 판정은 HeadlessChrome과 일반 브라우저 UA를 봇으로 보지 않는다" do
+    test "봇 판정은 HeadlessChrome과 일반·인앱 브라우저 UA를 봇으로 보지 않는다" do
       assert_not ViewEvent.bot?("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " \
         "AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/120.0.0.0 Safari/537.36")
+      assert_not ViewEvent.bot?("Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) " \
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 KAKAOTALK 10.4.0")
       assert_not ViewEvent.bot?(nil)
       assert_not ViewEvent.bot?("")
     end

@@ -50,25 +50,33 @@ module Subscriptions
       raise UpgradeError, "무료 체험은 계정당 1회만 이용할 수 있습니다. 카드를 등록해 Plus로 이용해 주세요"
     end
 
-    # 카드 등록·빌링키 확정 — SDK의 기본 응답은 billingKey이고 수동 승인 모드만
-    # billingIssueToken을 돌려준다(PLAN-5 2026-12-01). 키가 있으면 그대로, 없으면 토큰으로
-    # 발급(confirm)해 확정한 뒤, 저장 전에 포트원 재조회로 검증하고 통과 시에만 활성 전환한다.
-    # Free 사용자가 체험 없이 바로 카드를 등록하면 유료 Plus로 즉시 활성화된다(동일 플로우).
+    # 카드 등록·빌링키 확정(PLAN-5·Q34 선불 주기) — SDK의 기본 응답은 billingKey이고 수동 승인
+    # 모드만 billingIssueToken을 돌려준다. 저장 전에 포트원 재조회로 검증하고:
+    # ① 체험 중·해지 잔여 기간 중이면 즉시 차감 없이 activate!(체험 종료/기존 주기 말에 갱신 잡 차감)
+    # ② 체험 없이(Free·만료) 등록이면 즉시 첫 차감 성공 후 Plus 활성(실패 시 주문 failed 기록 +
+    #    Plus 비활성 유지로 재시도 가능).
     def register_card
       subscription = resolve_subscription
-      # 이미 카드가 등록된 이용 중 구독(active/trialing)의 재호출 차단(PLAN-5 — 자기 빌링키
-      # 콜백 반복으로 activate!가 주기를 무료 연장하는 우회 방지). 해지(cancelled) 상태의
-      # 재등록(기존 주기 종료 뒤 새 주기)과 키 없는 Free·만료는 허용한다.
-      if subscription.pg_billing_key.present? && (subscription.active? || subscription.trialing?)
-        raise UpgradeError, "이미 등록된 카드가 있습니다"
-      end
+      guard_card_registration!(subscription)
       raise UpgradeError, "카드 등록 정보가 없습니다. 다시 시도해 주세요" if @billing_key.blank? && @issue_token.blank?
 
       # 토큰 우선 — 수동 승인 모드 리다이렉트는 billingKey=NEEDS_CONFIRMATION과
       # billingIssueToken을 함께 전달하므로 토큰이 있으면 발급 경로로 확정한다.
       billing_key = @issue_token.present? ? issue_billing_key!(subscription) : @billing_key
       verify_billing_key!(subscription, billing_key)
-      subscription.activate!(billing_key: billing_key)
+
+      @renewal_error = nil
+      subscription.with_lock do
+        subscription.reload
+        guard_card_registration!(subscription)
+
+        if subscription.in_active_trial? || subscription.in_cancelled_grace_period?
+          subscription.activate!(billing_key: billing_key)
+        else
+          charge_initial_and_activate!(subscription, billing_key)
+        end
+      end
+      raise @renewal_error if @renewal_error
     end
 
     # 해지(PLAN-5) — 이용 중인 Plus(체험 포함)만 해지하며, 이용은 기간 종료까지 유지된다.
@@ -104,7 +112,7 @@ module Subscriptions
         subscription.reload
         if subscription.dunning_active?
           # dunning 진행 중 — 재차감은 Subscriptions::DunningRetryJob이 담당한다(무변경).
-        elsif subscription.active? && subscription.pg_billing_key.present?
+        elsif (subscription.active? || subscription.trialing?) && subscription.pg_billing_key.present?
           charge_and_extend!(subscription) if renewal_due?(subscription)
         elsif subscription.active? || renewal_due?(subscription)
           subscription.expire! # active-카드 부재 또는 해지 후 주기 종료
@@ -156,6 +164,9 @@ module Subscriptions
           order.update!(status: :paid, paid_at: Time.current,
                         pg_payment_id: @payment[:id], metadata: metadata)
           consume_first_charge_coupon!(subscription, coupon) if coupon
+          if subscription.pg_billing_key.blank? && order.pg_billing_key.present?
+            subscription.update!(pg_billing_key: order.pg_billing_key)
+          end
           extend_period!(subscription.reload) unless renewal_current?(subscription)
         end
       end
@@ -164,6 +175,62 @@ module Subscriptions
 
     def resolve_subscription
       @user.subscription || @user.create_subscription!(plan: :free)
+    end
+
+    # 이미 카드가 등록된 이용 중 Plus 구독(active/trialing)의 재호출 차단(PLAN-5 C-1).
+    # 해지(cancelled) 재등록과 키 없는 Free·만료·첫 차감 실패 뒤 재시도는 허용한다(Q34).
+    def guard_card_registration!(subscription)
+      return unless subscription.plus? && subscription.pg_billing_key.present? &&
+                    (subscription.active? || subscription.trialing?)
+
+      raise UpgradeError, "이미 등록된 카드가 있습니다"
+    end
+
+    # 체험 없이(Free·만료) 카드 등록 시 즉시 첫 차감(Q34 선불) — 잠금 하에서 호출된다.
+    # 성공 시 주문(paid)·쿠폰 소비·Plus 활성(now~+1개월)을 한 트랜잭션에 묶고, 명확한 실패 시
+    # 주문(failed)만 남기고 구독은 Plus가 아닌 상태(재시도 가능)로 유지한다.
+    def charge_initial_and_activate!(subscription, billing_key)
+      coupon = resolve_first_charge_coupon!(subscription)
+      charge_amount = coupon ? coupon.final_price_for(Subscription::PLUS_MONTHLY_PRICE)
+                             : Subscription::PLUS_MONTHLY_PRICE
+      order = prepare_renewal_order!(subscription, charge_amount)
+      response = @client.charge_billing_key(
+        payment_id: order.pg_order_id, billing_key: billing_key,
+        channel_key: portone_channel_key_billing, amount: charge_amount,
+        customer_id: subscription.pg_customer_key, order_name: "받을돈 Plus 월 구독"
+      )
+      ActiveRecord::Base.transaction do
+        order.update!(status: :paid, paid_at: Time.current, pg_payment_id: order.pg_order_id,
+                      pg_billing_key: billing_key, metadata: coupon_metadata(response, coupon))
+        subscription.activate!(billing_key: billing_key)
+        subscription.reset_dunning!
+        consume_first_charge_coupon!(subscription, coupon) if coupon
+      end
+    rescue PortOne::ApiError => e
+      @renewal_error = record_initial_charge_failure!(subscription, order, billing_key, e)
+    end
+
+    # 즉시 첫 차감 실패 처리(Q34) — 모호 실패(TIMEOUT)는 pending+빌링키를 주문에 남겨 웹훅
+    # 회복(settle_renewal)을 열고, 명확한 실패는 failed 기록 + Plus 비활성(재시도 가능) 유지.
+    def record_initial_charge_failure!(subscription, order, billing_key, error)
+      metadata = order.metadata.to_h
+      if error.ambiguous? || metadata["ambiguous"].present?
+        order.update!(pg_billing_key: billing_key,
+                      metadata: metadata.merge("ambiguous" => true,
+                                               "last_code" => error.code,
+                                               "last_message" => error.message))
+        return UpgradeError.new(
+          "카드 등록은 됐지만 결제 확인이 지연되고 있습니다. 잠시 후 다시 확인해 주세요."
+        )
+      end
+
+      ActiveRecord::Base.transaction do
+        order.update!(status: :failed,
+                      metadata: { code: error.code, message: error.message,
+                                  pg_code: error.pg_code, pg_message: error.pg_message })
+        subscription.expire! if subscription.plus?
+      end
+      UpgradeError.new("카드 등록은 됐지만 결제에 실패했습니다. 다시 시도해 주세요.")
     end
 
     def issue_billing_key!(subscription)
@@ -284,18 +351,23 @@ module Subscriptions
     end
 
     def renewal_due?(subscription)
-      subscription.current_period_end.present? && subscription.current_period_end <= Time.current
+      return true if subscription.current_period_end.present? && subscription.current_period_end <= Time.current
+
+      subscription.trialing? && subscription.pg_billing_key.present? &&
+        subscription.trial_ends_at.present? && subscription.trial_ends_at <= Time.current
     end
 
     def renewal_current?(subscription)
       subscription.current_period_end.present? && subscription.current_period_end > Time.current
     end
 
-    # 주기 연장 — 현재 주기 종료일(없으면 지금)을 시작으로 1개월 연장한다. 차감 성공 시점이므로
-    # dunning 진행 상태도 함께 초기화한다(PLAN-5 — 재시도 중 회복).
+    # 주기 연장 — 현재 주기 종료일(없으면 체험 종료일·지금 순)을 시작으로 1개월 연장한다.
+    # 체험 종료 첫 차감(trialing → active)과 모호 실패 웹훅 회복(free → plus/active)도 함께
+    # 수렴시킨다. 차감 성공 시점이므로 dunning 진행 상태도 초기화한다.
     def extend_period!(subscription)
-      base = subscription.current_period_end || Time.current
-      subscription.update!(current_period_start: base,
+      base = subscription.current_period_end || subscription.trial_ends_at || Time.current
+      subscription.update!(plan: :plus, status: :active,
+                           current_period_start: base,
                            current_period_end: base + Subscription::PERIOD_MONTHS.months)
       subscription.reset_dunning!
     end
@@ -332,17 +404,26 @@ module Subscriptions
     end
 
     # dunning 단계 진행 — 실패 1회마다 stage +1. 최종(3회) 실패 시 cancelled(기간 말 만료).
+    # 체험 종료 첫 차감(trialing)에서 진입할 때는 active와 체험 종료 기준 주기를 함께 맞춰
+    # dunning_active? 판정과 3회 소진 후 expire!(체험 종료일 기준 Free 강등)가 연결되게 한다.
     def advance_dunning!(subscription)
       stage = subscription.dunning_stage + 1
+      trial_attrs = if subscription.trialing?
+        { status: :active,
+          current_period_start: subscription.current_period_start || subscription.trial_ends_at,
+          current_period_end: subscription.current_period_end || subscription.trial_ends_at }
+      else
+        {}
+      end
       if stage > Subscription::DUNNING_MAX_STAGE
-        subscription.update!(dunning_stage: Subscription::DUNNING_MAX_STAGE,
-                             next_retry_at: nil, last_payment_failed_at: Time.current)
+        subscription.update!(trial_attrs.merge(dunning_stage: Subscription::DUNNING_MAX_STAGE,
+                                               next_retry_at: nil, last_payment_failed_at: Time.current))
         subscription.cancel!
         nil
       else
         delay = Subscription::DUNNING_RETRY_DELAYS[stage - 1]
-        subscription.update!(dunning_stage: stage, next_retry_at: delay.days.from_now,
-                             last_payment_failed_at: Time.current)
+        subscription.update!(trial_attrs.merge(dunning_stage: stage, next_retry_at: delay.days.from_now,
+                                               last_payment_failed_at: Time.current))
         Subscriptions::DunningRetryJob.set(wait: delay.days).perform_later(subscription.id)
         nil
       end

@@ -151,4 +151,31 @@ class BlogControllerTest < ActionDispatch::IntegrationTest
     assert_response :success # 무효 키는 필터 없음(전체 목록) — 404 아님
     assert_match "공개 글", response.body
   end
+
+  test "허브와 카테고리 페이지는 고유 title·h1·description·canonical을 출력한다 (BLOG-2)" do
+    publish(BlogPost.create!(
+      admin: @admin, title: "문서 글", slug: "docs-meta-post", body_md: "내용", category: :docs
+    ))
+
+    get blog_path
+    assert_response :success
+    assert_select "head title", text: "프리랜서 수금 콘텐츠 — 받을돈 블로그", count: 1
+    assert_select "head link[rel='canonical'][href='#{blog_url}']", count: 1
+    assert_includes response.body, "실전 문구"
+    assert_not_includes response.body, "실전 문해"
+
+    get blog_category_path("docs")
+    assert_response :success
+    assert_select "head title", text: "청구서·양식 — 받을돈 블로그", count: 1
+    assert_select "h1", text: "청구서·양식"
+    assert_select "head meta[name='description'][content='바로 쓰는 청구서 양식과 작성 요령']", count: 1
+    assert_select "head link[rel='canonical'][href='#{blog_category_url('docs')}']", count: 1
+    assert_no_match %r{name="robots"}, response.body
+  end
+
+  test "글이 없는 카테고리 페이지는 noindex를 출력한다 (BLOG-2)" do
+    get blog_category_path("recovery")
+    assert_response :success
+    assert_select "head meta[name='robots'][content='noindex, nofollow']", count: 1
+  end
 end

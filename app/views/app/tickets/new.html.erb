@@ -14,6 +14,16 @@
 
   <%# 작성 폼 — rate_limit 5회/시간(스팸 방지). 이미지는 선택(1장·5MB·jpg/png/webp). %>
   <div class="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
+    <% error_messages = @ticket_errors.presence || @ticket.errors.full_messages %>
+    <% if error_messages.any? %>
+      <div class="mb-4 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600" role="alert">
+        <ul class="list-disc space-y-1 pl-5">
+          <% error_messages.each do |message| %>
+            <li><%= message %></li>
+          <% end %>
+        </ul>
+      </div>
+    <% end %>
     <%= form_with model: @ticket, url: app_tickets_path, local: true, class: "space-y-4" do |f| %>
       <div>
         <%= f.label :category, "분류", class: "block text-sm font-semibold text-stone-700" %>

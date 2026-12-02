@@ -280,7 +280,7 @@ module Reminders
     # 실제로도 다음 날 같은 안내가 2통 발송된다 — 안내와 결과가 수렴한다.
     test "같은 단계 수동 발송 2회 재예약의 잡 2회 연속 실행은 슬롯 발송 + 새 이력 재발송으로 수렴한다 (REM-3·REM-8 — 현재 동작 기록)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
-                                        due_on: Date.new(2026, 11, 9))
+                                        due_on: Date.new(2026, 11, 10))
 
       travel_to(Time.zone.parse("2026-11-10 20:00")) do               # 창 밖 — 같은 단계 2회 접수
         assert_equal :rescheduled, send_debtor(invoice, "confirm_d1", origin: :manual)
@@ -289,7 +289,7 @@ module Reminders
         assert_enqueued_jobs 2, only: Reminders::DeliverJob           # 잡은 접수 수만큼 쌓인다
       end
 
-      travel_to(Time.zone.parse("2026-11-11 09:00")) do               # 다음 날 — 잡 2회 연속 실행
+      travel_to(Time.zone.parse("2026-11-11 09:00")) do               # nominal 당일(due 11-10 → confirm 11-11) — 잡 2회 연속 실행
         with_solapi_client(@fake) do
           assert_equal :sent,
                        Reminders::DeliverJob.new.perform(invoice.id, "confirm_d1", "debtor", "manual")
@@ -571,7 +571,7 @@ module Reminders
 
     test "창 밖 수동 5번째는 다음 평일 09시로 예약되고 실행된 뒤 그날 14시 자동 단계는 CAP_REACHED다 (PLAN-3·Q28·REM-3)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
-                                        due_on: Date.new(2026, 11, 9))
+                                        due_on: Date.new(2026, 11, 10))
 
       travel_to(TUESDAY_10AM) do                                      # 창 내 — 수동 4통
         4.times do
@@ -602,12 +602,14 @@ module Reminders
       assert_predicate executed.reload, :sent?                        # 예약 슬롯이 그대로 sent로 갱신
       assert_equal Time.zone.local(2026, 11, 11, 9, 0), executed.scheduled_at
 
-      travel_to(Time.zone.parse("2026-11-11 14:00")) do               # 같은 날 14시 자동 스캔
+      travel_to(Time.zone.parse("2026-11-11 14:00")) do               # 같은 날 14시 자동 스캔(confirm_d1 당일)
         calls_before_scan = @fake.calls.size                          # 창 내 4통 + 예약분 1통
-        with_solapi_client(@fake) do
-          DispatchService.new.call
+        perform_enqueued_jobs do
+          with_solapi_client(@fake) do
+            DispatchService.new.call
+          end
         end
-        assert_equal calls_before_scan, @fake.calls.size              # CAP_REACHED·PAST_WINDOW는 호출 0
+        assert_equal calls_before_scan, @fake.calls.size              # CAP_REACHED·DATE_BOUND_PASSED는 호출 0
         log = debtor_logs(invoice).where(template_key: "confirm_d1").sole
         assert_predicate log, :skipped?
         assert_equal "CAP_REACHED", log.error_code
@@ -619,19 +621,19 @@ module Reminders
     # 이력(.order(:id).first)을 돌려 sent 이력에 흡수되고 예약 슬롯이 영구 pending으로 남았다.
     test "창 밖 재예약분의 실행은 동일 템플릿 sent 이력이 있어도 예약 슬롯을 재사용해 발송한다 (REM-3·SEC-5)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
-                                        due_on: Date.new(2026, 11, 9))
+                                        due_on: Date.new(2026, 11, 4))
 
       travel_to(TUESDAY_10AM) do
-        assert_equal :sent, send_debtor(invoice, "confirm_d1", origin: :manual)
+        assert_equal :sent, send_debtor(invoice, "requeue_d7", origin: :manual)
       end
       travel_to(Time.zone.parse("2026-11-10 20:00")) do               # 창 밖 — 같은 단계 재요청
-        assert_equal :rescheduled, send_debtor(invoice, "confirm_d1", origin: :manual)
+        assert_equal :rescheduled, send_debtor(invoice, "requeue_d7", origin: :manual)
       end
 
       travel_to(Time.zone.parse("2026-11-11 09:05")) do
         with_solapi_client(@fake) do
           assert_equal :sent,
-                       Reminders::DeliverJob.new.perform(invoice.id, "confirm_d1", "debtor", "manual")
+                       Reminders::DeliverJob.new.perform(invoice.id, "requeue_d7", "debtor", "manual")
         end
       end
       assert_equal 2, debtor_logs(invoice).where(status: :sent).count # 창 내 1통 + 예약분 발송
@@ -701,7 +703,7 @@ module Reminders
     # 예약 슬롯이 남아 있으면 슬롯이 영구 pending으로 남았다(발송은 failed 이력 갱신으로
     # 일어나지만 발송 이력의 「발송 예정」 유령 행이 되고 이후 reschedule! 예약을 흡수한다).
     # 예약 슬롯 우선으로 슬롯을 실행하고 failed 이력은 P4 기록으로 보존한다.
-    test "자동 재시도는 오래된 failed 이력보다 예약 슬롯을 우선 실행하고 유령 슬롯을 남기지 않는다 (REM-3·SEC-5·P4)" do
+    test "자동 재시도는 오래된 failed 이력보다 예약 슬롯을 우선 실행하고, DATE_BOUND 단계의 기준일 경과분은 차단한다 (REM-3·SEC-5·P4·Q37)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9))
       failing = FakeSolapiClient.new(
@@ -709,7 +711,7 @@ module Reminders
                                                          message: "템플릿 불일치") }
       )
 
-      travel_to(TUESDAY_10AM) do                                      # 창 내 — 자동 발송 실패
+      travel_to(TUESDAY_10AM) do                                      # nominal 당일(11-10) — 자동 발송 실패
         assert_equal :failed, send_debtor(invoice, "confirm_d1", client: failing)
       end
       travel_to(Time.zone.parse("2026-11-10 20:00")) do               # 창 밖 — 지연 실행분 재예약
@@ -717,24 +719,22 @@ module Reminders
         assert_predicate debtor_logs(invoice).pending.sole, :pending?
       end
 
-      travel_to(Time.zone.parse("2026-11-11 09:05")) do               # 예약분 실행(자동)
-        with_solapi_client(@fake) do
-          assert_equal :sent,
-                       Reminders::DeliverJob.new.perform(invoice.id, "confirm_d1", "debtor", "auto")
-        end
+      travel_to(Time.zone.parse("2026-11-11 09:05")) do               # 다음 날 실행 — 기준일 경과
+        assert_equal :skipped,
+                     Reminders::DeliverJob.new.perform(invoice.id, "confirm_d1", "debtor", "auto")
+        assert_equal "DATE_BOUND_PASSED", debtor_logs(invoice).order(:id).last.error_code
+        assert_empty debtor_logs(invoice).where(status: :sent)          # 거짓 "어제가" 문구 미발송
       end
-      sent = debtor_logs(invoice).where(status: :sent).sole
-      assert_equal Time.zone.local(2026, 11, 11, 9, 0), sent.scheduled_at  # 예약 슬롯이 실행된 것
-      assert_equal 1, debtor_logs(invoice).where(status: :failed).count    # failed 이력 보존(P4)
-      assert_empty debtor_logs(invoice).pending                            # 유령 슬롯 없음
-      assert_equal 1, @fake.calls.size
+      assert_empty debtor_logs(invoice).where(status: :sent)
+      assert_equal 1, debtor_logs(invoice).where(status: :failed).count  # failed 이력 보존(P4)
+      assert_empty @fake.calls                                           # 차단 — 발송 0(Q37)
     end
 
     # 마지막 수정 반례(Tester 2026-11-26) — 모호 실패(재상승 → failed 이력 보존)와 창 밖
     # 재예약의 결합. 실패 뒤 같은 단계의 재시도가 창 밖(20시)에 들어와 재예약되면 다음 날
     # 예약 슬롯으로 발송되고, failed 이력은 P4 기록으로 그대로 보존된다(5차 슬롯 우선의
     # "failed + 슬롯" 경로 — 실패·성공 기록이 각각 1건씩 남는다).
-    test "모호 실패 뒤 창 밖 재예약된 재시도는 다음 날 슬롯으로 발송하고 failed 이력은 보존된다 (REM-3·P4)" do
+    test "모호 실패 뒤 창 밖 재예약된 재시도는 DATE_BOUND 단계에서 기준일 경과 차단되고 failed 이력은 보존된다 (REM-3·P4·Q37)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9))
       failing = FakeSolapiClient.new(
@@ -742,7 +742,7 @@ module Reminders
                                                          message: "read timeout") }
       )
 
-      travel_to(TUESDAY_10AM) do                                      # 창 내 — 모호 실패
+      travel_to(TUESDAY_10AM) do                                      # nominal 당일 — 모호 실패(재상승)
         assert_raises(Solapi::ApiError) do
           send_debtor(invoice, "confirm_d1", client: failing)
         end
@@ -755,17 +755,14 @@ module Reminders
         assert_predicate debtor_logs(invoice).pending.sole, :pending?
       end
 
-      travel_to(Time.zone.parse("2026-11-11 09:00")) do               # 다음 날 예약분 실행
-        with_solapi_client(@fake) do
-          assert_equal :sent,
-                       Reminders::DeliverJob.new.perform(invoice.id, "confirm_d1", "debtor", "auto")
-        end
+      travel_to(Time.zone.parse("2026-11-11 09:00")) do               # 다음 날 예약분 실행 — 기준일 경과
+        assert_equal :skipped,
+                     Reminders::DeliverJob.new.perform(invoice.id, "confirm_d1", "debtor", "auto")
+        assert_equal "DATE_BOUND_PASSED", debtor_logs(invoice).order(:id).last.error_code
       end
-      sent = debtor_logs(invoice).where(status: :sent).sole
-      assert_equal Time.zone.local(2026, 11, 11, 9, 0), sent.scheduled_at  # 예약 슬롯이 실행된 것
-      assert_equal 1, debtor_logs(invoice).where(status: :failed).count    # failed 이력 보존(P4)
-      assert_empty debtor_logs(invoice).pending                            # 유령 슬롯 없음
-      assert_equal 1, @fake.calls.size                                     # 실패 1(failing) + 성공 1(fake)
+      assert_empty debtor_logs(invoice).where(status: :sent)             # 거짓 문구 미발송
+      assert_equal 1, debtor_logs(invoice).where(status: :failed).count  # failed 이력 보존(P4)
+      assert_equal 1, failing.calls.size                                 # 실패 1 + 성공 0
     end
 
     # 가드 순서 불변 — 예약 접수(창 밖)는 가드 전에 예약되지만, 예약 슬롯을 claim한 실행은
@@ -1085,14 +1082,22 @@ module Reminders
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9))
 
+      # Q37(리뷰 T1-C-1) — promise_d1은 약속일(11-11) 전날(11-10)에만 발송되는 단계다.
+      # this_week 접수(약속일 = 이번 주 마지막 평일 11-13) 뒤 당일 호출은 소급 창이라
+      # DATE_BOUND_PASSED로 막히는 것이 올바른 동작이라, 변수 치환 검증은 약속일이 내일인
+      # date_selected 시나리오로 옮겼다.
       travel_to(TUESDAY_10AM) do                                     # 화요일 접수 → 금요일 산정
         create_promise(invoice, kind: :this_week)
         send_user(invoice, "noti_promise")
-        send_debtor(invoice, "promise_d1")
+        assert_equal :skipped, send_debtor(invoice, "promise_d1")    # 기준일 경과 — Q37 차단
       end
 
       assert_equal "이번 주 내", @fake.calls.first[:variables]["약속일"]   # U1 향 치환
-      assert_equal "11월 13일(금)", @fake.calls.last[:variables]["약속일"] # 채무자 향 실제 날짜
+      travel_to(Time.zone.parse("2026-11-10 10:00")) do              # 약속일=내일(date_selected)
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 11))
+        send_debtor(invoice, "promise_d1")
+      end
+      assert_equal "11월 11일(수)", @fake.calls.last[:variables]["약속일"] # 채무자 향 실제 날짜
     end
 
     # ── I18n 무영향 스냅샷(REM-2·T2 회귀 방어 — 05_review Tester 제안 4) ──
@@ -1114,6 +1119,59 @@ module Reminders
           assert_equal ko_variables, service.send(:build_variables)  # 스냅샷 — 무변동
         end
       end
+    end
+
+    # ── Q38·§7 65 — 동일 수신번호 거부 재상승 + 성공 시 error_code·error_message 비우기 ──
+
+    test "동일 수신번호 거부(HTTP_400)는 failed 기록 후 재상승하고 재시도 성공 시 error_code·error_message를 비운다 (Q38·§7 65)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))
+      failing = FakeSolapiClient.new(
+        raise_on: { "confirm_d1" => Solapi::ApiError.new(status: 400, code: "HTTP_400",
+                                                         message: "동일 수신번호로 1분 내 3통 초과") }
+      )
+
+      travel_to(Time.zone.parse("2026-11-10 10:00")) do
+        error = assert_raises(Solapi::ApiError) do
+          send_debtor(invoice, "confirm_d1", client: failing)
+        end
+        assert_kind_of Solapi::ApiError::RateLimit, error
+        assert_predicate error, :rate_limited?
+      end
+
+      log = debtor_logs(invoice).sole
+      assert_predicate log, :failed?
+      assert_equal "HTTP_400", log.error_code
+      assert_equal "동일 수신번호로 1분 내 3통 초과", log.error_message
+
+      travel_to(Time.zone.parse("2026-11-10 10:02")) do
+        assert_equal :sent, send_debtor(invoice, "confirm_d1", client: @fake)
+      end
+
+      assert_equal 1, debtor_logs(invoice).count
+      assert_predicate log.reload, :sent?
+      assert_nil log.error_code
+      assert_nil log.error_message
+    end
+
+    test "재약속 뒤 SendService는 이전 약속의 promise_d1 발송 이력을 무시하고 새 약속 단계를 발송한다 (§7 58)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))
+
+      travel_to(Time.zone.parse("2026-11-10 10:00")) do
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 11))
+        assert_equal :sent, send_debtor(invoice, "promise_d1")
+      end
+
+      travel_to(Time.zone.parse("2026-11-12 10:00")) do
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 14))
+      end
+
+      travel_to(Time.zone.parse("2026-11-13 14:00")) do
+        assert_equal :sent, send_debtor(invoice, "promise_d1")
+      end
+
+      assert_equal 2, debtor_logs(invoice).where(template_key: "promise_d1", status: :sent).count
     end
   end
 end

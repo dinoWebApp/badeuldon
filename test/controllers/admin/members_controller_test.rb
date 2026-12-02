@@ -16,13 +16,15 @@ class Admin::MembersControllerTest < ActionDispatch::IntegrationTest
 
   # ── 목록·검색 ──
 
-  test "index는 전체 목록을 렌더한다 (ADMIN-3)" do
+  test "index는 전체 목록을 렌더하고 스크롤 컨테이너·래핑 내비를 사용한다 (ADMIN-3·DESIGN-6)" do
     admin_login(@admin)
 
     get admin_members_path
 
     assert_response :success
     assert_match "alpha@example.com", response.body
+    assert_select "nav.admin-nav.flex-wrap.whitespace-nowrap"
+    assert_select "div.admin-card.overflow-x-auto.p-0 table"
   end
 
   test "index 필터 — 검색(q)·plan·status·조합이 동작한다 (ADMIN-3·리뷰 제안 7)" do
@@ -67,15 +69,22 @@ class Admin::MembersControllerTest < ActionDispatch::IntegrationTest
 
   # ── change_plan 4규칙 ──
 
-  test "change_plan 활성 Plus→체험 전환은 거부되고 감사를 남기지 않는다 (ADMIN-3)" do
+  test "change_plan 활성 Plus→체험 전환은 거부되고 member_plan_change_denied 감사를 남긴다 (ADMIN-2·3)" do
     admin_login(@admin)
     @subscription.update!(plan: :plus, status: :active)
 
-    patch change_plan_admin_member_path(@user), params: { plan_change: { action: "grant_trial" } }
+    patch change_plan_admin_member_path(@user),
+          params: { plan_change: { action: "grant_trial" } },
+          headers: { "CF-Connecting-IP" => "203.0.113.11" }
 
     assert_response :see_other
     assert_predicate @subscription.reload, :active?
     assert_equal 0, plan_change_audits
+    denied = AuditLog.find_by(action: "member_plan_change_denied", target_type: "User", target_id: @user.id)
+    assert_not_nil denied
+    assert_includes denied.detail, "grant_trial"
+    assert_includes denied.detail, "활성 Plus 구독"
+    assert_equal "203.0.113.11", denied.ip
   end
 
   test "change_plan 연장 months 0·13은 거부, 12는 성공+감사다 (W-5 경계)" do

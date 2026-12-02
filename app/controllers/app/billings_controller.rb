@@ -1,9 +1,19 @@
 # 요금제 페이지(F-PLAN 표면 ②) — 현재 플랜·체험/주기 상태·보유 수금 패스 표시와
 # Plus 체험 시작·카드 등록·해지·수금 패스 구매로의 분기 축. 표시에 필요한 @변수를
 # 모두 적재하며 구독 행이 없는 기존 사용자도 즉석에서 Free 행을 만들어 일관되게 보여준다.
+# JSON 응답은 PC QR 카드 등록 폴링(PLAN-5·Q40)의 완료 감지에 사용한다.
 class App::BillingsController < App::BaseController
   def show
     @subscription = Current.user.subscription || Current.user.create_subscription!(plan: :free)
+    respond_to do |format|
+      format.json { render json: { card_registered: @subscription.pg_billing_key.present? } }
+      format.html { load_billing_view_context }
+    end
+  end
+
+  private
+
+  def load_billing_view_context
     @usable_passes = Current.user.payment_passes.usable.order(expires_at: :asc)
     # ADMIN-4 쿠폰(Q12) — "Plus 첫 결제" 여부(성공한 Plus 결제 존재)를 뷰에 넘긴다(쿼리 호출 뷰 금지).
     @has_paid_plus_order = Current.user.orders.paid.plus_monthly.exists?

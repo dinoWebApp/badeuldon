@@ -11,11 +11,14 @@ module ToolsHelper
                data: { copy_text: text })
   end
 
-  # 도구별 메타(제목·설명 — 색인 허용·LP 유입 목적). content_for :head로 출력.
-  def tools_meta(title, description)
+  # 도구별 메타(제목·설명·canonical — 색인 허용·LP 유입 목적).
+  # _head.html.erb의 content_for(:title/:description)와 yield :head로 단일 출력한다.
+  def tools_meta(title, description, canonical: nil)
+    content_for :title, title
+    content_for :description, description
+    canonical_href = canonical || "#{request.base_url}#{request.path}"
     content_for :head do
-      tag.title(title) +
-        tag.meta(name: "description", content: description)
+      tag.link(rel: "canonical", href: canonical_href)
     end
   end
 

@@ -40,12 +40,18 @@
 
   <section class="mt-6 grid gap-4 sm:grid-cols-2">
     <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
-      <h2 class="text-sm font-bold text-stone-500">다음 발행일</h2>
-      <p class="mt-2 text-lg font-bold tabular-nums text-stone-800"><%= display_date(@schedule.next_issue_on) %></p>
-      <p class="mt-1 text-xs text-stone-500">
-        상태: <%= @schedule.active? ? "이용 중" : @schedule.paused? ? "일시중지" : "해지" %>
-        · 만기일은 발행일 기준 30일 후로 설정됩니다.
-      </p>
+      <% if @schedule.cancelled? %>
+        <h2 class="text-sm font-bold text-stone-500">상태</h2>
+        <p class="mt-2 text-lg font-bold tabular-nums text-stone-800">해지됨 — <%= display_date(@schedule.updated_at) %></p>
+        <p class="mt-1 text-xs text-stone-500">자동 발행이 중단되었습니다.</p>
+      <% else %>
+        <h2 class="text-sm font-bold text-stone-500">다음 발행일</h2>
+        <p class="mt-2 text-lg font-bold tabular-nums text-stone-800"><%= display_date(@schedule.next_issue_on) %></p>
+        <p class="mt-1 text-xs text-stone-500">
+          상태: <%= @schedule.active? ? "이용 중" : "일시중지" %>
+          · 만기일은 발행일 기준 30일 후로 설정됩니다.
+        </p>
+      <% end %>
     </div>
     <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
       <h2 class="text-sm font-bold text-stone-500">마지막 발행</h2>
@@ -76,8 +82,8 @@
           <tr>
             <td class="py-2.5 pr-4 font-medium text-stone-800"><%= item.name %></td>
             <td class="py-2.5 pr-4 tabular-nums text-stone-600"><%= item.quantity %></td>
-            <td class="py-2.5 pr-4 tabular-nums text-stone-600"><%= number_to_currency(item.unit_price, unit: "₩", precision: 0, delimiter: ",") %></td>
-            <td class="py-2.5 text-right tabular-nums font-bold text-stone-800"><%= number_to_currency(item.quantity * item.unit_price, unit: "₩", precision: 0, delimiter: ",") %></td>
+            <td class="py-2.5 pr-4 tabular-nums text-stone-600"><%= won(item.unit_price) %></td>
+            <td class="py-2.5 text-right tabular-nums font-bold text-stone-800"><%= won(item.quantity * item.unit_price) %></td>
           </tr>
         <% end %>
       </tbody>

@@ -36,6 +36,29 @@ module ViewEvents
       end
     end
 
+    test "부분입금·연체 청구의 첫 열람도 상태를 유지한 채 noti_opened 알림이 인큐된다 (SHARE-4·Q36·§7 24)" do
+      travel_to(@now) do
+        [ invoices(:delta_partially_paid), invoices(:delta_overdue) ].each do |invoice|
+          original_status = invoice.status
+          assert_empty invoice.view_events
+
+          assert_enqueued_with job: Reminders::DeliverJob,
+                               args: [ invoice.id, "noti_opened", "user" ] do
+            service = track(invoice, ip: "203.0.113.60")
+            assert_not service.suppressed?
+          end
+
+          assert_equal original_status, invoice.reload.status  # 상태 전이는 issued만 — 기존 상태 유지
+          assert invoice.view_events.sole.first?
+
+          # 두 번째 열람(다른 IP)은 알림을 다시 인큐하지 않는다
+          assert_no_enqueued_jobs only: Reminders::DeliverJob do
+            track(invoice, ip: "203.0.113.61", viewed_at: @now + 1.minute)
+          end
+        end
+      end
+    end
+
     # ── 30분 윈도우 억제 ──
 
     test "동일 청구서+동일 IP의 30분 내 재열람은 기록·알림·전이 없이 억제된다 (T3)" do
@@ -147,5 +170,16 @@ module ViewEvents
         assert invoice.reload.issued?
       end
     end
+  # T2 리뷰 C-1 — 미열람 상태로 마감된 청구의 뒤늦은 열람은 ViewEvent 기록은 남지만
+  # 첫 열람 알림(noti_opened)은 인큐되지 않는다(SHARE-4·INV-4 — 마감 청구의 열람은 소식이 아니다).
+  test "마감(paid) 청구의 첫 열람은 열람 알림을 인큐하지 않는다" do
+    invoice = invoices(:delta_paid)
+    assert_not invoice.unsettled?
+    assert_no_enqueued_jobs only: Reminders::DeliverJob do
+      ViewEvents::TrackService.new(invoice: invoice, user_agent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+                                   ip: "203.0.113.9").call
+    end
+    assert_equal 1, invoice.view_events.count
+  end
   end
 end

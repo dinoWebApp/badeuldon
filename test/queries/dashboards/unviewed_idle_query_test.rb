@@ -43,16 +43,39 @@ module Dashboards
       end
     end
 
-    test "열람·연체 상태 청구는 제외한다 — 미열람(issued)만 (INV-4·DASH-2)" do
+    test "미열람 연체 청구는 포함하고 열람 이력이 있는 청구·부분입금·약속 대기는 제외한다 (DASH-2·Q36·§7 36)" do
+      unviewed_overdue = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                                 due_on: Date.new(2026, 11, 1), status: :overdue)
+      unviewed_overdue.update_columns(issued_at: Time.zone.parse("2026-11-07 10:00"))  # 발행 3일째 미열람 연체
+
+      viewed_overdue = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                               due_on: Date.new(2026, 11, 1), status: :overdue)
+      viewed_overdue.update_columns(issued_at: Time.zone.parse("2026-11-01 10:00"))
+      ViewEvent.create!(invoice: viewed_overdue, first: true, device: "pc",
+                        ip: "203.0.113.10", viewed_at: Time.zone.parse("2026-11-02 10:00"))
+
+      viewed_issued = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                              due_on: Date.new(2026, 11, 24), status: :issued)
+      viewed_issued.update_columns(issued_at: Time.zone.parse("2026-11-01 10:00"))
+      ViewEvent.create!(invoice: viewed_issued, first: true, device: "pc",
+                        ip: "203.0.113.11", viewed_at: Time.zone.parse("2026-11-02 10:00"))
+
       viewed = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
                                        due_on: Date.new(2026, 11, 24), status: :viewed)
       viewed.update_columns(issued_at: Time.zone.parse("2026-11-01 10:00"))
-      overdue = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
-                                        due_on: Date.new(2026, 11, 1), status: :overdue)
-      overdue.update_columns(issued_at: Time.zone.parse("2026-11-01 10:00"))
+
+      partially_paid = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                               due_on: Date.new(2026, 11, 24), status: :partially_paid)
+      partially_paid.update_columns(issued_at: Time.zone.parse("2026-11-01 10:00"))
+
+      promised = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                         due_on: Date.new(2026, 11, 24), status: :promised)
+      promised.update_columns(issued_at: Time.zone.parse("2026-11-01 10:00"))
 
       travel_to(TUESDAY) do
-        assert_empty UnviewedIdleQuery.call(user: users(:gamma))
+        rows = UnviewedIdleQuery.call(user: users(:gamma))
+        assert_equal [ unviewed_overdue.id ], rows.map { |row| row.invoice.id }
+        assert_equal 3, rows.first.idle_days
       end
     end
 

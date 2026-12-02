@@ -127,7 +127,7 @@ class App::LegalDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to app_legal_document_path(failed_order)
   end
 
-  test "F-1 회귀: 검증 실패 주문이 없으면 대기 주문을 재사용해 결제 진행을 안내한다 (기존 동작)" do
+  test "F-1 회귀: 검증 실패 주문이 없으면 대기 주문을 재사용해 이어서 진행 안내를 보여준다" do
     sign_in_as @user
     pending_order = create_legal_order
 
@@ -137,7 +137,7 @@ class App::LegalDocumentsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_redirected_to app_legal_document_path(pending_order)
-    assert_match "주문이 생성되었습니다", flash[:notice]
+    assert_equal "진행 중인 주문이 있어 이어서 진행합니다.", flash[:notice]
   end
 
   test "W-3: 청구가 마감(paid)된 뒤에도 결제 완료 주문의 재다운로드는 허용된다" do
@@ -387,5 +387,30 @@ class App::LegalDocumentsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "button", text: "결제하기", count: 1
     assert_select "[data-portone-payment-channel-key-value=test-channel-normal-sentinel]", count: 1
+  end
+
+  test "결제 취소 착지(?payment_cancelled=1)는 취소 안내를 보여주고 실패 문구는 노출하지 않는다" do
+    sign_in_as @user
+    order = create_legal_order
+
+    get app_legal_document_path(order, params: { payment_cancelled: "1" })
+
+    assert_response :success
+    assert_match "결제를 취소했습니다. 원할 때 다시 진행할 수 있습니다.", response.body
+    assert_no_match "결제가 승인되지 않았습니다", response.body
+  end
+
+  test "내용증명 목록·생성 화면은 31일째부터 대상임을 안내한다 (LEGAL-1)" do
+    sign_in_as @user
+
+    get app_legal_documents_path
+    assert_response :success
+    assert_match "만기일로부터 30일이 지난(31일째부터)", response.body
+    assert_no_match "30일 이상", response.body
+
+    get new_app_legal_document_path
+    assert_response :success
+    assert_match "만기일로부터 30일이 지난(31일째부터)", response.body
+    assert_no_match "30일 이상", response.body
   end
 end

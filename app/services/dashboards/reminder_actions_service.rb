@@ -18,8 +18,9 @@ module Dashboards
 
     Result = Struct.new(:todays_sends, :todays_sends_total,
                         :promises_due_today, :promises_due_today_total,
-                        :unviewed_idle, :unviewed_idle_total, keyword_init: true)
-    SendRow = Struct.new(:invoice, :template_key, :send_at, keyword_init: true)
+                        :unviewed_idle, :unviewed_idle_total,
+                        :reminder_eligible, keyword_init: true)
+    SendRow = Struct.new(:invoice, :template_key, :send_at, :remaining_amount, keyword_init: true)
 
     def self.call(user:)
       new(user: user).call
@@ -30,7 +31,8 @@ module Dashboards
     end
 
     def call
-      todays_sends = build_todays_sends
+      eligible = @user.reminder_eligible?
+      todays_sends = eligible ? build_todays_sends : []
       promises = PromisesDueTodayQuery.call(user: @user)
       unviewed = UnviewedIdleQuery.call(user: @user)
       Result.new(
@@ -39,7 +41,8 @@ module Dashboards
         promises_due_today: promises.first(DASH_ACTION_LIMIT),
         promises_due_today_total: promises.size,
         unviewed_idle: unviewed.first(DASH_ACTION_LIMIT),
-        unviewed_idle_total: unviewed.size
+        unviewed_idle_total: unviewed.size,
+        reminder_eligible: eligible
       )
     end
 
@@ -52,16 +55,21 @@ module Dashboards
     # 늦은 ②(오후 2시) 행에 밀려 잘릴 수 있다 — 잘린 건은 대시보드에서 보류할 수 없으므로
     # 절단 전에 발송 예정 시각 오름차순(같은 시각은 청구 id 오름차순, 완전 동률은 산정 순서
     # 유지 — 스캔도 steps_for 순서로 발송한다)으로 정렬한다(DASH-2·2차 리뷰 W-1).
+    # §7 63 — 카드 금액은 청구 총액이 아닌 미수 잔액(총액 − 입금 누계, 하한 0)으로 산출한다.
     def build_todays_sends
       today = Date.current
       scanner = Reminders::DispatchService.new
-      rows = TodaysSendsQuery.call(user: @user).flat_map do |invoice|
+      candidates = TodaysSendsQuery.call(user: @user).to_a
+      paid_by_invoice = candidates.empty? ? {} : Payment.where(invoice_id: candidates.map(&:id)).group(:invoice_id).sum(:amount)
+      rows = candidates.flat_map do |invoice|
+        remaining = [ invoice.total_amount - paid_by_invoice.fetch(invoice.id, 0), 0 ].max
         scanner.scheduled_today_keys(invoice).filter_map do |template_key|
           send_at = Reminders::SendSchedule.send_at_for(user: @user, invoice: invoice,
                                                         template_key: template_key)
           next unless send_at.to_date == today  # 실제 발송일이 오늘이 아닌 건은 카드에서 뺀다(C-1·C-2)
 
-          SendRow.new(invoice: invoice, template_key: template_key, send_at: send_at)
+          SendRow.new(invoice: invoice, template_key: template_key, send_at: send_at,
+                      remaining_amount: remaining)
         end
       end
       rows.sort_by.with_index { |row, index| [ row.send_at, row.invoice.id, index ] }

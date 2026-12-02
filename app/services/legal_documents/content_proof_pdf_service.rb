@@ -38,7 +38,7 @@ module LegalDocuments
 
     def initialize(invoice:, today: Date.current, watermark: false, enforce_target: true)
       if enforce_target
-        raise LegalDocNotAvailable, "만기일이 30일 이상 지난 미수금 청구서만 생성할 수 있습니다" unless self.class.legal_target?(invoice, today: today)
+        raise LegalDocNotAvailable, "만기일로부터 30일이 지난(31일째부터) 미수금 청구서만 생성할 수 있습니다" unless self.class.legal_target?(invoice, today: today)
       end
 
       @invoice = invoice

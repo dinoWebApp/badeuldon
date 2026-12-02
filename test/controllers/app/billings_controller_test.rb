@@ -170,4 +170,77 @@ class App::BillingsControllerTest < ActionDispatch::IntegrationTest
     assert_match "결제 채널이 설정되지 않았습니다", response.body
     assert_select "[data-portone-billing-channel-key-value]", count: 0
   end
+
+  # ── PLAN-5·Q40 PC QR 폴링 JSON & 상태별 요금제 문구(§7 56) ───────────────────
+
+  test "요금제 JSON 응답은 카드 등록 여부(card_registered)를 반환한다 (PLAN-5·Q40)" do
+    sign_in_as users(:gamma)
+    get app_billing_path(format: :json)
+
+    assert_response :success
+    assert_equal({ "card_registered" => false }, JSON.parse(response.body))
+
+    sign_in_as users(:epsilon)
+    get app_billing_path(format: :json)
+
+    assert_response :success
+    assert_equal({ "card_registered" => true }, JSON.parse(response.body))
+  end
+
+  test "카드 미등록 회원의 요금제 화면은 PC용 QR 폴링과 모바일용 직접 등록을 CSS 분기로 함께 렌더한다 (Q40)" do
+    sign_in_as users(:delta)
+
+    with_portone_channel_keys(billing: "test-channel-billing") do
+      get app_billing_path
+    end
+
+    assert_response :success
+    assert_select "[data-controller=card-registration-poll]", count: 1
+    assert_select "button", text: "QR로 카드 등록하기", count: 1
+    assert_select "[data-controller=portone-billing]", count: 1
+    assert_select "button", text: "카드 등록하기", count: 1
+  end
+
+  test "해지(cancelled) 상태에서 카드가 등록돼 있으면 자동 결제 정지 문구를 표시한다 (§7 56)" do
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      users(:gamma).create_subscription!(
+        plan: :plus, status: :cancelled,
+        pg_billing_key: "bk_cancelled_1",
+        current_period_start: Time.zone.parse("2026-10-01 00:00"),
+        current_period_end: Time.zone.parse("2026-10-31 23:59")
+      )
+      sign_in_as users(:gamma)
+      get app_billing_path
+
+      assert_response :success
+      assert_select "p", text: "카드 등록: 완료 — 자동 결제 정지(2026-10-31까지 이용)", count: 1
+    end
+  end
+
+  test "체험 중 카드 등록 완료 상태는 체험 종료일과 이후 자동 결제 문구를 표시한다 (§7 56)" do
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      users(:gamma).create_subscription!(
+        plan: :plus, status: :active,
+        pg_billing_key: "bk_trial_card_1",
+        trial_ends_at: Time.zone.parse("2026-10-29 09:00"),
+        current_period_start: Time.zone.parse("2026-10-29 09:00"),
+        current_period_end: Time.zone.parse("2026-11-29 09:00")
+      )
+      sign_in_as users(:gamma)
+      get app_billing_path
+
+      assert_response :success
+      assert_select "span", text: "Plus 체험 중", count: 1
+      assert_select "p", text: "Plus 체험 중 ~ 2026-10-29, 그 뒤 자동 결제(매월 9,900원)", count: 1
+    end
+  end
+
+  test "활성 Plus 상태는 다음 결제일을 포함한 자동 결제 이용 중 문구를 표시한다 (§7 56)" do
+    sign_in_as users(:epsilon)  # current_period_end: 2026-10-31 23:59:59 +0900
+
+    get app_billing_path
+
+    assert_response :success
+    assert_select "p", text: "카드 등록: 완료 — 자동 결제 이용 중(다음 결제일 2026-10-31)", count: 1
+  end
 end

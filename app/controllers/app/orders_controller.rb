@@ -21,10 +21,14 @@ class App::OrdersController < App::BaseController
   # 포트one 위젯 결과 수신 — 실패(code 존재)는 안내로 흡수하고, 성공만 승인 확정을 시도한다.
   # 성공 응답의 paymentToken은 수동 승인 채널에서만 온다(즉시 승인 채널은 조회로 확정).
   def callback
-    if payment_failed?
+    if payment_cancelled?
+      redirect_to post_payment_redirect_path(order: current_user_order, cancelled: true),
+                  status: :see_other,
+                  notice: "결제를 취소했습니다. 원할 때 다시 진행할 수 있습니다."
+    elsif payment_failed?
       redirect_to post_payment_redirect_path(order: current_user_order, failed: true),
                   status: :see_other,
-                  alert: params[:message].presence || "결제가 취소되었습니다."
+                  alert: params[:message].presence || "결제가 승인되지 않았습니다. 다시 시도해 주세요."
     else
       order = Orders::PurchaseService.new(order: current_user_order, payment_token: payment_token).call
       redirect_to post_payment_redirect_path(order: order), status: :see_other, notice: payment_notice(order)
@@ -47,10 +51,16 @@ class App::OrdersController < App::BaseController
   # LEGAL-2 — 주문 품목별 결과 착지점. 수금 패스·구독 주문은 기존대로 요금제 화면,
   # 내용증명 주문은 해당 주문 상세(결제 상태·다운로드 버튼), 세금계산서 주문은 발행 주문 상세
   # (결제 상태·발행 상태 — TAX-2)로 돌려보낸다(Phase 6 C-1).
-  def post_payment_redirect_path(order:, failed: false)
+  def post_payment_redirect_path(order:, failed: false, cancelled: false)
     if order.legal_doc?
       path = app_legal_document_path(order)
-      failed ? "#{path}?payment_failed=1" : path
+      if cancelled
+        "#{path}?payment_cancelled=1"
+      elsif failed
+        "#{path}?payment_failed=1"
+      else
+        path
+      end
     elsif order.tax_invoice?
       app_tax_invoice_path(order)
     else
@@ -72,6 +82,13 @@ class App::OrdersController < App::BaseController
   # 소유권 격리 — 본인 주문만 승인 대상이 된다(타인 paymentId 위조 콜백 차단).
   def current_user_order
     Current.user.orders.find_by!(pg_order_id: params[:paymentId])
+  end
+
+  def payment_cancelled?
+    return true if params[:code] == "PAY_PROCESS_CANCELED"
+    return true if params[:code] == "FAILURE_TYPE_PG" && params[:message].to_s.include?("취소")
+
+    false
   end
 
   def payment_failed?

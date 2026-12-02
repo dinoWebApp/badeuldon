@@ -74,13 +74,14 @@ class App::DashboardsActionsTest < ActionDispatch::IntegrationTest
     assert_select "p", text: "오늘 할 일이 없습니다", count: 1   # 무액션 — 빈 상태 유지
   end
 
-  test "청구서 0건·응답 0건이면 기존 빈 상태 문구만 렌더한다 (DASH-2 분기 회귀)" do
+  test "청구서 0건·응답 0건이면 자격에 맞는 빈 상태 문구만 렌더한다 (DASH-2·§7 46)" do
     sign_in_as users(:gamma)
     get app_root_path
     assert_response :success
 
     assert_select "p", text: "오늘 할 일이 없습니다", count: 1
-    assert_select "p", text: /오늘 발송 예정·약속일 도래/, count: 1
+    assert_select "p", text: "Plus 또는 수금 패스를 이용하면 받을돈이 거래처에 단계별 안내를 대신 보냅니다.", count: 1
+    assert_not_includes response.body, "첫 청구서를 발행하면"
     assert_select "article", text: /마감 대기/, count: 0
     assert_select "article", text: /답변 대기/, count: 0
   end
@@ -184,11 +185,31 @@ class App::DashboardsActionsTest < ActionDispatch::IntegrationTest
       assert_select "article", text: /오늘 입금하기로 한 약속이 있습니다\. 입금되었으면 마감해 주세요\./ do |cards|
         assert_match(/델타파트너스 · 110,000원/, cards.first.text)
       end
-      # 미열람 — 신규 1건 + fixtures의 미열람 경과 건(delta_issued 41일·delta_due_soon 11일)까지 3장
-      assert_select "span", text: "미열람", count: 3
+      # 미열람 — 신규 1건 + fixtures의 미열람 경과 건(delta_issued·delta_overdue·delta_due_soon)까지 4장(T2 Q36 반영)
+      assert_select "span", text: "미열람", count: 4
       assert_select "article", text: /발행한 지 5일째인데 아직 열람 기록이 없습니다\./ do |cards|
         assert_equal 1, cards.size
         assert_match(/델타파트너스 · 110,000원/, cards.first.text)
+      end
+    end
+  end
+
+  test "오늘 발송 예정 카드 금액은 부분입금 뒤 청구 총액이 아니라 남은 잔액으로 표시된다 (§7 63·DASH-2)" do
+    travel_to(Time.zone.parse("2026-10-12 09:00")) do
+      users(:delta).payment_passes.create!(total_uses: 10, remaining_uses: 10,
+                                           expires_at: 30.days.from_now)
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.current + 1) # 총액 110,000원
+      Payment.create!(invoice: invoice, amount: 40_000, paid_on: Date.current)
+
+      sign_in_as users(:delta)
+      get app_root_path
+      assert_response :success
+
+      assert_select "article", text: /오늘 오후 2시에 다음 안내를 보냅니다/ do |cards|
+        assert_equal 1, cards.size
+        assert_match(/델타파트너스 · 70,000원/, cards.first.text)
+        assert_no_match(/110,000원/, cards.first.text)
       end
     end
   end

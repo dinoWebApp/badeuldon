@@ -1,9 +1,7 @@
-<%# NOTI-2 주간 다이제스트 수신 토글(T7 신규 파셜 — 기존 프로필 설정 스타일 준수).
+<%# NOTI-2 주간 다이제스트 수신 토글(기존 프로필 설정 스타일 준수).
     프로필 본문 폼과 분리된 독립 폼이다 — 토글 제출이
     App::NotificationSettingsController#update(app_notification_settings_path)로 간다.
-    삽입 위치(3-S 결선): app/views/app/profiles/edit.html.erb의 프로필 form_with 닫힘
-    (`<% end %>` — app_profile_path 폼) 직후, 최상위 컨테이너 div 닫힘 이전에
-    `render "app/shared/noti_digest_setting", user: @user` 한 줄.
+    app/views/app/profiles/edit.html.erb의 app_profile_path 폼 닫힘 직후에 렌더된다.
     연락처(phone) 필드가 다이제스트 수신 번호라 프로필 폼 바로 아래가 문맥상 자연스럽다. %>
 <div class="mt-6 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
   <%= form_with model: user, url: app_notification_settings_path, method: :patch,
@@ -23,7 +21,7 @@
         <span class="sr-only">주간 수금 요약 수신 여부</span>
       <% end %>
       <%= form.submit "저장",
-            class: "cursor-pointer text-xs font-semibold text-emerald-700 hover:text-emerald-900 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-700" %>
+            class: "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-emerald-700/40 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" %>
     </div>
   <% end %>
 </div>

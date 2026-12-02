@@ -16,6 +16,7 @@
     <%= form.label :description, "품목 설명", class: "block text-xs font-medium text-stone-500" %>
     <%= form.text_field :description, required: true, maxlength: 100,
           placeholder: "예) 랜딩 페이지 디자인",
+          data: { role: "description" },
           class: form_input_classes(form.object, :description) %>
     <% if form_error_message(form.object, :description) %>
       <p class="mt-1 text-xs font-medium text-red-600"><%= form_error_message(form.object, :description) %></p>

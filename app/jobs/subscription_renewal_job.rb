@@ -22,10 +22,17 @@ class SubscriptionRenewalJob < ApplicationJob
 
   private
 
-  # 주기 종료 대상 — 이용 중(차감 대상) 또는 해지(강등 대상). 주기가 설정된 구독만이다.
+  # 주기 종료·체험 종료 대상(Q34) — 이용 중(차감 대상)·해지(강등 대상) 중 주기가 끝난 구독과
+  # 체험 중(trialing)이면서 카드(빌링키)가 등록돼 체험이 끝난 구독(첫 차감 대상).
   def due_subscriptions
-    Subscription.where(status: [ :active, :cancelled ])
-                .where.not(current_period_end: nil)
-                .where(current_period_end: ...Time.current)
+    now = Time.current
+    active_or_cancelled = Subscription.where(status: [ :active, :cancelled ])
+                                      .where.not(current_period_end: nil)
+                                      .where(current_period_end: ..now)
+    trialing_with_card = Subscription.trialing
+                                     .where.not(pg_billing_key: [ nil, "" ])
+                                     .where.not(trial_ends_at: nil)
+                                     .where(trial_ends_at: ..now)
+    active_or_cancelled.or(trialing_with_card)
   end
 end

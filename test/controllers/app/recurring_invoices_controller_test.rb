@@ -103,4 +103,40 @@ class App::RecurringInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_no_match "이번 달 발행이 보류되었습니다", response.body
   end
+
+  test "해지된 반복 청구는 목록·상세에서 다음 발행일 대신 해지됨과 날짜를 표시하고 금액은 원으로 표기한다 (§7 20·INV-7)" do
+    travel_to(Time.zone.parse("2026-10-15 10:00")) do
+      schedule = RecurringInvoice.create!(
+        user: @user, client: @client, day_of_month: 20,
+        items_attributes: [ { name: "월정액", quantity: 2, unit_price: 150_000 } ]
+      )
+      schedule.update!(status: :cancelled)
+
+      get app_recurring_invoice_path(schedule)
+      assert_response :ok
+      assert_select "h2", text: "다음 발행일", count: 0
+      assert_includes response.body, "해지됨 — 2026-10-15"
+      assert_includes response.body, "150,000원"
+      assert_includes response.body, "300,000원"
+      assert_not_includes response.body, "₩"
+
+      get app_recurring_invoices_path
+      assert_response :ok
+      assert_includes response.body, "해지됨 — 2026-10-15"
+      assert_includes response.body, "300,000원"
+      assert_not_includes response.body, "₩"
+    end
+  end
+
+  test "반복 청구 신규 폼의 원천징수 기본값은 프리랜서이면 켜지고 사업자이면 꺼진다 (§7 20·INV-2)" do
+    @user.update!(business_type: :freelancer)
+    get new_app_recurring_invoice_path
+    assert_response :ok
+    assert_select "input[type=checkbox][name='recurring_invoice[withholding_enabled]'][checked]", count: 1
+
+    @user.update!(business_type: :business)
+    get new_app_recurring_invoice_path
+    assert_response :ok
+    assert_select "input[type=checkbox][name='recurring_invoice[withholding_enabled]']:not([checked])", count: 1
+  end
 end

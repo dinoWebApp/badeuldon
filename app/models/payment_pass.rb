@@ -9,6 +9,7 @@ class PaymentPass < ApplicationRecord
   class UsesExhausted < StandardError; end
 
   belongs_to :user
+  belongs_to :order, optional: true
 
   validates :total_uses, :remaining_uses, presence: true
   validates :total_uses, :remaining_uses,

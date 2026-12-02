@@ -70,19 +70,76 @@ module Orders
       assert_equal 1, refund_audits("order_refund", order).count
     end
 
-    test "수금 패스 주문 환불은 회원의 유효 패스에서 만료 임박순으로 10건 차감한다 (PLAN-9②·Q27)" do
-      create_pass(remaining: 6, expires_at: Time.zone.parse("2026-12-15 23:59:59"))
-      create_pass(remaining: 10, expires_at: Time.zone.parse("2027-01-14 23:59:59"))
+    test "미사용 수금 패스 주문 환불은 연결 패스 10건을 차감하고 소요 기간 안내를 포함한다 (PLAN-9②·Q35)" do
       order = paid_pass_order("order-rf-pass-1")
+      linked_pass = create_pass(remaining: 10, expires_at: Time.zone.parse("2027-01-14 23:59:59"), order: order)
+      other_order = paid_pass_order("order-rf-pass-other")
+      other_pass = create_pass(remaining: 6, expires_at: Time.zone.parse("2026-12-15 23:59:59"), order: other_order)
 
       result = refund(order)
 
       assert result.success?
-      assert_match(/수금 패스 10건 차감\z/, result.message)
-      passes = @user.payment_passes.order(:expires_at)
-      assert_equal [ 0, 6 ], passes.pluck(:remaining_uses), "만료 임박 패스 먼저 차감(잔여 6 → 0, 다음 패스 10 → 6)"
-      assert passes.all? { |pass| pass.reload.remaining_uses >= 0 }
+      assert_match(/수금 패스 10건 차감/, result.message)
+      assert_includes result.message, Orders::RefundService::REFUND_SETTLEMENT_NOTICE
+      assert_equal 0, linked_pass.reload.remaining_uses, "이 주문에 연결된 패스만 10건 차감된다"
+      assert_equal 6, other_pass.reload.remaining_uses, "다른 주문의 사용 중 패스는 건드리지 않는다"
       assert_equal 1, refund_audits("order_refund", order).count
+    end
+
+    test "1건이라도 사용한 연결 수금 패스는 PG 취소 호출 없이 PassInUse로 차단되고 차단 감사가 남는다 (Q35)" do
+      order = paid_pass_order("order-rf-pass-used")
+      create_pass(remaining: 9, expires_at: Time.zone.parse("2027-01-14 23:59:59"), order: order)
+      fake = FakePortOneClient.new(raise_on: { cancel_payment: StandardError.new("PG 호출 금지") })
+
+      error = assert_raises(Orders::RefundService::PassInUse) do
+        Orders::RefundService.new(admin: @admin, order: order, reason: "고객 요청",
+                                  client: fake, ip: "203.0.113.21").call
+      end
+
+      assert_equal "이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 9건)", error.message
+      assert_empty fake.calls.values.flatten, "PG 취소·재조회 호출 0회"
+      assert_predicate order.reload, :paid?
+      assert_not order.refunded?
+      blocked = refund_audits("order_refund_blocked", order).sole
+      assert_equal "203.0.113.21", blocked.ip
+      assert_includes blocked.detail, "고객 요청"
+      assert_includes blocked.detail, "잔여 9/10건"
+      assert_equal 0, refund_audits("order_refund_attempt", order).count
+      assert_equal 0, refund_audits("order_refund", order).count
+    end
+
+    test "레거시(order_id 없음) 수금 패스는 미사용이면 10건 차감되고 1건 이상 사용 시 차단된다 (Q35)" do
+      # 미사용 레거시 패스 — 정상 환불·10건 차감
+      legacy_ok = paid_pass_order("order-rf-legacy-ok")
+      pass_ok = create_pass(remaining: 10, expires_at: Time.zone.parse("2026-12-15 23:59:59"))
+      result = refund(legacy_ok)
+      assert result.success?
+      assert_equal 0, pass_ok.reload.remaining_uses
+
+      # 일부 사용 레거시 패스(잔여 3건) — PG 호출 없이 차단
+      legacy_used = paid_pass_order("order-rf-legacy-used")
+      create_pass(remaining: 3, expires_at: Time.zone.parse("2026-12-20 23:59:59"))
+      fake = FakePortOneClient.new(raise_on: { cancel_payment: StandardError.new("PG 호출 금지") })
+      error = assert_raises(Orders::RefundService::PassInUse) do
+        refund(legacy_used, client: fake)
+      end
+      assert_equal "이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 3건)", error.message
+      assert_empty fake.calls.values.flatten
+      assert_equal 1, refund_audits("order_refund_blocked", legacy_used).count
+    end
+
+    test "전부 소진된(잔여 0건) 레거시 수금 패스도 환불이 차단된다 (Q35 경계)" do
+      order = paid_pass_order("order-rf-legacy-zero")
+      create_pass(remaining: 0, expires_at: Time.zone.parse("2026-12-20 23:59:59"))
+      fake = FakePortOneClient.new(raise_on: { cancel_payment: StandardError.new("PG 호출 금지") })
+
+      error = assert_raises(Orders::RefundService::PassInUse) do
+        refund(order, client: fake)
+      end
+
+      assert_equal "이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 0건)", error.message
+      assert_empty fake.calls.values.flatten
+      assert_equal 1, refund_audits("order_refund_blocked", order).count
     end
 
     test "내용증명 주문 환불은 주문 기록만 변경하고 발행물·패스를 건드리지 않는다 (PLAN-9③·Q27)" do
@@ -129,17 +186,6 @@ module Orders
     end
 
     # ── 경계 ────────────────────────────────────────────────────────────────────
-
-    test "패스 잔여가 모자라면 0에서 종료하고 미차감 수량을 보고한다 (PLAN-9②·Q27)" do
-      create_pass(remaining: 3, expires_at: Time.zone.parse("2026-12-15 23:59:59"))
-      order = paid_pass_order("order-rf-pass-short")
-
-      result = refund(order)
-
-      assert result.success?
-      assert_match(/수금 패스 3건 차감\(미차감 7건\)/, result.message)
-      assert_equal 0, @user.payment_passes.sole.reload.remaining_uses, "음수로 넘어가지 않는다"
-    end
 
     test "이미 Free(만료) 구독의 Plus 주문 환불은 무변경 보고를 남긴다 (W-6·Q27)" do
       subscription = @user.create_subscription!(plan: :free, status: :expired)
@@ -565,8 +611,8 @@ module Orders
                            paid_at: Time.zone.parse("2026-11-20 09:00"))
     end
 
-    def create_pass(remaining:, expires_at:)
-      @user.payment_passes.create!(total_uses: PaymentPass::TOTAL_USES,
+    def create_pass(remaining:, expires_at:, order: nil)
+      @user.payment_passes.create!(order: order, total_uses: PaymentPass::TOTAL_USES,
                                    remaining_uses: remaining, expires_at: expires_at)
     end
 

@@ -4,8 +4,11 @@
     입금 계좌 복사·응답 액션(VIEW-4·F-PROMISE)·답변 표시(PROMISE-6)·고지문. PDF는 후속이며,
     ③→① 링크·가입 유도·마케팅 요소는 일절 없다(SURF-4). 원천징수 표기는 지급액 기준 안내(P1 톤). %>
 
-<%# VIEW-2 — 발행인 표기 + 받을돈 워드마크(링크 아님 — SURF-4) %>
-<header class="border-b border-stone-100 pb-6">
+<%# VIEW-2 — 발행인 표기 + 받을돈 워드마크(링크 아님 — SURF-4).
+    Q36(§7 75) — 열람 기록은 브라우저 로드 뒤 viewer-beacon Stimulus 컨트롤러가 1회 POST로 보낸다. %>
+<header class="border-b border-stone-100 pb-6"
+        data-controller="viewer-beacon"
+        data-viewer-beacon-url-value="<%= viewer_view_path(@invoice.token) %>">
   <p class="text-sm font-extrabold tracking-tight text-emerald-900">받을돈</p>
   <h1 class="mt-5 text-xl font-bold leading-relaxed text-stone-900">
     받을돈을 통해 <strong class="font-extrabold"><%= @invoice.issuer_display_name %></strong>님이 보낸 청구서입니다
@@ -29,24 +32,26 @@
     </div>
   </dl>
 
-  <%# VIEW-3 — 품목 표(설명·수량·단가·금액) %>
+  <%# VIEW-3(§7 34) — 품목 표(설명·수량·단가·금액). 폰 폭(< sm)에서는 min-w를 제거하고
+      수량·단가 열을 숨겨 품목과 금액 열이 가로 스크롤 없이 항상 화면 안에 보이게 한다.
+      데스크톱(sm 이상)은 4열 구성을 그대로 유지한다. %>
   <div class="mt-6 overflow-x-auto">
-    <table class="w-full min-w-[420px] text-left text-sm">
+    <table class="w-full text-left text-sm">
       <thead>
         <tr class="border-y border-stone-200 text-xs font-bold tracking-wide text-stone-400">
           <th scope="col" class="py-2.5 pr-3 font-bold">품목</th>
-          <th scope="col" class="py-2.5 pr-3 text-right font-bold">수량</th>
-          <th scope="col" class="py-2.5 pr-3 text-right font-bold">단가</th>
-          <th scope="col" class="py-2.5 text-right font-bold">금액</th>
+          <th scope="col" class="hidden py-2.5 pr-3 text-right font-bold sm:table-cell">수량</th>
+          <th scope="col" class="hidden py-2.5 pr-3 text-right font-bold sm:table-cell">단가</th>
+          <th scope="col" class="whitespace-nowrap py-2.5 text-right font-bold">금액</th>
         </tr>
       </thead>
       <tbody>
         <% @invoice.items.each do |item| %>
           <tr class="border-b border-stone-100 last:border-0">
             <td class="py-3 pr-3 font-medium text-stone-700"><%= item.description %></td>
-            <td class="py-3 pr-3 text-right tabular-nums text-stone-500"><%= number_with_delimiter(item.quantity) %></td>
-            <td class="py-3 pr-3 text-right tabular-nums text-stone-500"><%= won(item.unit_price) %></td>
-            <td class="py-3 text-right font-semibold tabular-nums text-stone-800"><%= won(item.quantity * item.unit_price) %></td>
+            <td class="hidden py-3 pr-3 text-right tabular-nums text-stone-500 sm:table-cell"><%= number_with_delimiter(item.quantity) %></td>
+            <td class="hidden py-3 pr-3 text-right tabular-nums text-stone-500 sm:table-cell"><%= won(item.unit_price) %></td>
+            <td class="whitespace-nowrap py-3 text-right font-semibold tabular-nums text-stone-800"><%= won(item.quantity * item.unit_price) %></td>
           </tr>
         <% end %>
       </tbody>
@@ -165,7 +170,7 @@
         <%= form.hidden_field :kind, value: "date_selected" %>
         <%= form.date_field :promised_on, value: @promise.promised_on, min: Date.current,
               aria_label: "입금 예정일",
-              class: "block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-stone-800 shadow-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-700/30" %>
+              class: "block w-full min-w-0 max-w-full appearance-none rounded-xl border border-stone-300 bg-white px-3.5 py-3 text-stone-800 shadow-sm transition focus:outline-none focus:ring-2 focus:ring-emerald-700/30" %>
         <%= form.submit "등록",
               class: "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-emerald-800 px-5 text-[15px] font-bold text-white shadow-sm transition duration-150 hover:bg-emerald-900 hover:shadow-md active:bg-emerald-950 active:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" %>
       <% end %>
@@ -197,24 +202,29 @@
     본 서비스는 채권 추심 업무를 수행하지 않습니다.
   </p>
 
-  <%# VIEW-7 — 추가 안내 수신 거부 진입(VIEW-8 화이트리스트 명시 요소 — PRD v0.26). 하단 고지
-      아래 작은 링크 → 펼침 안내가 곧 의사 재확인 단계(VIEW-1 인앱 대응 — JS 없는 <details>)이고,
-      접수 버튼은 기존 응답 접수 경로(PROMISE-2와 동일 비인증 POST)를 kind=refusal로 재사용한다.
-      접수 즉시 해당 번호의 발송이 중단된다. %>
+  <%# VIEW-7 — 추가 안내 수신 거부 진입(VIEW-8 화이트리스트 명시 요소 — PRD v0.26).
+      이미 거부된 거래처(§7 68)는 거부 버튼 대신 완료 안내만 표시한다. 미거부 상태에서는
+      하단 고지 아래 펼침 요약·버튼 모두 터치 영역 44px(min-h-11) 이상을 확보한다(§7 30). %>
   <div class="mt-6">
-    <details class="group mx-auto max-w-sm">
-      <summary class="cursor-pointer list-none text-center text-xs text-stone-400 underline underline-offset-4 transition hover:text-stone-600 [&::-webkit-details-marker]:hidden">
-        추가 안내 수신 거부
-      </summary>
-      <div class="mt-4 rounded-xl bg-stone-50 p-4 text-left ring-1 ring-inset ring-stone-200">
-        <p class="text-xs leading-relaxed text-stone-600">
-          거부 접수 시 이 번호로는 이 청구서 관련 안내를 더 이상 보내지 않습니다.
-          청구서 확인과 입금은 그대로 할 수 있습니다.
-        </p>
-        <%= button_to "수신 거부 접수하기", viewer_promises_path(@invoice.token),
-              params: { promise: { kind: :refusal } },
-              class: "mt-3 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-white px-5 text-sm font-semibold text-stone-600 transition duration-150 hover:border-stone-400 hover:bg-stone-50/60 hover:text-stone-800 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500" %>
-      </div>
-    </details>
+    <% if @invoice.client.refused? %>
+      <p class="mx-auto max-w-sm rounded-xl bg-stone-50 px-4 py-3 text-center text-xs leading-relaxed text-stone-500 ring-1 ring-inset ring-stone-200" role="status">
+        이미 추가 안내 수신을 거부하셨습니다. 청구서 확인과 입금은 그대로 가능합니다.
+      </p>
+    <% else %>
+      <details class="group mx-auto max-w-sm">
+        <summary class="flex min-h-11 w-full cursor-pointer list-none items-center justify-center rounded-xl px-4 text-center text-xs text-stone-400 underline underline-offset-4 transition hover:text-stone-600 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500 [&::-webkit-details-marker]:hidden">
+          추가 안내 수신 거부
+        </summary>
+        <div class="mt-3 rounded-xl bg-stone-50 p-4 text-left ring-1 ring-inset ring-stone-200">
+          <p class="text-xs leading-relaxed text-stone-600">
+            거부 접수 시 이 번호로는 이 청구서 관련 안내를 더 이상 보내지 않습니다.
+            청구서 확인과 입금은 그대로 할 수 있습니다.
+          </p>
+          <%= button_to "수신 거부 접수하기", viewer_promises_path(@invoice.token),
+                params: { promise: { kind: :refusal } },
+                class: "mt-3 inline-flex min-h-11 w-full cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-white px-5 text-sm font-semibold text-stone-600 transition duration-150 hover:border-stone-400 hover:bg-stone-50/60 hover:text-stone-800 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-500" %>
+        </div>
+      </details>
+    <% end %>
   </div>
 </footer>

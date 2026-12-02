@@ -90,24 +90,27 @@ class FPlanReviewFixTest < ActiveSupport::TestCase
 
       subscription.reload
       assert_predicate subscription, :active?
-      # 체험 잔여 14일이 유료 주기에 편입되지 않는다 — 첫 차감일은 체험 종료 + 1개월
+      # Q34(2026-12-02) — 유료 주기는 선불: 체험 중 등록은 첫 차감이 체험 종료 시점이므로
+      # 주기 = 체험 종료일(0일)로 세팅되고, 갱신 잡이 그 시점에 첫 차감 후 +1개월로 연장한다.
       assert_equal Time.zone.parse("2026-10-29 09:00"), subscription.current_period_start
-      assert_equal Time.zone.parse("2026-11-29 09:00"), subscription.current_period_end
+      assert_equal Time.zone.parse("2026-10-29 09:00"), subscription.current_period_end
     end
   end
 
   test "해지 잔여 기간 중 재등록은 기존 주기 종료 후부터 새 주기를 시작한다 (이슈 #3)" do
     travel_to(Time.zone.parse("2026-10-15 09:00")) do
       subscription = @user.create_subscription!(plan: :plus, status: :cancelled,
+                                                current_period_start: Time.zone.parse("2026-10-01 23:59:59"),
                                                 current_period_end: Time.zone.parse("2026-10-31 23:59:59"))
 
       subscription.activate!(billing_key: "tok_billing_fix3_cancel")
 
       subscription.reload
       assert_predicate subscription, :active?
-      # 이미 결제된 기간과 새 주기가 겹치지 않는다 — 기존 주기 말이 새 주기의 시작
-      assert_equal Time.zone.parse("2026-10-31 23:59:59"), subscription.current_period_start
-      assert_equal Time.zone.parse("2026-11-30 23:59:59"), subscription.current_period_end
+      # Q34 — 결제한 기간(해지 잔여)이 남아 있으면 주기는 그대로 유지되고 갱신 잡이 주기 말에
+      # 첫 차감한다. 새 주기는 그 뒤부터 시작된다(겹침 없음).
+      assert_equal Time.zone.parse("2026-10-01 23:59:59"), subscription.current_period_start
+      assert_equal Time.zone.parse("2026-10-31 23:59:59"), subscription.current_period_end
     end
   end
 

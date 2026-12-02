@@ -39,6 +39,27 @@ class UserTest < ActiveSupport::TestCase
     assert_includes user.errors[:password], "비밀번호가 너무 깁니다. 72자 이내로 입력해 주세요."
   end
 
+  test "7자 비밀번호는 유효하지 않고 8자 이상 안내 문구를 반환한다 (AUTH-1·Q39)" do
+    user = User.new(email: "short@example.com", password: "a" * 7, password_confirmation: "a" * 7)
+    assert_predicate user, :invalid?
+    assert_includes user.errors[:password], "비밀번호는 8자 이상이어야 합니다"
+  end
+
+  test "8자 비밀번호는 유효하다 (AUTH-1·Q39 경계)" do
+    user = User.new(email: "exact8@example.com", password: "a" * 8, password_confirmation: "a" * 8)
+    assert_predicate user, :valid?
+  end
+
+  test "기존 짧은 비밀번호 계정의 로그인과 비밀번호 미변경 수정은 허용하고 변경 시에만 8자 이상을 검증한다 (AUTH-1·Q39)" do
+    legacy = User.create!(email: "legacy-short@example.com",
+                          password_digest: BCrypt::Password.create("1234"))
+    assert legacy.authenticate("1234"), "기존 짧은 비밀번호 로그인은 유지된다"
+    assert legacy.update(display_name: "기존회원"), "비밀번호 미변경 update는 allow_nil로 통과한다"
+
+    assert_not legacy.update(password: "1234567", password_confirmation: "1234567")
+    assert_includes legacy.errors[:password], "비밀번호는 8자 이상이어야 합니다"
+  end
+
   test "비밀번호 확인이 일치하지 않으면 유효하지 않다 (has_secure_password 기본)" do
     user = User.new(email: "fresh@example.com", password: "secret-123", password_confirmation: "different-123")
     assert_predicate user, :invalid?
@@ -90,7 +111,7 @@ class UserTest < ActiveSupport::TestCase
     user = users(:alpha)
     user.phone = taken.phone # 정규화 저장값 그대로
     assert_not user.valid?
-    assert user.errors[:phone].present?, "동일 번호 재사용은 거부된다"
+    assert_includes user.errors[:phone], "이미 가입된 휴대폰 번호입니다"
 
     user.phone = nil
     assert user.valid?, "null은 유일성 판정 제외(기존 유저 소급 없음 — AUTH-9)"

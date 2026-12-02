@@ -445,4 +445,45 @@ class App::SubscriptionsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Plus 구독이 해지되었습니다/, flash[:notice])
     assert_predicate users(:gamma).subscription.reload, :cancelled?
   end
+
+  # ── PLAN-5·Q40 PC QR용 1회용 카드 등록 토큰 발행 ────────────────────────────
+
+  test "비인증 토큰 발행 POST는 로그인 화면으로 리다이렉트된다 (AUTH-1)" do
+    post card_registration_tokens_app_subscription_path, as: :json
+
+    assert_response :redirect
+    assert_redirected_to new_session_path
+  end
+
+  test "로그인 회원이 토큰을 발행하면 QR SVG data URI와 URL을 201 JSON으로 반환하고 이전 토큰을 무효화한다 (PLAN-5·Q40)" do
+    sign_in_as users(:gamma)
+
+    post card_registration_tokens_app_subscription_path, as: :json
+    assert_response :created
+    first_body = JSON.parse(response.body)
+    assert_match %r{/card_registrations/[^/]+\z}, first_body["url"]
+    assert first_body["qr_data_uri"].start_with?("data:image/svg+xml;base64,")
+    assert_equal 24, first_body["expires_in_hours"]
+    first_token = first_body["url"].split("/").last
+    assert_not_nil CardRegistrationToken.lookup(first_token)
+
+    post card_registration_tokens_app_subscription_path, as: :json
+    assert_response :created
+    second_body = JSON.parse(response.body)
+    second_token = second_body["url"].split("/").last
+
+    assert_not_equal first_token, second_token
+    assert_nil CardRegistrationToken.lookup(first_token)
+    assert_not_nil CardRegistrationToken.lookup(second_token)
+  end
+
+  test "이미 카드가 등록된 활성 Plus 회원의 토큰 발행은 422로 거부된다" do
+    sign_in_as users(:epsilon)
+
+    post card_registration_tokens_app_subscription_path, as: :json
+
+    assert_response :unprocessable_entity
+    body = JSON.parse(response.body)
+    assert_equal "이미 등록된 카드가 있습니다", body["error"]
+  end
 end

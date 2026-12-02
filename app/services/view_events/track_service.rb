@@ -18,8 +18,9 @@ module ViewEvents
 
       first_viewed = false
       ActiveRecord::Base.transaction do
-        # SHARE-3 — first?는 기존 이벤트 0건 기준. 동시 열람 경합에서 이 값은 드물게 중복
-        # 기록될 수 있으나 상태 전이는 조건부 UPDATE로 정확히 1회만 적용된다(Invoice#mark_viewed!).
+        # SHARE-3·SHARE-4·Q36(§7 24) — first는 기존 열람 이벤트 0건 기준(이력 기준). 부분입금·
+        # 연체 등 issued 이외 상태의 첫 열람도 U1 알림(noti_opened)을 보낸다. 상태 전이
+        # (issued→viewed)는 issued일 때만 별도 수행하며(INV-4), 전이 결과는 알림 조건과 분리한다.
         first = @invoice.view_events.none?
         # T3 하드닝 — 중복 열람 스팸 억제. 기록 0건(첫 열람)이면 억제 판정 없이 반드시 기록한다
         # (SHARE-4 최초 열람 알림 불변). 기록이 있고 DUPLICATE_WINDOW 이내 동일 청구서+IP
@@ -31,10 +32,13 @@ module ViewEvents
         @invoice.view_events.create!(
           first: first, device: device, ip: normalized_ip, viewed_at: @viewed_at
         )
-        first_viewed = first && @invoice.mark_viewed!
+        @invoice.mark_viewed! if first && @invoice.issued?
+        # Q36·T2 리뷰 C-1 — 최초 열람 알림은 미수 청구만 본다. 마감(paid)·무효 청구의
+        # 뒤늦은 열람으로 "청구서를 열었습니다" 오알림이 나가는 것을 막는다(P4 기록은 유지).
+        first_viewed = first && @invoice.unsettled?
       end
-      # SHARE-4·PERF-1 — 최초 열람 확정(조건부 UPDATE 승자 1 스레드만) 커밋 후 인큐해 경합의
-      # 중복 알림을 흡수한다. U1 향이므로 REM-3 창 없이 즉시(SendService — 확정 해석 3).
+      # SHARE-4·PERF-1 — 열람 이력 0건이던 청구의 첫 열람 커밋 후 인큐한다. U1 향이므로
+      # REM-3 창 없이 즉시 발송된다(SendService — 확정 해석 3).
       Reminders::DeliverJob.perform_later(@invoice.id, "noti_opened", "user") if first_viewed
       self
     end

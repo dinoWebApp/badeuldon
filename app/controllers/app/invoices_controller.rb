@@ -342,8 +342,13 @@ class App::InvoicesController < App::BaseController
     end
   end
 
+  # PLAN-1(§7 45) — issue! 실패 시 메모리 변경(임시 채번·issued 상태)을 DB 초안 상태로 되돌려
+  # 렌더한다. 오류 문구는 reload 전 캡처해 플래시와 발행 카드 인라인 안내(요금제 링크)에 함께 쓴다.
   def render_issue_failure
-    flash.now[:alert] = @invoice.errors.full_messages_for(:base).first
+    @issue_error_message = @invoice.errors.full_messages_for(:base).first
+    @issue_limit_error = @issue_error_message.to_s.include?("Plus")
+    flash.now[:alert] = @issue_error_message
+    @invoice.reload
     render :show, status: :unprocessable_entity
   end
 

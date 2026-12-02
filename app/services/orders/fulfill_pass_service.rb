@@ -58,9 +58,11 @@ module Orders
                                            response: @response).call
     end
 
-    # PLAN-4 — 수금 패스 발급: 10건, 발급 시점으로 90일 유효.
+    # PLAN-4·Q35 — 수금 패스 발급: 10건, 발급 시점으로 90일 유효. 환불 시 사용 여부 판정을 위해
+    # 발급 주문(order_id)과 연결한다.
     def issue_pass!
       @order.user.payment_passes.create!(
+        order: @order,
         total_uses: PaymentPass::TOTAL_USES, remaining_uses: PaymentPass::TOTAL_USES,
         expires_at: PaymentPass::VALIDITY_DAYS.days.from_now
       )

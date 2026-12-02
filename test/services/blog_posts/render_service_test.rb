@@ -42,6 +42,35 @@ class BlogPosts::RenderServiceTest < ActiveSupport::TestCase
     assert_includes result.html, "<blockquote>"
   end
 
+  test "테이블 열 정렬은 인라인 style 대신 allowlist class로 변환된다" do
+    md = <<~MD
+      | 항목 | 수량 | 금액 |
+      |:---|:---:|---:|
+      | 디자인 | 1 | 1,000,000원 |
+    MD
+    result = BlogPosts::RenderService.call(md)
+
+    assert_includes result.html, %(<th class="text-left">항목</th>)
+    assert_includes result.html, %(<th class="text-center">수량</th>)
+    assert_includes result.html, %(<th class="text-right">금액</th>)
+    assert_includes result.html, %(<td class="text-left">디자인</td>)
+    assert_includes result.html, %(<td class="text-center">1</td>)
+    assert_includes result.html, %(<td class="text-right">1,000,000원</td>)
+    assert result.html.exclude?("style=")
+  end
+
+  test "summarize는 링크 표시 문구만 남기고 URL과 이미지 주소를 제거한다" do
+    md = "## 안내\n[청구서 양식](https://badeuldon.kr/tools/invoice-template)과 [계산기](/tools/tax-calculator)를 써보세요.\n\n![예시](https://example.com/pic.png)\n자세한 주소는 https://example.com/extra 참고."
+    summary = BlogPosts::RenderService.summarize(md)
+
+    assert_includes summary, "청구서 양식"
+    assert_includes summary, "계산기"
+    assert_not_includes summary, "https://"
+    assert_not_includes summary, "/tools/invoice-template"
+    assert_not_includes summary, "/tools/tax-calculator"
+    assert_not_includes summary, "pic.png"
+  end
+
   test "parse_toc — 기존 body_html에서 목차만 재추출한다" do
     html = %(<h2 id="toc-서론-1">서론</h2><p>본문</p><h3 id="toc-세부-1">세부</h3>)
     assert_equal [ [ "서론", "toc-서론-1", 2 ], [ "세부", "toc-세부-1", 3 ] ],

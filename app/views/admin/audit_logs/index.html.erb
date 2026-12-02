@@ -1,13 +1,14 @@
 <%# ADMIN-2 감사 로그 목록 — 최신순·필터(action·관리자·기간), 100행 페이지네이션. %>
-<div class="admin-card">
+<div class="admin-card mb-4">
   <h1 class="admin-title">감사 로그</h1>
 
-  <%= form_with url: admin_audit_logs_path, method: :get, local: true, class: "mb-4 flex flex-wrap items-end gap-2" do %>
+  <%= form_with url: admin_audit_logs_path, method: :get, local: true, class: "mb-3 flex flex-wrap items-end gap-2" do %>
     <div>
       <label class="block text-xs text-stone-500 mb-1" for="action_filter">행위</label>
       <%= select_tag :action_filter,
             options_for_select([ [ "전체", "" ], "login_success", "login_failed", "lockout",
                                  "new_ip_login", "password_reset", "member_plan_change",
+                                 "member_plan_change_denied",
                                  "member_suspend", "member_unsuspend",
                                  [ "회원 탈퇴", "member_withdrawal" ] ].to_h { |v| v.is_a?(Array) ? v : [ v, v ] },
                                params[:action_filter]),
@@ -30,8 +31,10 @@
     <%= submit_tag "조회", class: "bg-stone-800 text-white rounded px-4 py-1.5 text-sm hover:bg-stone-700" %>
   <% end %>
 
-  <p class="text-xs text-stone-500 mb-2">총 <%= number_with_delimiter(@total_count) %>건 · <%= @page %>페이지(최대 100건)</p>
+  <p class="text-xs text-stone-500">총 <%= number_with_delimiter(@total_count) %>건 · <%= @page %>페이지(최대 100건)</p>
+</div>
 
+<div class="admin-card overflow-x-auto p-0">
   <table class="w-full text-sm">
     <thead>
       <tr class="text-left text-xs text-stone-500 border-b border-stone-200">
@@ -60,13 +63,13 @@
       <% end %>
     </tbody>
   </table>
-
-  <% if @page > 1 %>
-    <%= link_to "이전 페이지", admin_audit_logs_path(request.query_parameters.merge(page: @page - 1)),
-          class: "inline-block mt-4 text-sm text-stone-600 underline" %>
-  <% end %>
-  <% if @page * Admin::AuditLogsController::PAGE_SIZE < @total_count %>
-    <%= link_to "다음 페이지", admin_audit_logs_path(request.query_parameters.merge(page: @page + 1)),
-          class: "inline-block mt-4 ml-3 text-sm text-stone-600 underline" %>
-  <% end %>
 </div>
+
+<% if @page > 1 %>
+  <%= link_to "이전 페이지", admin_audit_logs_path(request.query_parameters.merge(page: @page - 1)),
+        class: "inline-block mt-4 text-sm text-stone-600 underline" %>
+<% end %>
+<% if @page * Admin::AuditLogsController::PAGE_SIZE < @total_count %>
+  <%= link_to "다음 페이지", admin_audit_logs_path(request.query_parameters.merge(page: @page + 1)),
+        class: "inline-block mt-4 ml-3 text-sm text-stone-600 underline" %>
+<% end %>

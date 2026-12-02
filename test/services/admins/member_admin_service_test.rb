@@ -6,7 +6,7 @@ require "test_helper"
 #   경계(0·13 거부 — W-5, 12 성공)·trialing이면 trial_ends_at 동기화, ③ cancel_subscription:
 #   Subscription#cancel!(기간 말까지 유효 — PLAN-5)·재해지 거부, ④ toggle_suspension: 정지 시
 #   세션 전부 파기·해제 가능, ⑤ 성공 전건 감사(member_plan_change·member_suspend/unsuspend)·
-#   실패 미기록(ADMIN-2), ⑥ 미지 action 거부. 컨트롤러 테스트와 중복 허용(서비스 계약 고정).
+#   실패·거부도 기록(ADMIN-2 — 거부는 member_plan_change_denied), ⑥ 미지 action 거부. 컨트롤러 테스트와 중복 허용(서비스 계약 고정).
 class Admins::MemberAdminServiceTest < ActiveSupport::TestCase
   setup do
     @admin = admins(:ops)
@@ -29,7 +29,7 @@ class Admins::MemberAdminServiceTest < ActiveSupport::TestCase
     end
   end
 
-  test "활성 Plus 구독 보유자의 grant_trial은 거부되고 감사를 남기지 않는다 (ADMIN-3)" do
+  test "활성 Plus 구독 보유자의 grant_trial은 거부되고 거부 감사를 남긴다 (ADMIN-2·3)" do
     @subscription.update!(plan: :plus, status: :active)
 
     result = service_change(action: "grant_trial")
@@ -37,7 +37,11 @@ class Admins::MemberAdminServiceTest < ActiveSupport::TestCase
     assert_not_predicate result, :success?
     assert_predicate @subscription.reload, :plus?
     assert_predicate @subscription.reload, :active?
-    assert_equal 0, plan_change_audits.count, "실패는 감사 미기록"
+    assert_equal 0, plan_change_audits.count, "성공 감사는 미기록"
+    denied = plan_change_denied_audits.order(:id).last
+    assert_not_nil denied, "거부 시도도 감사 로그 기록(ADMIN-2)"
+    assert_includes denied.detail, "grant_trial"
+    assert_includes denied.detail, "활성 Plus 구독"
   end
 
   test "체험 1회 가드 — used_trial이면 재체험이 거부된다 (ADMIN-3)" do
@@ -127,14 +131,16 @@ class Admins::MemberAdminServiceTest < ActiveSupport::TestCase
 
   # ── 공통 거부 ──
 
-  test "미지 action은 거부되고 감사를 남기지 않는다 (ADMIN-3 방어)" do
+  test "미지 action은 거부되고 거부 감사를 남긴다 (ADMIN-2·3 방어)" do
     result = service_change(action: "hacked")
 
     assert_not_predicate result, :success?
-    assert_equal @audit_count, AuditLog.count
+    assert_equal 0, plan_change_audits.count
+    assert_equal 1, plan_change_denied_audits.count
+    assert_includes plan_change_denied_audits.last.detail, "hacked"
   end
 
-  test "구독 행이 없으면 각 action은 거부된다 (ADMIN-3 방어)" do
+  test "구독 행이 없으면 각 action은 거부되고 거부 감사를 남긴다 (ADMIN-2·3 방어)" do
     @user.reload.subscription.destroy!
     @user.reload # 캐시된 파기된 구독 연관 참조 제거 — user.subscription을 nil로 재조회
 
@@ -142,7 +148,8 @@ class Admins::MemberAdminServiceTest < ActiveSupport::TestCase
       result = service_change(action: action)
       assert_not_predicate result, :success?, "#{action} — 구독 행 없음 거부"
     end
-    assert_equal @audit_count, AuditLog.count
+    assert_equal 0, plan_change_audits.count
+    assert_equal 3, plan_change_denied_audits.count
   end
 
   # ── toggle_suspension ──
@@ -182,6 +189,10 @@ class Admins::MemberAdminServiceTest < ActiveSupport::TestCase
 
   def plan_change_audits
     AuditLog.where(action: "member_plan_change", target_type: "User", target_id: @user.id)
+  end
+
+  def plan_change_denied_audits
+    AuditLog.where(action: "member_plan_change_denied", target_type: "User", target_id: @user.id)
   end
 
   # ADMIN-2·Q32 — 컨트롤러가 넘긴 요청자 IP(ClientIp.of)가 감사 기록까지 전달되는지 고정.

@@ -13,6 +13,8 @@ class MessageLog < ApplicationRecord
     invoice_notice confirm_d1 confirm_d1_opened requeue_d7 final_d14
     promise_d1 promise_overdue
   ].freeze
+  # PROMISE-3(§7 58) — 약속 트랙 단계. 재약속 시 최신 약속(created_at) 이후 이력만 판정한다.
+  PROMISE_TEMPLATE_KEYS = %w[ promise_d1 promise_overdue ].freeze
   # PLAN-3 — 청구 건당 시퀀스 상한 5통(대체문자 포함·수동 발송 포함 하드리밋 — REM-12와 정합)
   SEQUENCE_CAP = 5
 
@@ -50,6 +52,7 @@ class MessageLog < ApplicationRecord
     base = where(invoice_id: invoice_id, recipient_role: :debtor, status: :sent)
     base.where(template_key: SEQUENCE_TEMPLATE_KEYS).or(base.where(origin: :manual))
   }
+  scope :created_since, ->(time) { time ? where(created_at: time..) : all }
 
   def self.cap_sent_count(invoice_id)
     counted_for_cap(invoice_id).count

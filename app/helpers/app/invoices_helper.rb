@@ -4,6 +4,9 @@ module App
   module InvoicesHelper
     # SHARE-2 — 링크 만료 임박 안내 시작 시점(만료 7일 전)
     LINK_EXPIRY_SOON_DAYS = 7
+    # REM-6(§7 27) — 솔라피 동일 수신번호 반복 발송 거부(HTTP_400)의 사용자 안내 문구.
+    SAME_NUMBER_RATE_LIMIT_NOTICE =
+      "같은 번호로 간 안내가 많아 잠시 거부되었습니다. 잠시 뒤 다시 보내 주세요."
 
     # 상태 뱃지 — 연체 주황 / 대기·약속 중립 / 수금 완료 녹색 / 초안·무효 회색
     def invoice_status_badge(invoice)
@@ -29,6 +32,41 @@ module App
         { label: "링크 만료", tone: "text-orange-600",
           text: "유효기간(만기일 + 60일)이 지났습니다." }
       end
+    end
+
+    # REM-6(§7 27) — 솔라피 동일 수신번호 반복 거부 실패 여부.
+    def message_log_same_number_rate_limited?(log)
+      log.failed? && log.error_code == "HTTP_400" && log.error_message.to_s.include?("동일 수신번호")
+    end
+
+    # REM-6(§7 27) — 발송 이력 실패 문구. 동일 수신번호 반복 거부는 솔라피 원문 대신 쉬운 말로 안내한다.
+    def message_log_failure_message(log)
+      return SAME_NUMBER_RATE_LIMIT_NOTICE if message_log_same_number_rate_limited?(log)
+
+      log.error_message.presence || "발송에 실패했습니다"
+    end
+
+    # REM-6·REM-8(§7 27) — 동일 번호 반복 거부로 실패한 채무자 향 단계의 「다시 보내기」 노출 여부.
+    # remind 액션(unsettled 스코프·가드·상한)과 정합해 죽은 버튼이 생기지 않게 한다.
+    def message_log_retryable?(log, invoice:, cap_reached:, manual_cap_reached:, manual_template_key:)
+      message_log_same_number_rate_limited?(log) &&
+        log.debtor? &&
+        invoice.unsettled? &&
+        invoice.reminders_active? &&
+        !cap_reached &&
+        !manual_cap_reached &&
+        manual_template_key.present?
+    end
+
+    # PROMISE-3(§7 25) — 최신 약속(this_week·date_selected)이 있으면 약속 트랙 자동 안내 일정을
+    # 날짜와 함께 돌려준다. 컨트롤러가 최신순 적재한 컬렉션만 순회한다(뷰 쿼리 금지).
+    def promise_track_schedule_notice(promises)
+      latest = promises.detect { |promise| (promise.this_week? || promise.date_selected?) && promise.promised_on.present? }
+      return nil unless latest
+
+      day_before = display_date(latest.promised_on - 1.day)
+      day_after = display_date(latest.promised_on + 1.day)
+      "다음 안내: 약속일 전날 안내(#{day_before}) · 약속일 다음 날 재요청(#{day_after})"
     end
 
     private

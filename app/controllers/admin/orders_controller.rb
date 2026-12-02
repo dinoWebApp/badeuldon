@@ -6,6 +6,8 @@ class Admin::OrdersController < Admin::BaseController
   before_action :set_order, only: %i[show refund]
   before_action :require_owner, only: :refund
 
+  helper_method :order_status_label, :format_won, :order_product_label
+
   def index
     # W-3 N+1 방지 — 행별 order.user.subscription(dunning 표기)까지 미리 로딩한다.
     @orders = filtered_orders.includes(user: :subscription).order(created_at: :desc).limit(100)
@@ -19,13 +21,15 @@ class Admin::OrdersController < Admin::BaseController
   end
 
   # ADMIN-11·PLAN-9 — 결제 취소(환불) 실행(사유 필수). 성공 시 303 + flash 요약,
-  # 실패 시 422으로 show 재렌더(500 금지 — W-1. 실패는 서비스가 Result로 반환하고, 서비스를
-  # 뚫고 나온 예외도 마지막 안전망으로 흡수한다 — PG 취소 뒤 500으로 새어 나가지 않게 함).
+  # 실패 시 422으로 show 재렌더(500 금지 — W-1. Q35 PassInUse 차단·서비스 Result 실패·
+  # 예기치 않은 예외 모두 422 안내로 수렴).
   def refund
     result = Orders::RefundService.new(admin: current_admin, order: @order,
                                        reason: refund_params[:refund_reason],
                                        ip: ClientIp.of(request)).call
     result.success? ? refund_succeeded(result) : render_refund_failure(result.errors.first)
+  rescue Orders::RefundService::PassInUse => e
+    render_refund_failure(e.message)
   rescue StandardError => e
     Rails.logger.error("[Admin::OrdersController#refund] #{e.class}: #{e.message}")
     render_refund_failure("환불 실행 중 오류가 발생했습니다. 포트원 콘솔에서 해당 결제의 취소 상태를 확인한 뒤 다시 실행해 주세요.")
@@ -45,10 +49,55 @@ class Admin::OrdersController < Admin::BaseController
 
   def set_order
     @order = Order.find(params[:id])
-    # ADMIN-11 — 실행 폼 노출 플래그·환불 실행 정보를 @변수로 공급한다(뷰에서 모델 클래스
-    # 메서드 호출 금지). show 렌더와 refund 실패 재렌더가 공용한다.
+    # ADMIN-11·Q35 — 실행 폼 노출 플래그·환불 실행 정보·대상 수금 패스·확인창 문구를
+    # @변수로 공급한다(뷰에서 모델 클래스 메서드 호출 금지).
     @can_refund = current_admin.owner?
     @refund_info = (@order.metadata || {})["refund"]
+    @refund_target_pass = Orders::RefundService.target_pass_for(@order)
+    @refund_effect_summary = build_refund_effect_summary(@order, @refund_target_pass)
+    @refund_confirm_message = build_refund_confirm_message(@order, @refund_effect_summary)
+    @formatted_metadata = format_order_metadata(@order.metadata)
+  end
+
+  def order_status_label(order)
+    Orders::RefundService::ORDER_STATUS_LABELS.fetch(order.status.to_s, order.status.humanize)
+  end
+
+  def format_won(amount)
+    "#{helpers.number_with_delimiter(amount.to_i)}원"
+  end
+
+  def order_product_label(order)
+    return "Plus 월 구독" if order.plus_monthly?
+
+    helpers.order_item_label(order)
+  end
+
+  def build_refund_effect_summary(order, target_pass)
+    if order.plus_monthly?
+      "해당 회원의 Plus 구독이 즉시 Free로 바뀌고 남은 결제 기간은 소멸됩니다" \
+      "(이 주문 금액만 환불 — 다른 결제는 환불되지 않습니다)"
+    elsif order.collection_pass? && order.pass?
+      if target_pass
+        "수금 패스(잔여 #{target_pass.remaining_uses}/#{target_pass.total_uses}건)에서 " \
+        "#{PaymentPass::TOTAL_USES}건 차감됩니다(1건 이상 사용한 패스는 환불이 차단됩니다)"
+      else
+        "수금 패스 #{PaymentPass::TOTAL_USES}건 차감 대상(현재 보유 패스 없음, 잔여 0건)"
+      end
+    else
+      "이미 발급·발행된 문서는 그대로입니다. 환불 뒤에는 회원이 앱에서 다시 내려받을 수 없습니다"
+    end
+  end
+
+  def build_refund_confirm_message(order, effect_summary)
+    "환불을 실행할까요? #{format_won(order.amount)}이 포트원으로 전액 즉시 환불되고 " \
+    "#{effect_summary}. #{Orders::RefundService::REFUND_SETTLEMENT_NOTICE} 이 작업은 되돌릴 수 없습니다."
+  end
+
+  def format_order_metadata(metadata)
+    return nil if metadata.blank?
+
+    metadata.is_a?(Hash) || metadata.is_a?(Array) ? JSON.pretty_generate(metadata) : metadata.inspect
   end
 
   def refund_params

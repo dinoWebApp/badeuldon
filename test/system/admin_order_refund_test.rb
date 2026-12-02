@@ -31,9 +31,9 @@ class AdminOrderRefundTest < ApplicationSystemTestCase
     wait_for_turbo                                                    # 부트 대기 — confirm stub 주입 시점 보장
 
     assert_text "결제 취소(환불) 실행"                                  # 실행 폼 도달(로그인 세션 유효)
-    assert_text "만료가 임박한 것부터 10건 차감"                         # 실행 효과 고지(W-5 — 폼 안내·확인창 공용)
+    assert_text "10건 차감됩니다"                         # 실행 효과 고지(W-5 — 폼 안내·확인창 공용)
     confirm_message = find(:button, "결제 취소(환불) 실행")["data-turbo-confirm"]
-    assert_match(/환불을 실행할까요\? .*4,000₩/, confirm_message,
+    assert_match(/환불을 실행할까요\? .*4,000원/, confirm_message,
                  "확인 대화창에 금액·실행 효과가 담긴다(ADMIN-11 — data-turbo-confirm)")
     fill_in "order_refund_reason", with: REASON
 

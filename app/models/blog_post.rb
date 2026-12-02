@@ -103,12 +103,12 @@ class BlogPost < ApplicationRecord
     update(status: :hidden)
   end
 
-  # BLOG-4 — 목록 요약(null이면 본문 선두 150자 — 마크다운 기호 제거 후).
+  # BLOG-4 — 목록 요약(null이면 본문 선두 150자 — 링크 URL·마크다운 기호 제거 후).
   def display_summary
     return summary if summary.present?
 
-    plain = body_md.gsub(/[#*_>`\[\]()!-]/, " ").squish
-    plain.length > SUMMARY_LENGTH ? "#{plain.first(SUMMARY_LENGTH)}…" : plain
+    source_html = body_html if body_html.present? && !body_md_changed?
+    BlogPosts::RenderService.summarize(body_md, body_html: source_html, max_length: SUMMARY_LENGTH)
   end
 
   # 발행일 표기 — 예약·즉시 공통으로 published_at(실제 발행 시각) 기준.

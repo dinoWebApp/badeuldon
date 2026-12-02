@@ -5,21 +5,30 @@
   <dl class="mt-4 grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
     <div><dt class="text-xs text-stone-500">주문 ID</dt><dd class="font-mono"><%= @order.pg_order_id %></dd></div>
     <div><dt class="text-xs text-stone-500">주문일</dt><dd><%= @order.created_at.strftime("%Y-%m-%d %H:%M") %></dd></div>
+    <div><dt class="text-xs text-stone-500">결제일</dt><dd><%= @order.paid_at ? @order.paid_at.strftime("%Y-%m-%d %H:%M") : "-" %></dd></div>
     <div><dt class="text-xs text-stone-500">사용자</dt><dd><%= @order.user.email %></dd></div>
-    <div><dt class="text-xs text-stone-500">상품</dt><dd><%= order_item_label(@order) %></dd></div>
-    <div><dt class="text-xs text-stone-500">금액</dt><dd><%= number_to_currency(@order.amount, unit: "₩", precision: 0) %></dd></div>
-    <div><dt class="text-xs text-stone-500">상태</dt><dd><%= @order.status.humanize %></dd></div>
+    <div><dt class="text-xs text-stone-500">상품</dt><dd><%= order_product_label(@order) %></dd></div>
+    <div><dt class="text-xs text-stone-500">금액</dt><dd><%= format_won(@order.amount) %></dd></div>
+    <div><dt class="text-xs text-stone-500">상태</dt><dd><%= order_status_label(@order) %></dd></div>
     <div><dt class="text-xs text-stone-500">PG 결제 ID</dt><dd class="font-mono"><%= @order.pg_payment_id || "-" %></dd></div>
     <% if @order.refunded? %>
       <div><dt class="text-xs text-stone-500">환불일</dt><dd><%= @order.refunded_at.strftime("%Y-%m-%d %H:%M") %></dd></div>
       <div class="sm:col-span-2"><dt class="text-xs text-stone-500">환불 사유</dt><dd><%= @order.refund_reason %></dd></div>
       <% if @refund_info.present? %>
         <div><dt class="text-xs text-stone-500">환불 실행자</dt><dd><%= @refund_info["executed_by"] %></dd></div>
-        <div><dt class="text-xs text-stone-500">환불 금액</dt><dd><%= number_to_currency(@refund_info["amount"].to_i, unit: "₩", precision: 0) %></dd></div>
+        <div><dt class="text-xs text-stone-500">환불 금액</dt><dd><%= format_won(@refund_info["amount"]) %></dd></div>
       <% end %>
     <% end %>
-    <% if @order.metadata.present? %>
-      <div class="sm:col-span-2"><dt class="text-xs text-stone-500">메타데이터</dt><dd class="font-mono text-xs"><%= @order.metadata.inspect %></dd></div>
+    <% if @formatted_metadata.present? %>
+      <div class="sm:col-span-2">
+        <dt class="text-xs text-stone-500">메타데이터</dt>
+        <dd class="mt-1">
+          <details class="rounded-lg border border-stone-200 bg-stone-50 p-3">
+            <summary class="cursor-pointer text-xs font-medium text-stone-700 hover:text-stone-900">포트원 응답 보기</summary>
+            <pre class="mt-2 overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs text-stone-600"><%= @formatted_metadata %></pre>
+          </details>
+        </dd>
+      </div>
     <% end %>
   </dl>
 
@@ -47,7 +56,7 @@
   <% elsif @order.pending? || @order.failed? || @order.paid_at.blank? %>
     <%# ADMIN-11 — 결제 완료 적 없는 주문(pending·failed·가상계좌 말소): 버튼 없이 안내만 %>
     <p class="mt-2 text-sm text-stone-500">
-      이 주문은 결제가 완료된 적이 없어 환불할 수 없습니다(현재 상태: <%= @order.status.humanize %>).
+      이 주문은 결제가 완료된 적이 없어 환불할 수 없습니다(현재 상태: <%= order_status_label(@order) %>).
     </p>
   <% else %>
     <%# paid·cancelled(paid_at 있음) — 실행 폼. cancelled + refunded_at 없음은 포트원 콘솔 선취소 건 %>
@@ -62,6 +71,11 @@
         실행하면 포트원 결제 취소(전액·즉시)를 요청하고 결제 상품을 되돌립니다(PLAN-9 — Q27).
       </p>
     <% end %>
+    <% if @refund_target_pass.present? && @refund_target_pass.remaining_uses < @refund_target_pass.total_uses %>
+      <p class="mt-2 rounded border border-orange-200 bg-orange-50 p-3 text-sm text-orange-800">
+        이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 <%= @refund_target_pass.remaining_uses %>건).
+      </p>
+    <% end %>
     <%= form_with scope: :order, url: refund_admin_order_path(@order), method: :patch, class: "mt-4 space-y-3" do |form| %>
       <div>
         <%= form.label :refund_reason, "환불 사유(필수)", class: "block text-xs text-stone-500" %>
@@ -70,12 +84,12 @@
               class: "mt-1 w-full rounded border border-stone-300 p-2 text-sm" %>
       </div>
       <p class="text-xs text-stone-400">
-        실행 시 되돌릴 수 없습니다. 실행 효과: <%= refund_effect_summary(@order) %>.
+        실행 시 되돌릴 수 없습니다. 실행 효과: <%= @refund_effect_summary %>.
         실행 기록은 감사 로그에 남습니다(ADMIN-2).
       </p>
       <%= form.submit "결제 취소(환불) 실행",
             class: "rounded bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700",
-            data: { turbo_confirm: refund_confirm_message(@order) } %>
+            data: { turbo_confirm: @refund_confirm_message } %>
     <% end %>
   <% end %>
 </div>

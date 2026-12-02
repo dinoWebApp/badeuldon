@@ -8,12 +8,12 @@
   <%= form_with model: @admin, url: admin_admins_path, local: true, class: "space-y-4" do |f| %>
     <div>
       <%= f.label :email, "이메일", class: "block text-xs text-stone-500 mb-1" %>
-      <%= f.email_field :email, required: true,
+      <%= f.email_field :email, required: true, autocomplete: "off",
             class: "border border-stone-300 rounded px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-stone-400" %>
     </div>
     <div>
       <%= f.label :password, "비밀번호", class: "block text-xs text-stone-500 mb-1" %>
-      <%= f.password_field :password, required: true, minlength: 8,
+      <%= f.password_field :password, required: true, minlength: 8, autocomplete: "new-password",
             class: "border border-stone-300 rounded px-3 py-2 text-sm w-full focus:outline-none focus:ring-2 focus:ring-stone-400" %>
       <p class="text-xs text-stone-400 mt-1">8자 이상을 권장합니다.</p>
     </div>

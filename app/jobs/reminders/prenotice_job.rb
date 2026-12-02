@@ -4,6 +4,11 @@ module Reminders
   class PrenoticeJob < ApplicationJob
     queue_as :default
 
+    # Q38(2026-12-02) — API 오류 또는 대상별 격리 후 누적 실패(PartialFailureError) 시 5분 뒤 재시도.
+    # 당일 09시(scheduled_at) 기준 멱등이므로 이미 성공한 대상은 재발송되지 않는다.
+    retry_on Solapi::ApiError, wait: 5.minutes, attempts: 3
+    retry_on Reminders::PrenoticeService::PartialFailureError, wait: 5.minutes, attempts: 3
+
     def perform
       Reminders::PrenoticeService.new.call
     end

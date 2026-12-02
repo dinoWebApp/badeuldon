@@ -17,6 +17,7 @@ module Dashboards
   # 시간은 travel_to로 2026-11-07(토)~11-10(화) KST 고정(TIME-1). 외부 API 호출 없음(스캔 실행이
   # 아닌 산정만 수행 — 솔라피 경로 없음).
   class ReminderActionsServiceTest < ActiveSupport::TestCase
+    include ActiveJob::TestHelper
     include ReminderFactories
     include SolapiStubbing
 
@@ -184,14 +185,14 @@ module Dashboards
       create_gamma_pass
       users(:gamma).update!(remind_allowed_wdays: "1,3,5")   # 화·목 제외
       create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
-                              due_on: Date.new(2026, 11, 9))   # 월요일 만기
+                              due_on: Date.new(2026, 11, 2))   # 월요일 만기 — D+7(requeue_d7) 11-09 도래·11-10 소급 창 내
 
       travel_to(TUESDAY_AM) do
-        # 화요일 비허용 — 다음 허용 요일(수) 09시가 예정이라 오늘 카드 없음
+        # 화요일 비허용 — requeue_d7 소급 창 안이지만 다음 허용 요일(수) 09시가 예정이라 오늘 카드 없음
         assert_empty ReminderActionsService.call(user: users(:gamma)).todays_sends
       end
       travel_to(MONDAY_AM) do
-        # 월요일 허용 — 만기 예고 nominal(일)의 소급 창이 오늘 종료
+        # 월요일 허용 — requeue_d7 도래(오늘 14시)
         result = ReminderActionsService.call(user: users(:gamma))
         assert_equal [ Time.zone.parse("2026-11-09 14:00") ], result.todays_sends.map(&:send_at)
       end
@@ -225,11 +226,11 @@ module Dashboards
         assert_empty ReminderActionsService.call(user: users(:gamma)).todays_sends
       end
       travel_to(MONDAY_AM) do
-        # 만기 예고(nominal 토)·D+1 확인 안내(nominal 월)가 같은 창에 도래 — 스캔도 둘 다 발송한다
+        # Q37(T1) — invoice_notice(nominal 토)는 기준일 경과로 제외되고 confirm_d1(nominal 월)만 도래
         result = ReminderActionsService.call(user: users(:gamma))
-        assert_equal %w[ invoice_notice confirm_d1 ], result.todays_sends.map(&:template_key)
+        assert_equal %w[ confirm_d1 ], result.todays_sends.map(&:template_key)
         assert result.todays_sends.all? { |row| row.send_at == Time.zone.parse("2026-11-09 14:00") }
-        assert_equal 2, result.todays_sends_total
+        assert_equal 1, result.todays_sends_total
       end
     end
 
@@ -308,7 +309,9 @@ module Dashboards
 
       travel_to(Time.zone.parse("2026-11-10 14:00")) do
         with_solapi_client(FakeSolapiClient.new) do
-          Reminders::DispatchService.new.call        # 실제 스캔 — SendService#reschedule!
+          perform_enqueued_jobs(at: Time.current) do
+            Reminders::DispatchService.new.call        # 실제 스캔 — SendService#reschedule!
+          end
         end
         slot = MessageLog.find_by(invoice_id: invoice.id, template_key: "invoice_notice",
                                   recipient_role: :debtor, status: :pending)
@@ -329,7 +332,9 @@ module Dashboards
 
       travel_to(Time.zone.parse("2026-11-10 14:00")) do
         with_solapi_client(FakeSolapiClient.new) do
-          Reminders::DispatchService.new.call
+          perform_enqueued_jobs(at: Time.current) do
+            Reminders::DispatchService.new.call
+          end
         end
         slot = MessageLog.find_by(invoice_id: invoice.id, recipient_role: :debtor, status: :pending)
         assert_equal Time.zone.parse("2026-11-11 09:00"), slot.scheduled_at  # 수요일 09시로 재예약
@@ -404,6 +409,28 @@ module Dashboards
         assert_includes result.unviewed_idle.map { |row| row.invoice.id }, invoice.id
         assert_equal 1, result.todays_sends_total
         assert_equal 1, result.unviewed_idle_total
+      end
+    end
+
+    test "SendRow의 remaining_amount는 부분입금을 차감한 잔액을 돌려준다 (§7 63·PAY-2)" do
+      create_gamma_pass
+      invoice = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                        due_on: Date.new(2026, 11, 11)) # 총액 110,000원
+      Payment.create!(invoice: invoice, amount: 30_000, paid_on: Date.new(2026, 11, 9))
+      Payment.create!(invoice: invoice, amount: 20_000, paid_on: Date.new(2026, 11, 10))
+
+      travel_to(TUESDAY_AM) do
+        result = ReminderActionsService.call(user: users(:gamma))
+        assert_equal 1, result.todays_sends.size
+        assert_equal 60_000, result.todays_sends.first.remaining_amount
+        assert_equal true, result.reminder_eligible
+      end
+    end
+
+    test "Free 회원은 Result의 reminder_eligible이 false다 (§7 46·REM-8)" do
+      travel_to(TUESDAY_AM) do
+        result = ReminderActionsService.call(user: users(:gamma))
+        assert_equal false, result.reminder_eligible
       end
     end
 

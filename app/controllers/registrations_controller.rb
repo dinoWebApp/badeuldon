@@ -9,17 +9,18 @@ class RegistrationsController < ApplicationController
   include AllowAllBrowsers
   allow_unauthenticated_access only: %i[ new create send_phone_code verify_phone_code ]
   before_action :redirect_if_authenticated, only: %i[ new create ]
-  rate_limit to: 10, within: 3.minutes, only: :create,
+  rate_limit to: 10, within: 3.minutes, only: :create, name: "signup",
              with: -> { redirect_to new_registration_path, alert: "너무 많은 요청이 있었습니다. 잠시 후 다시 시도해 주세요." }
   # AUTH-9 — 인증번호 발송·확인은 공개 엔드포인트라 IP 기준 가드를 추가로 둔다(번호당
   # 1분 1회·1시간 3회는 PhoneVerifications::SendService가 DB 이력 기준으로 판정).
   # W-5 — 국내 이동통신은 CGNAT로 다수 사용자가 출발 IP를 공유하므로 IP당 한도는 20회/1시간으로
   # 완화한다(번호당 DB 이력 한도가 1차 방어선).
   rate_limit to: 20, within: 1.hour, by: -> { ClientIp.of(request) }, only: %i[ send_phone_code verify_phone_code ],
-             with: -> { render_rate_limited }
+             name: "phone_code", with: -> { render_rate_limited }
 
   def new
     @user = User.new
+    @phone_verified = false
   end
 
   def create
@@ -32,7 +33,7 @@ class RegistrationsController < ApplicationController
       redirect_to edit_app_profile_path, status: :see_other,
                   notice: "회원가입이 완료되었습니다. 받을돈에 오신 것을 환영합니다!"
     else
-      render :new, status: :unprocessable_entity
+      render_validation_failure
     end
   end
 
@@ -84,7 +85,8 @@ class RegistrationsController < ApplicationController
   # 세션값(verify_phone_code 성공 시 저장)과 정규화 제출번호 대조 + consumed 행의 최근 존재
   # (PhoneVerification 정규화가 번호를 맞춰주므로 정규화 문자열 비교로 충분) ② 추천 코드 오류.
   def signup_ready?
-    phone_verified? && (@referral_code || params[:referred_code].to_s.strip.blank?)
+    @phone_verified = phone_verified?
+    @phone_verified && (@referral_code || params[:referred_code].to_s.strip.blank?)
   end
 
   # AUTH-9(C-1) — 세션값 == 정규화(제출번호) 대조로 검증 주체와 가입 주체를 동일 브라우저로
@@ -113,6 +115,8 @@ class RegistrationsController < ApplicationController
   # 콘솔에서 관측 가능하게 한다(admin nil — coupon_redeemed U1 행위 선례). 사후 복구는 admin
   # 콘솔 또는 runner(어트리뷰션 누락분 수동 update + 첫 결제 전 쿠폰 재예약).
   def attach_referral!(referral_code)
+    return if referral_code.blank?
+
     @user.update!(referred_by_sales_rep_id: referral_code.sales_rep_id,
                   referral_code_snapshot: referral_code.code)
     Sales::AttachFirstChargeCouponService.new(user: @user).call
@@ -135,6 +139,12 @@ class RegistrationsController < ApplicationController
     else
       "추천 코드가 유효하지 않거나 만료되었습니다. 코드를 확인해 주세요."
     end
+    render :new, status: :unprocessable_entity
+  end
+
+  # 422 재렌더(모델 검증 실패) — 휴대폰 자체 오류(중복 등)가 없으면 인증 완료 상태를 유지한다.
+  def render_validation_failure
+    @phone_verified = false if @user.errors[:phone].any?
     render :new, status: :unprocessable_entity
   end
 

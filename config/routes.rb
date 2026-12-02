@@ -83,6 +83,8 @@ Rails.application.routes.draw do
       # 카드 인증 위젯 successUrl(토스가 GET 리다이렉트) — authKey 수신 전용(이슈 #5).
       # GET은 CSRF 검증 대상이 아니므로 해지 같은 상태 변경을 이 경로에 두지 않는다.
       get :card_callback, to: "subscriptions#update"
+      # PLAN-5·Q40 — PC 요금제 화면 QR용 24시간·1회용 카드 등록 토큰 발급.
+      post :card_registration_tokens, to: "subscriptions#create_card_registration_token"
       # 해지 — PATCH 전용(CSRF 토큰 검증 대상 — 이슈 #5)
       patch :cancel
     end
@@ -213,12 +215,20 @@ Rails.application.routes.draw do
   # 재제출·이중 접수를 막는다. 두 경로 모두 뷰어와 동일 토큰 가드(만료·폐기 404)를 공유한다.
   scope "/b" do
     get "/:token", to: "viewer#show", as: :viewer
+    # Q36 — 뷰어 열람 기록 JS 비콘(서버 GET 프리페치 봇의 거짓 열람 알림 방지).
+    post "/:token/view", to: "viewer#record_view", as: :viewer_view
     post "/:token/promises", to: "viewer#create", as: :viewer_promises
     get "/:token/promises/thanks", to: "viewer#promise_thanks", as: :viewer_promise_thanks
     # VIEW-7 — 수신 거부 접수 완료 화면(kind=refusal 접수의 PRG GET — promise_thanks와 톤이 달라
     # 별도 최소 안내로 분리한다. 접수 POST는 위 promises 경로를 재사용한다).
     get "/:token/refusal_thanks", to: "viewer#refusal_thanks", as: :viewer_refusal_thanks
   end
+
+  # ── 비로그인 카드 등록 전용 페이지(PLAN-5·Q40) ───────────
+  # PC 공동인증서 제약 우회 — 24시간·1회용 토큰으로 휴대폰에서 로그인 없이 카드 등록만 수행한다.
+  # 전 경로 noindex(SURF-3).
+  get "/card_registrations/:token", to: "app/card_registrations#show", as: :card_registration
+  get "/card_registrations/:token/callback", to: "app/card_registrations#callback", as: :card_registration_callback
 
   # ── 표면 ① 무료 도구(/tools) — LP-11 콘텐츠 허브 유입 경로. 가입·로그인 없이 동작(P3),
   # 입력은 GET params만. 색인 허용(SURF-3 예외 — NOINDEX_PATH_PREFIXES 미포함).

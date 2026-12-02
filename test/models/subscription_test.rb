@@ -68,7 +68,7 @@ class SubscriptionTest < ActiveSupport::TestCase
     end
   end
 
-  test "체험 중 조기 카드 등록은 체험 종료 후부터 유료 주기를 시작한다 (체험 잔여일의 유료 편입 방지)" do
+  test "체험 중 조기 카드 등록은 아직 결제한 기간이 없어 주기 끝을 체험 종료일로 둔다 (Q34 선불)" do
     travel_to(Time.zone.parse("2026-10-15 09:00")) do
       subscription = users(:gamma).create_subscription!(plan: :plus, status: :trialing,
                                                         trial_ends_at: Time.zone.parse("2026-10-29 09:00"))
@@ -76,9 +76,38 @@ class SubscriptionTest < ActiveSupport::TestCase
       subscription.activate!(billing_key: "tok_billing_1")
 
       assert_predicate subscription.reload, :active?
-      # 주기 기준은 현재·체험 종료·기존 주기 종료 중 가장 미래 시점 — 체험 종료일
+      # Q34 선불 — 체험 종료 시점에 첫 차감되므로 current_period_start = current_period_end = trial_ends_at
       assert_equal Time.zone.parse("2026-10-29 09:00"), subscription.current_period_start
-      assert_equal Time.zone.parse("2026-11-29 09:00"), subscription.current_period_end
+      assert_equal Time.zone.parse("2026-10-29 09:00"), subscription.current_period_end
+    end
+  end
+
+  test "체험 중 해지는 체험 종료일에 끝나도록 current_period_end를 체험 종료일로 맞춘다 (Q34)" do
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      trial_end = Time.zone.parse("2026-10-29 09:00")
+      subscription = users(:gamma).create_subscription!(plan: :plus, status: :trialing,
+                                                        trial_ends_at: trial_end)
+
+      subscription.cancel!
+
+      assert_predicate subscription.reload, :cancelled?
+      assert_equal trial_end, subscription.current_period_end
+    end
+  end
+
+  test "해지 잔여 기간 중 재등록은 기존 주기 말까지 유지하고 무료 1개월을 추가하지 않는다 (Q34)" do
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      existing_end = Time.zone.parse("2026-11-10 09:00")
+      subscription = users(:gamma).create_subscription!(plan: :plus, status: :cancelled,
+                                                        pg_billing_key: "tok_old",
+                                                        current_period_start: Time.zone.parse("2026-10-10 09:00"),
+                                                        current_period_end: existing_end)
+
+      subscription.activate!(billing_key: "tok_new")
+
+      assert_predicate subscription.reload, :active?
+      assert_equal "tok_new", subscription.pg_billing_key
+      assert_equal existing_end, subscription.current_period_end
     end
   end
 

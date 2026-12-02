@@ -49,7 +49,12 @@ module Reminders
       mark_execution_started!(log)
 
       failure = guard_failure
+      # Q37 — 실행 계층 2차 검증(리뷰 T1-C-1·C-2): 창 안에서 실제 발송되는 시점에 DATE_BOUND
+      # 단계의 기준일(nominal)이 오늘인지 다시 본다 — 재예약된 옛 약속 슬롯이 새 약속 기준
+      # 변수로 "(내일)"·"어제가" 거짓 문구를 보내거나 이중 발송되는 것을 막는다. 기존 가드
+      # (수신 거부·보류·종결·상태·자격·상한)가 우선이고 이 검증은 그다음이다(VIEW-7 즉시 차단).
       return skip!(log, failure) if failure
+      return skip_date_bound!(log) if date_bound_passed?
 
       deliver!(log)
     end
@@ -98,6 +103,7 @@ module Reminders
       scope = MessageLog.where(invoice_id: @invoice.id, template_key: @template_key,
                                recipient_role: @recipient_role)
       scope = scope.where(scheduled_at: @scheduled_at) if user_role?
+      scope = scope.created_since(promise_since)
       scope.order(:id).first
     end
 
@@ -115,11 +121,21 @@ module Reminders
 
     # SEC-5 — origin 무관 sent 판정은 채무자 향에 한정한다. U1 향은 단계별 반복이 정상
     # (noti_prenotice D+1/7/14 3회·재약속 재알림)이라 막지 않는다.
+    # §7 58 — 약속 트랙 단계(promise_d1·promise_overdue)는 최신 약속(created_at) 이후의 이력만
+    # 인정한다(이전 약속에서 발송됐더라도 재약속 후 새 트랙은 다시 발송 가능해야 한다).
     def step_sent?
       return false unless debtor?
 
       MessageLog.where(invoice_id: @invoice.id, template_key: @template_key,
-                       recipient_role: @recipient_role, status: :sent).exists?
+                       recipient_role: @recipient_role, status: :sent)
+                .created_since(promise_since)
+                .exists?
+    end
+
+    def promise_since
+      return nil unless debtor? && MessageLog::PROMISE_TEMPLATE_KEYS.include?(@template_key)
+
+      latest_promise&.created_at
     end
 
     def new_log!
@@ -176,6 +192,25 @@ module Reminders
     # paid 전환 직후다(B-1 — unsettled?·종결 판정은 발송 전제와 양립 불가). 자격(REM-8)은
     # 자동 시퀀스성 발송에 한정된다 — 수동 발송은 Free 포함 플랜 무관(REM-8·PLAN-1)이고,
     # 1회성 3종은 자격 제한 명세가 없다.
+    # Q37(T1 리뷰 C-1·C-2) — DATE_BOUND 단계의 기준일이 오늘인지 실행 계층에서 다시 본다.
+    # DispatchService의 판정만으로는 창 밖 재예약·재예약된 옛 약속 슬롯을 못 가린다.
+    def date_bound_passed?
+      # 수동 발송(REM-8)은 "지금 상황에 맞는 1통"이 이미 기준일 정합을 선택하므로 검증 대상이
+      # 아니다 — 자동 경로(Q37·T1-C1·C2 — 스캔·재예약 슬롯)만 2차 검증한다.
+      return false unless @origin == "auto"
+      return false unless DispatchService::DATE_BOUND_KEYS.include?(@template_key)
+      return false unless debtor?
+
+      # 스캔 산정(steps_for)에 이 단계가 없으면 이 실행은 그 산정 밖의 호출(수동 재예약·
+      # 이벤트 계열)이다 — 기존 동작을 유지하고 가드를 적용하지 않는다(Q37 판정은 스캔이 담당).
+      nominal_on = DispatchService.new.nominal_on_for(@invoice, @template_key)
+      nominal_on.present? && nominal_on != Date.current
+    end
+
+    def skip_date_bound!(log)
+      skip!(log, "DATE_BOUND_PASSED")
+    end
+
     def guard_failure
       if debtor?
         return "REFUSED" if @invoice.client.refused?
@@ -250,9 +285,11 @@ module Reminders
       variables = build_variables
       response = client.send_alimtalk(template_key: @template_key, to: recipient_phone,
                                       variables: variables)
+      # §7 65 — 이전 시도(failed)를 재시도로 갱신해 성공했을 때 잔존 error_code·error_message를 비운다.
       log.update!(status: :sent, origin: @origin, sent_at: Time.current,
                   phone: recipient_phone, variables: variables,
-                  provider_message_id: provider_message_id(response))
+                  provider_message_id: provider_message_id(response),
+                  error_code: nil, error_message: nil)
       after_send_hook
       :sent
     rescue Solapi::ApiError => e
@@ -264,6 +301,12 @@ module Reminders
 
       log.update!(status: :failed, origin: @origin, error_code: e.code,
                   error_message: e.message, phone: recipient_phone, variables: variables)
+      if e.rate_limited?
+        # Q38 — 동일 번호 반복 거부는 RateLimit 서브클래스로 승격해 DeliverJob의 70초 재시도로 넘긴다.
+        raise e.is_a?(Solapi::ApiError::RateLimit) ? e : Solapi::ApiError::RateLimit.new(
+          status: e.status, code: e.code, message: e.message
+        )
+      end
       raise if e.retryable?  # 모호 실패 — 잡 계층 재시도로 넘긴다(기록은 완료됐다)
 
       :failed

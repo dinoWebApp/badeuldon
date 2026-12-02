@@ -8,14 +8,25 @@ module Reminders
   class NotifyUserService
     # client — 솔라피 래퍼 주입 지점(W-7 — PortOne 패턴 준용·SendService로 전달).
     # 미주입 시 SendService가 첫 발송 시점에 기본 래퍼를 지연 생성한다.
-    def initialize(invoice:, template_key:, scheduled_at: nil, client: nil)
+    # wait — Q38(2026-12-02) 번호별 발송 간격 분산용 지연(예: 0.seconds, 20.seconds).
+    # 지정 시 DeliverJob.set(wait:).perform_later로 비동기 enqueue하고, scheduled_at은
+    # 스칼라 ISO8601 문자열로 넘겨 당일 멱등(SendService#find_existing_log)을 유지한다.
+    def initialize(invoice:, template_key:, scheduled_at: nil, wait: nil, client: nil)
       @invoice = invoice
       @template_key = template_key
       @scheduled_at = scheduled_at
+      @wait = wait
       @client = client
     end
 
     def call
+      unless @wait.nil?
+        Reminders::DeliverJob.set(wait: @wait).perform_later(
+          @invoice.id, @template_key, "user", "auto", @scheduled_at&.iso8601
+        )
+        return :enqueued
+      end
+
       Reminders::SendService.new(invoice: @invoice, template_key: @template_key,
                                  recipient_role: :user, scheduled_at: @scheduled_at,
                                  client: @client).call

@@ -85,22 +85,46 @@ class Subscription < ApplicationRecord
             used_trial: true)
   end
 
-  # 카드 등록 완료(빌링키 발급 성공) — 이용 중 전환 + 과금 주기 시작. 주기 종료 시점에
-  # SubscriptionRenewalJob이 첫 차감을 수행한다.
-  #
-  # 주기 기준은 현재·체험 종료·기존 주기 종료 중 가장 미래 시점이다(이슈 #3):
-  # ① 체험 중 조기 등록 — 체험 종료 후부터 유료 주기(체험 잔여일의 유료 편입 방지)
-  # ② 해지 잔여 기간 중 재등록 — 기존 주기 종료 후부터 새 주기(이중 이용 구간 방지)
-  def activate!(billing_key:, period: PERIOD_MONTHS)
-    base = [ Time.current, trial_ends_at, current_period_end ].compact.max
-    update!(plan: :plus, status: :active, pg_billing_key: billing_key,
-            current_period_start: base, current_period_end: base + period.months)
+  # 체험 중(체험 종료일이 미래)인가 — 아직 결제한 유료 주기가 없는 구간(Q34).
+  def in_active_trial?
+    trialing? && trial_ends_at.present? && trial_ends_at > Time.current
   end
 
-  # 해지(PLAN-5) — 기간 종료까지 Plus 유지. 실제 강등은 주기 종료 시 SubscriptionRenewalJob이
-  # expire!로 수행한다.
+  # 해지 후 잔여 이용 기간 중인가 — 이미 결제했거나 체험 잔여가 남아 있는 구간(Q34).
+  def in_cancelled_grace_period?
+    cancelled? && current_period_end.present? && current_period_end > Time.current
+  end
+
+  # 카드 등록 완료(빌링키 발급 성공 — 선불 주기, PLAN-5·Q34):
+  # ① 체험 중 등록(in_active_trial?) — 아직 결제한 기간이 없으므로 current_period_start =
+  #    current_period_end = trial_ends_at으로 두고, 체험 종료 시점에 SubscriptionRenewalJob이
+  #    첫 차감을 수행한다(체험 중 해지 시 체험 종료일에 Plus 종료 — 매출 누수 차단).
+  # ② 해지 잔여 기간 중 재등록(in_cancelled_grace_period?) — 기존 주기 말까지는 이미
+  #    결제(또는 체험)된 기간이므로 current_period_end를 유지한 채 활성으로 복귀한다.
+  # ③ 체험 없이(또는 만료 후) 등록 — UpgradeService#register_card에서 즉시 첫 차감 성공 후
+  #    호출되며, 지금부터 1개월(now ~ now+period)의 선불 유료 주기를 시작한다.
+  def activate!(billing_key:, period: PERIOD_MONTHS)
+    if in_active_trial?
+      update!(plan: :plus, status: :active, pg_billing_key: billing_key,
+              current_period_start: trial_ends_at, current_period_end: trial_ends_at)
+    elsif in_cancelled_grace_period?
+      update!(plan: :plus, status: :active, pg_billing_key: billing_key)
+    else
+      now = Time.current
+      update!(plan: :plus, status: :active, pg_billing_key: billing_key,
+              current_period_start: now, current_period_end: now + period.months)
+    end
+  end
+
+  # 해지(PLAN-5·Q34) — 결제한 유료 주기는 기간 종료까지 Plus 유지, 체험 중(결제한 기간 없음)에
+  # 해지하면 체험 종료일(trial_ends_at)에 종료되도록 current_period_end를 맞춘다.
+  # 실제 강등은 종료 시점 이후 SubscriptionRenewalJob(또는 SubscriptionTrialExpiryJob)이 수행한다.
   def cancel!
-    update!(status: :cancelled)
+    attrs = { status: :cancelled }
+    if trial_ends_at.present? && (trialing? || trial_ends_at > Time.current)
+      attrs[:current_period_end] = trial_ends_at
+    end
+    update!(attrs)
   end
 
   # 만료 — Free로 강등하고 카드·주기 정보를 폐기한다. used_trial 플래그는 유지된다

@@ -133,12 +133,38 @@ class App::DashboardsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "DASH-2 오늘의 액션은 빈 상태 안내를 렌더한다" do
+  test "DASH-2 오늘의 액션은 자동 안내 자격 없는 회원에게 이용 안내 빈 상태 문구를 렌더한다 (§7 46)" do
     sign_in_as users(:gamma)
     get app_root_path
     assert_response :success
     assert_select "p", text: "오늘 할 일이 없습니다", count: 1
-    assert_select "p", text: /오늘 발송 예정·약속일 도래/, count: 1
+    assert_select "p", text: "Plus 또는 수금 패스를 이용하면 받을돈이 거래처에 단계별 안내를 대신 보냅니다.", count: 1
+    assert_not_includes response.body, "첫 청구서를 발행하면"
+  end
+
+  test "DASH-2 오늘의 액션은 자동 안내 자격 있는 회원에게 카드 생성 조건 빈 상태 문구를 렌더한다 (§7 19·46)" do
+    travel_to(Time.zone.parse("2026-10-12 09:00")) do
+      users(:gamma).payment_passes.create!(total_uses: 10, remaining_uses: 10, expires_at: 30.days.from_now)
+      # 청구가 이미 있어도 "첫 청구서를 발행하면"이 아니라 실제 카드 생성 조건을 안내한다
+      invoice = seed_invoice(label: "recent", due_on: Date.current + 20)
+      invoice.update_columns(issued_at: Time.current)
+
+      sign_in_as users(:gamma)
+      get app_root_path
+      assert_response :success
+      assert_select "p", text: "오늘 할 일이 없습니다", count: 1
+      assert_select "p", text: "발행한 지 3일째에 열람이 없거나 만기·약속일이 다가오면 여기에 표시됩니다.", count: 1
+      assert_not_includes response.body, "첫 청구서를 발행하면"
+    end
+  end
+
+  test "DASH-2 오늘의 액션은 Plus 구독 회원의 빈 상태에서도 카드 생성 조건 문구를 렌더한다 (§7 46)" do
+    sign_in_as users(:epsilon)
+    get app_root_path
+    assert_response :success
+    assert_select "p", text: "오늘 할 일이 없습니다", count: 1
+    assert_select "p", text: "발행한 지 3일째에 열람이 없거나 만기·약속일이 다가오면 여기에 표시됩니다.", count: 1
+    assert_not_includes response.body, "첫 청구서를 발행하면"
   end
 
   test "ONB-1 첫 발행 CTA는 신규 발행 화면 실링크로 활성화된다 (ONB-1)" do

@@ -15,7 +15,9 @@ class App::RecurringInvoicesController < App::BaseController
   def show; end
 
   def new
-    @schedule = Current.user.recurring_invoices.build
+    @schedule = Current.user.recurring_invoices.build(
+      withholding_enabled: Current.user.freelancer? # INV-2(§7 20) — 청구서 폼과 동일 기본값
+    )
     @schedule.items.build
     prepare_form_options
   end

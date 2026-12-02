@@ -19,6 +19,7 @@ class BlogController < ApplicationController
                    # W-5(05_review) — 목록 썸네일 N+1 제거(SURF-6)
                    .includes(:thumbnail_attachment)
     @has_more = @total > @page * PAGE_SIZE
+    @noindex = @category.present? && @total.zero?
   end
 
   # BLOG-1 — 슬러그 조회. 미발행·미존재 404. 이전 슬러그면 blog_slug_redirects로 301 대응.

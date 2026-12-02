@@ -1,15 +1,18 @@
 require "test_helper"
 require_relative "../../test_helpers/fake_solapi_client"
 require_relative "../../test_helpers/reminder_factories"
+require_relative "../../test_helpers/solapi_stubbing"
 
 module Reminders
   # 사전통보 스캔(F-REM — REM-11·NOTI-1·W-3·C-2) — 09시 평일 U1 사전통보의 모집단·범위·
   # 자격 필터·당일 재실행 멱등 검증. 발송 예정 판정(steps_due_today)은 DispatchService와
   # 단일 출처라 이 테스트에서는 통보 대상·제외 템플릿·주말 묶음에 집중한다.
-  # 솔라피는 PrenoticeService(client:) 주입 체인(FakeSolapiClient)으로 차단한다 — U1 통보에
-  # 성공 훅이 없어 생성자 주입으로 충분하다(W-7).
+  # Q38(2026-12-02) — 번호별 20초 간격으로 DeliverJob에 enqueue하므로 perform_enqueued_jobs와
+  # with_solapi_client 방어선으로 실호출을 차단하며 검증한다.
   class PrenoticeServiceTest < ActiveSupport::TestCase
+    include ActiveJob::TestHelper
     include ReminderFactories
+    include SolapiStubbing
 
     fixtures :users, :clients, :invoices, :promises, :subscriptions, :payment_passes
 
@@ -18,7 +21,11 @@ module Reminders
     end
 
     def run_prenotice
-      PrenoticeService.new(client: @fake).call
+      perform_enqueued_jobs do
+        with_solapi_client(@fake) do
+          PrenoticeService.new(client: @fake).call
+        end
+      end
     end
 
     def u1_logs_for(invoice)
@@ -210,9 +217,9 @@ module Reminders
       assert_equal 1, u1_logs_for(invoice).where(template_key: "noti_prenotice").count
     end
 
-    test "주말 소급분 — 창 밖 회원은 월요일에 통보하지 않고 기본 창 회원은 통보한다 (REM-11·REM-3 소급)" do
+    test "주말 소급분(requeue_d7) — 창 밖 회원은 월요일에 통보하지 않고 기본 창 회원은 통보한다 (REM-11·REM-3·Q37)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
-                                        due_on: Date.new(2026, 11, 7))  # 토 만기 — confirm_d1 nominal 일, 소급 창 종료 월
+                                        due_on: Date.new(2026, 11, 1))  # 일 만기 — requeue_d7 nominal 11-08(일), 소급 창 월요일(11-09)
 
       travel_to(Time.zone.parse("2026-11-09 09:00")) do              # 월요일 — 주말 nominal 소급분
         assert_prenotice_step_present(invoice)
@@ -368,6 +375,72 @@ module Reminders
         end
         MessageLog.where(invoice_id: invoice.id).delete_all          # 다음 창 대조를 위한 상태 초기화
       end
+    end
+
+    # ── Q38 — 회원 향 같은 번호 발송 간격 분산(0·20·40초) + 대상별 오류 격리 ──
+
+    test "같은 회원 번호 3통(사전통보+만기 임박 혼합)은 wait 0·20·40초로 나뉘어 DeliverJob에 enqueue된다 (Q38)" do
+      inv1 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 9))   # noti_prenotice
+      inv2 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 9))   # noti_prenotice
+      inv3 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 11))  # noti_due_soon
+
+      travel_to(Time.zone.parse("2026-11-10 09:00:00")) do
+        PrenoticeService.new.call
+
+        enqueued_for_three = enqueued_jobs.select do |job|
+          job["job_class"] == "Reminders::DeliverJob" &&
+            [ inv1.id, inv2.id, inv3.id ].include?(job["arguments"].first)
+        end
+        assert_equal 3, enqueued_for_three.size
+        assert_equal [ 0, 20, 40 ],
+                     enqueued_for_three.map { |job| (job[:at] - Time.current.to_f).round }.sort
+        expected_scheduled_iso = Time.zone.local(2026, 11, 10, 9, 0).iso8601
+        assert enqueued_for_three.all? { |job| job["arguments"][4] == expected_scheduled_iso }
+      end
+    end
+
+    test "가운데 대상이 Solapi::ApiError를 던져도 나머지가 발송되고 PartialFailureError를 던진다 (Q38·§7 64)" do
+      inv1 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 9))
+      inv2 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 9))
+      inv3 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 9))
+      processed_ids = []
+      original_new = NotifyUserService.method(:new)
+
+      travel_to(Time.zone.parse("2026-11-10 09:00:00")) do
+        NotifyUserService.define_singleton_method(:new) do |invoice:, template_key:, scheduled_at: nil, wait: nil, client: nil|
+          if invoice.id == inv2.id
+            failing = Object.new
+            failing.define_singleton_method(:call) do
+              raise Solapi::ApiError.new(status: 400, code: "HTTP_400", message: "동일 수신번호 제한")
+            end
+            failing
+          else
+            processed_ids << invoice.id
+            original_new.call(invoice: invoice, template_key: template_key,
+                              scheduled_at: scheduled_at, wait: wait, client: client)
+          end
+        end
+        begin
+          assert_raises(PrenoticeService::PartialFailureError) do
+            PrenoticeService.new(client: @fake).call
+          end
+        ensure
+          NotifyUserService.define_singleton_method(:new, original_new)
+        end
+      end
+
+      assert_includes processed_ids, inv1.id
+      assert_includes processed_ids, inv3.id
+      assert_not_includes processed_ids, inv2.id
+      enqueued_ids = enqueued_jobs.map { |job| job["arguments"].first }
+      assert_includes enqueued_ids, inv1.id
+      assert_includes enqueued_ids, inv3.id
     end
   end
 end

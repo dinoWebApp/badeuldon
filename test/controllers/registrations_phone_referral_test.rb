@@ -104,13 +104,14 @@ class RegistrationsPhoneReferralTest < ActionDispatch::IntegrationTest
     assert_equal @code.code, user.referral_code_snapshot
   end
 
-  test "만료 추천 코드 입력은 422 안내로 가입이 중단된다 (SALES-2·3 — 조용한 무시 금지)" do
+  test "만료 추천 코드 입력은 422 안내로 가입이 중단되지만 휴대폰 인증 완료 상태는 유지된다 (SALES-2·3·§7 41)" do
     assert_no_difference -> { User.count } do
       sign_up(email: "expired-code@example.com", phone: "01012345603",
               referred_code: sales_referral_codes(:sales_kim_expired).code)
     end
     assert_response :unprocessable_entity
     assert_select "div[role=alert]", text: /추천 코드가 유효하지 않거나 만료되었습니다/
+    assert_select "[data-controller='phone-verification'][data-phone-verification-verified-value='true']"
   end
 
   test "존재하지 않는 추천 코드도 422 안내로 가입이 중단된다 (SALES-3)" do
@@ -122,8 +123,10 @@ class RegistrationsPhoneReferralTest < ActionDispatch::IntegrationTest
   end
 
   test "추천 코드 공백은 무시되고 추천 없는 정상 가입이 된다 (SALES-3 — 선택 입력)" do
-    assert_difference -> { User.count }, +1 do
-      sign_up(email: "no-referral@example.com", phone: "01012345605", referred_code: "")
+    assert_no_difference -> { AuditLog.where(action: "referral_attribution_failed").count } do
+      assert_difference -> { User.count }, +1 do
+        sign_up(email: "no-referral@example.com", phone: "01012345605", referred_code: "")
+      end
     end
     assert_response :see_other
 
@@ -132,6 +135,20 @@ class RegistrationsPhoneReferralTest < ActionDispatch::IntegrationTest
     assert_nil user.referral_code_snapshot
     assert_nil user.subscription.reload.coupon_id, "쿠폰 예약 없음"
     assert_empty Coupon.where(name: "추천 가입 첫 결제 할인")
+  end
+
+  test "추천 코드 없는 정상 가입은 referral_attribution_failed 감사 로그와 NoMethodError 로그를 남기지 않는다 (SALES-3·§7 47)" do
+    error_logs = []
+    capture_logger_errors(error_logs) do
+      assert_no_difference -> { AuditLog.where(action: %w[ referral_attribution_failed coupon_attach_failed ]).count } do
+        assert_difference -> { User.count }, +1 do
+          sign_up(email: "no-code-clean@example.com", phone: "01012345608", referred_code: nil)
+        end
+      end
+    end
+    assert_response :see_other
+    assert_empty error_logs.grep(/NoMethodError|referral attach failed/),
+                 "추천 코드 없는 정상 가입에서 오류 로그가 기록되지 않는다"
   end
 
   test "정지 rep의 유효 창 코드도 현재 유효 코드면 수용된다 (SALES-2 — 가입은 current_valid만 판정)" do
@@ -158,8 +175,8 @@ class RegistrationsPhoneReferralTest < ActionDispatch::IntegrationTest
       end
     end
     assert_response :unprocessable_entity
-    # rails-i18n ko 기본 taken 문언 — 번호 유일은 모델 검증+부분 유니크 인덱스 이중 방어
-    assert_match(/이미/, response.body)
+    # §7 42 — 번호 중복 시 다른 오류와 섞여도 식별되는 명확한 안내 문구
+    assert_select "div[role=alert]", text: /이미 가입된 휴대폰 번호입니다/
   end
 
   test "휴대폰 번호는 하이픈 없는 숫자로 정규화 저장된다 (AUTH-9)" do
@@ -230,6 +247,19 @@ class RegistrationsPhoneReferralTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  # Rails.logger.error 호출을 가로채 오류 로그 부재를 검증한다(테스트 종료 시 원복).
+  def capture_logger_errors(bucket)
+    logger = Rails.logger
+    original = logger.method(:error)
+    logger.define_singleton_method(:error) do |message = nil, &block|
+      bucket << (message || block&.call).to_s
+      original.call(message, &block)
+    end
+    yield
+  ensure
+    logger.singleton_class.remove_method(:error) if logger.singleton_methods(false).include?(:error)
+  end
 
   # W-6 주입 — AttachFirstChargeCouponService 생성 경로를 실패 객체로 교체(SolapiStubbing 패턴).
   def stub_failing_coupon_service

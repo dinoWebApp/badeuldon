@@ -21,6 +21,13 @@ module Reminders
   class DispatchService
     # 소급 창 경과 스텝의 스킵 사유(MessageLog.error_code)
     PAST_WINDOW = "PAST_WINDOW"
+    # Q37(2026-12-02) — 기준일 문구("(내일)"·"어제가")가 박힌 단계의 기준일 경과 스킵 사유.
+    DATE_BOUND_PASSED = "DATE_BOUND_PASSED"
+    # Q37(2026-12-02) — 기준일 당일(nominal_on == today)에만 발송하는 단계. 하루라도 늦으면
+    # 거짓 문구가 나가므로 소급 창 발송을 차단하고 DATE_BOUND_PASSED로 1회 기록한다.
+    DATE_BOUND_KEYS = %w[ invoice_notice promise_d1 confirm_d1 confirm_d1_opened ].freeze
+    # Q38(2026-12-02) — 같은 수신번호로 나가는 발송의 간격(1분 3통 제한 회피).
+    PHONE_INTERVAL_SECONDS = 20
     # 기본 트랙의 연체 단계(REM-2) — D+1 분기 후보 템플릿
     CONFIRM_KEYS = %w[ confirm_d1 confirm_d1_opened ].freeze
     # REM-11 사전통보 대상 = 연체·도과 단계(D+1·D+7·D+14 상당). 만기 예정 안내(invoice_notice)
@@ -44,7 +51,8 @@ module Reminders
     end
 
     def call
-      dispatchable_invoices.find_each { |invoice| dispatch(invoice) }
+      phone_counts = Hash.new(0)
+      dispatchable_invoices.find_each { |invoice| dispatch(invoice, phone_counts) }
     end
 
     # ── 공개 산정 진입점(발송 스캔과 동일 논리 — 이원화 금지) ──────────────────
@@ -54,17 +62,18 @@ module Reminders
     # 소급 창 판정과 같은 산정이며 PRENOTICE_KEYS 필터가 없어 만기 예고(invoice_notice)·
     # 약속 전날(promise_d1)까지 포함한다 — 화면의 "오늘 나갈 안내"가 14시 실제 발송과 같은
     # 모집합이 되게 한다(REM-11 당일 보류 창의 화면 진입점). 이미 발송된 단계(origin 무관 —
-    # 수동 재발송분 포함)는 예정이 없으므로 제외한다. 상한 도달 청구(PLAN-3·Q28 —
-    # Invoice#reminder_cap_reached?)는 발송 예정 스텝이 있어도 빈 배열을 반환한다 — 14시
-    # 스캔이 CAP_REACHED skip으로 기록할 뿐 발송하지 않는 청구를 카드에 "예정"으로 보이지
-    # 않게 한다. 상한 판정은 스텝 산정 뒤에 둔다 — 발송 예정 스텝이 없는 청구(대다수)는
-    # 상한 조회 없이 통과한다.
+    # 수동 재발송분 포함, 약속 트랙은 최신 약속 이후 이력 기준 — §7 58)는 예정이 없으므로
+    # 제외한다. DATE_BOUND_KEYS는 기준일 당일(nominal_on == today)만 포함한다(Q37).
+    # 상한 도달 청구(PLAN-3·Q28 — Invoice#reminder_cap_reached?)는 발송 예정 스텝이 있어도
+    # 빈 배열을 반환한다.
     def scheduled_today_keys(invoice)
       today = Date.current
-      due_steps = steps_for(invoice).filter_map do |template_key, nominal_on|
-        next if step_sent?(invoice, template_key)
+      promise = latest_promise(invoice)
+      due_steps = steps_for(invoice, promise: promise).filter_map do |template_key, nominal_on|
+        since = promise_since(template_key, promise)
+        next if step_sent?(invoice, template_key, since: since)
 
-        template_key if nominal_on <= today && today <= window_end(nominal_on)
+        template_key if step_due_today?(template_key, nominal_on, today)
       end
       return [] if due_steps.any? && invoice.reminder_cap_reached?
 
@@ -73,21 +82,22 @@ module Reminders
 
     # 오늘(소급 창 포함) 발송 예정인 연체·도과 단계의 template_key 목록 — PrenoticeService의
     # 공용 판정점(REM-11·C-2). 오늘 발송 스텝 전체(scheduled_today_keys)에서 사전통보 대상
-    # 키(PRENOTICE_KEYS)만 골라낸 산출이며 동작·결과는 종전과 같다 — 주말 nominal의 월요일
-    # 소급분도 09시 사전통보가 커버하고, 상한 도달 청구는 scheduled_today_keys가 이미 빈
-    # 배열로 수렴하므로 재개 가능 판정(restartable?)도 false로 떨어진다.
+    # 키(PRENOTICE_KEYS)만 골라낸 산출이다.
     def steps_due_today(invoice)
       scheduled_today_keys(invoice).select { |template_key| PRENOTICE_KEYS.include?(template_key) }
     end
 
-    # 수동 재개(REM-12·13) 가능 판정 — 종결 해소 시 발송될 미발송 스텝이 소급 창 내에 남아
-    # 있는가. 전부 창 경과면 재개해도 발송이 없으므로(멱등 skip·PAST_WINDOW) 재개 불가로
-    # 안내한다. 종결 시점(final_d14·promise_overdue 성공 후)에는 만기 예정(D-1)·약속 전날
-    # 스텝이 창 내일 수 없어 연체·도과 단계 판정(steps_due_today)과 같은 모집합이다.
-    # 상한 도달 청구(PLAN-3·Q28)도 재개 불가 모집단이다 — steps_due_today가 빈 배열을
-    # 돌려주므로(마감 리뷰 W-5 주석 정정 2026-11-26) 재개 요청이 "남은 단계가 없다"로 수렴.
+    # 수동 재개(REM-12·13) 가능 판정 — 종결 해소 시 발송될 미발송 스텝이 남아 있는가.
+    # §7 58 — 종결(sequence_finished_at) 이후 새 약속이 등록됐으면 종결 마킹을 무시하고 새 약속
+    # 트랙에 미발송 스텝(오늘 창 안 또는 아직 도래 전)이 남아 있는지로 판정한다.
+    # 상한 도달 청구(PLAN-3·Q28)는 재개 불가다.
     def restartable?(invoice)
-      !steps_due_today(invoice).empty?
+      return false if invoice.reminder_cap_reached?
+
+      promise = latest_promise(invoice)
+      return has_remaining_promise_step?(invoice, promise) if repromised_after_finish?(invoice, promise)
+
+      !scheduled_today_keys(invoice).empty?
     end
 
     # 수동 발송(REM-8)의 "현재 상황에 맞는 다음 1통" — RemindersContext(컨트롤러 관심사)의
@@ -124,7 +134,13 @@ module Reminders
       end
     end
 
-    private
+    # 실행 계층(SendService)의 Q37 2차 검증용 — 단계의 기준일(nominal)을 돌려준다.
+    # DATE_BOUND_KEYS 밖의 키는 nil(검증 대상 아님).
+    def nominal_on_for(invoice, template_key)
+      steps_for(invoice)[template_key]
+    end
+
+  private
 
     # 가드의 상류 필터(Invoice.reminders_dispatchable) — 미수·링크 유효·보류/수신거부/종결 아님.
     # 마감 경합·자격·상한·발송 창은 SendService가 발송 직전 재확인한다(REM-11 취소 창 흡수).
@@ -132,41 +148,52 @@ module Reminders
       Invoice.reminders_dispatchable.includes(:client, :view_events)
     end
 
-    def dispatch(invoice)
-      steps_for(invoice).each do |template_key, nominal_on|
-        dispatch_step(invoice, template_key, nominal_on)
+    def dispatch(invoice, phone_counts)
+      promise = latest_promise(invoice)
+      steps_for(invoice, promise: promise).each do |template_key, nominal_on|
+        dispatch_step(invoice, template_key, nominal_on, promise, phone_counts)
       end
     end
 
-    # 스텝 판정 — nominal(스텝 기준일)이 미래면 대기, 소급 창 경과면 기록, 창 내면 발송.
-    def dispatch_step(invoice, template_key, nominal_on)
+    # 스텝 판정 — nominal(스텝 기준일)이 미래면 대기, 소급 창 경과면 PAST_WINDOW, DATE_BOUND
+    # 단계가 기준일 경과(소급 창 안)면 DATE_BOUND_PASSED 기록, 발송 대상이면 번호별 20초 간격으로
+    # DeliverJob을 enqueue한다(Q37·Q38).
+    def dispatch_step(invoice, template_key, nominal_on, promise, phone_counts)
       today = Date.current
       return if nominal_on > today  # 아직 도래하지 않은 스텝
 
+      since = promise_since(template_key, promise)
       if today > window_end(nominal_on)
-        record_past_window_skip(invoice, template_key)
+        record_past_window_skip(invoice, template_key, since: since)
+      elsif DATE_BOUND_KEYS.include?(template_key) && nominal_on < today
+        record_date_bound_skip(invoice, template_key, since: since)
       else
-        perform_send(invoice, template_key)
+        return if step_sent?(invoice, template_key, since: since)
+
+        enqueue_send(invoice, template_key, phone_counts)
       end
     end
 
-    def perform_send(invoice, template_key)
-      Reminders::SendService.new(invoice: invoice, template_key: template_key,
-                                 recipient_role: :debtor, client: @client).call
-    rescue Solapi::ApiError => e
-      # SendService는 실패를 기록한 뒤 모호 실패(TIMEOUT/CONNECTION)만 재상승한다 — 스캔 전체가
-      # 한 건으로 멈추지 않게 단건 잡으로 재시도를 넘긴다(DeliverJob이 같은 실행기를 재사용).
-      Rails.logger.warn("[Reminders::DispatchService] invoice=#{invoice.id} " \
-                        "template=#{template_key} code=#{e.code}")
-      Reminders::DeliverJob.perform_later(invoice.id, template_key, "debtor")
+    # Q38(2026-12-02) — 같은 채무자 번호로 나가는 발송을 20초 간격(0·20·40초…)으로 분산 enqueue.
+    def enqueue_send(invoice, template_key, phone_counts)
+      delay = next_delay_for(invoice.client.phone, phone_counts)
+      Reminders::DeliverJob.set(wait: delay).perform_later(invoice.id, template_key, "debtor")
+    end
+
+    def next_delay_for(phone, phone_counts)
+      digits = phone.to_s.gsub(/\D/, "")
+      return 0.seconds if digits.empty?
+
+      index = phone_counts[digits]
+      phone_counts[digits] = index + 1
+      (index * PHONE_INTERVAL_SECONDS).seconds
     end
 
     # ── 스텝 산정 ────────────────────────────────────────────────────────────
     # 한 청구서는 한 번에 하나의 트랙만(ALIMTALK_TEMPLATES 발송 트랙) — 최신 약속이 있으면
     # 약속 트랙이 기본 트랙을 대체한다(PROMISE-3 기존 시퀀스 중단). promised_on이 비어 있는
     # 이력 데이터는 스텝 산정 불가 — 기본 트랙으로 되돌린다(스캔 방어).
-    def steps_for(invoice)
-      promise = latest_promise(invoice)
+    def steps_for(invoice, promise: latest_promise(invoice))
       return promise_steps(promise) if promise&.promised_on
 
       base_steps(invoice)
@@ -195,10 +222,40 @@ module Reminders
     end
 
     # 이 단계가 이미 발송됐는가 — origin 무관(수동 재발송분 포함 — SEC-5·C-1). U1 향은
-    # 단계별 반복이 정상이라 채무자 향만 판정한다.
-    def step_sent?(invoice, template_key)
+    # 단계별 반복이 정상이라 채무자 향만 판정한다. 약속 트랙 단계는 since(최신 약속 시각) 이후
+    # 이력만 인정한다(§7 58).
+    def step_sent?(invoice, template_key, since: nil)
       MessageLog.where(invoice_id: invoice.id, template_key: template_key,
-                       recipient_role: :debtor, status: :sent).exists?
+                       recipient_role: :debtor, status: :sent)
+                .created_since(since)
+                .exists?
+    end
+
+    def promise_since(template_key, promise)
+      return nil unless MessageLog::PROMISE_TEMPLATE_KEYS.include?(template_key)
+
+      promise&.created_at
+    end
+
+    def step_due_today?(template_key, nominal_on, today)
+      return nominal_on == today if DATE_BOUND_KEYS.include?(template_key)
+
+      nominal_on <= today && today <= window_end(nominal_on)
+    end
+
+    def repromised_after_finish?(invoice, promise)
+      promise&.promised_on.present? &&
+        invoice.sequence_finished_at.present? &&
+        invoice.sequence_finished_at < promise.created_at
+    end
+
+    def has_remaining_promise_step?(invoice, promise)
+      today = Date.current
+      promise_steps(promise).any? do |template_key, nominal_on|
+        next false if step_sent?(invoice, template_key, since: promise.created_at)
+
+        nominal_on > today || step_due_today?(template_key, nominal_on, today)
+      end
     end
 
     def promise_steps(promise)
@@ -224,18 +281,42 @@ module Reminders
     # 소급 창 경과 스텝 — 발송 차단 사실을 이력당 1회만 기록한다(어떤 경로의 기록이든 이
     # 단계의 기록이 있으면 재기록하지 않는다 — C-1 정합·매일의 재기록 churn 방지). P4 —
     # 스킵도 발송 이력이다.
-    def record_past_window_skip(invoice, template_key)
-      return if MessageLog.exists?(invoice_id: invoice.id, template_key: template_key,
-                                   recipient_role: :debtor)
+    def record_past_window_skip(invoice, template_key, since: nil)
+      record_skip_once(
+        invoice, template_key,
+        error_code: PAST_WINDOW,
+        error_message: "발송 가능 시점(스텝 기준일부터 다음 평일)이 경과하여 소급 발송을 차단했습니다",
+        since: since
+      )
+    end
+
+    # Q37(2026-12-02) — 기준일 문구가 박힌 단계가 기준일 다음 날에 걸린 경우 이력당 1회 기록.
+    def record_date_bound_skip(invoice, template_key, since: nil)
+      record_skip_once(
+        invoice, template_key,
+        error_code: DATE_BOUND_PASSED,
+        error_message: "기준일 당일 발송 단계의 날짜가 경과하여 소급 발송을 차단했습니다",
+        since: since
+      )
+    end
+
+    def record_skip_once(invoice, template_key, error_code:, error_message:, since: nil)
+      return if step_logged?(invoice, template_key, since: since)
 
       MessageLog.create!(
         invoice_id: invoice.id, user_id: invoice.user_id, recipient_role: :debtor,
         origin: :auto, status: :skipped, template_key: template_key,
-        error_code: PAST_WINDOW,
-        error_message: "발송 가능 시점(스텝 기준일부터 다음 평일)이 경과하여 소급 발송을 차단했습니다"
+        error_code: error_code, error_message: error_message
       )
     rescue ActiveRecord::RecordNotUnique
       nil  # 극단 경합 방어 — 기록이 겹치면 선점 기록이 존재하는 것이므로 무시한다
+    end
+
+    def step_logged?(invoice, template_key, since: nil)
+      keys = CONFIRM_KEYS.include?(template_key) ? CONFIRM_KEYS : template_key
+      MessageLog.where(invoice_id: invoice.id, template_key: keys, recipient_role: :debtor)
+                .created_since(since)
+                .exists?
     end
   end
 end

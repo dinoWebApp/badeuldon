@@ -1,758 +1,104 @@
 {
-  "domain": "카드 등록 콜백이 포트원 SDK의 billingKey 응답을 처리하도록 수정(PLAN-5·런칭 체크리스트 §7 52) — 절약 모드",
+  "domain": "런칭 테스트 결함 일괄 수정(병렬 배치·절약 모드) — LAUNCH_TEST_CHECKLIST.md §7 코드 수정 필요·정책 결정 완료 건",
   "currentPhase": null,
-  "pipelineType": "Full",
-  "parallelTasks": [],
+  "pipelineType": "parallel",
+  "parallelTasks": [
+    {
+      "id": "T0",
+      "name": "공유 결선(마이그레이션 2·라우트·JS 스텁)",
+      "status": "done"
+    },
+    {
+      "id": "T1",
+      "name": "알림 엔진(§7 38·77·64·58·65)",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "name": "뷰어·열람·청구 상세(§7 75·24·36·67·33·34·68·27·25·44·45)",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "name": "가입·계정(§7 47·43·41·40·42)",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "name": "청구서 폼·티켓·주문 콜백(§7 7·8·17·18·74·66)",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "name": "프로필·대시보드·거래처·반복 청구(§7 28·29·15·20·63·19·46·30)",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "name": "블로그·도구·오류 화면(§7 72·73·3·4·6·14·31)",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "name": "관리자 콘솔(§7 48·49·57·70·71)",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "name": "구독 선불·환불 정책·주문 화면(§7 53·60·61·55)",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "name": "PC 카드 등록 전용 페이지(§7 51·56)",
+      "status": "done"
+    }
+  ],
   "phaseHistory": [
     {
-      "phase": 0,
+      "phase": "3-P W1",
       "status": "done",
-      "note": "새 작업 — 포트원 런 산출물을 _workspace_prev/로 이동(환불 런 산출물은 HEAD의 _workspace/에 보존). 미커밋 변경(포트원 런 60파일·테스트 문서 2개) 위에 쌓아 진행 — 사용자가 진행을 지시했고 커밋은 요청 시 분리. 일반 모드·Full(상한 집계는 비즈니스 규칙 해석 변경·PRD 결정 기록 Q28 필요)"
+      "note": "W1 완료 — T1(155 runs 0F)·T2(151 runs 0F)·T3(82 runs 0F), 소유권 대조 전부 OK. 통합 메모: invoices_reminders_test·reminder_actions_service_test perform_enqueued_jobs, 미열람 카드 건수 단언 3→4, 시스템 viewer_refusal_test 갱신, Tailwind 리빌드, DATE_BOUND_PASSED 문구(T2가 반영했는지 확인)"
     },
     {
-      "phase": "gate",
-      "status": "approved",
-      "note": "사용자 사전 승인(2026-11-25) — '1번 2번은 자체적으로 판단해서 진행해주세요'. 승인 선택 질의는 생략하고 같은 세션에서 진행. 제품 판단: ① 수신 거부 청구는 재개 버튼 미노출+요청 거부 ② 자동 상한에 수동 발송 합산(PRD Q11 취지에 맞춤)"
-    },
-    {
-      "phase": 1,
+      "phase": "3-P W2",
       "status": "done",
-      "note": "01_plan.md — 결정 2건(수신 거부 청구 재개 버튼 미노출+요청 거부 / 자동 상한에 수동 발송 합산), 범위·경계 시나리오 8건·리스크 기록. 사전 승인으로 질의 생략"
+      "note": "W2 완료 — T4(49 runs 0F)·T5(150 runs 0F·T1·T2 파생 테스트 조정 포함)·T6(37 runs 0F), 소유권 대조 전부 OK"
     },
     {
-      "phase": 2,
+      "phase": "3-P W3",
       "status": "done",
-      "note": "PRD v0.49 — VIEW-7 재개 불가 구현 확정·REM-12 단서·PLAN-3 자동 상한 합산 보완·결정 기록 Q28 신설. 02_prd_update.md 작성"
-    },
-    {
-      "phase": 3,
-      "status": "done",
-      "note": "badeuldon-developer — VIEW-7: 재개 버튼 분기에 !client.refused? + restart_reminders 거부 가드(303+alert, 상태 변경 없음) / PLAN-3·Q28: MessageLog.counted_for_cap 스코프+cap_sent_count(시퀀스성 OR manual) 로 교체, cap_reached? 사용. 테스트 6파일 갱신·신규(옛 이름 호출처 2파일 기계 교체 포함). 지정 3파일 65 runs 0 failures·시스템 16 runs 0 failures·rubocop 430파일 0·zeitwerk OK(Developer 보고 — 오케스트레이터가 Phase 4에서 재확인). 우려: 수신 거부+청구 건 보류 병존 시 청구 보류 재개 버튼 노출(재개해도 REFUSED로 미발송). 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "오케스트레이터 직접 재확인: rubocop 430파일 0 offenses·zeitwerk 통과·영향 테스트 5파일 77 runs 0 failures. 소스 diff 지시대로 확인. 같은 종류 구멍 발견 → Developer 재위임(2차): 청구 건 보류+수신 거부 겹침 시 「안내 재개하기」 노출 차단, 청구·거래처 resume_reminders 거부 가드"
-    },
-    {
-      "phase": 3,
-      "status": "done",
-      "note": "badeuldon-developer(2차) — 보류·수신 거부 겹침: 청구 상세 버튼 분기 2번에 !client.refused?, InvoicesController#resume_reminders·ClientsController#resume_reminders 거부 가드(303+alert \"…자동 안내를 재개할 수 없습니다.\", 상태 변경 없음). 테스트: invoices_reminders_test 겹침 2건, clients_reminders_test 신설(2건), 시스템 인접 케이스 1건. 24 runs 0 failures·시스템 17 runs 0 failures·rubocop 431파일 0(Developer 보고). 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "2차 보완까지 오케스트레이터 재확인: 소스 diff 지시대로(clients/invoices resume_reminders·restart_reminders 거부 가드, 뷰 분기 2·3번에 !client.refused?), rubocop 431파일 0 offenses·zeitwerk 통과·영향 테스트 120 runs 0 failures. 이번 런 파일 12개(11 수정·1 신설)는 포트원 런 파일과 불겹침"
-    },
-    {
-      "phase": 5,
-      "status": "failed",
-      "note": "badeuldon-reviewer 1회차 실패 — [1308] 5시간 사용량 한도(리셋 2026-11-25 16:44). 리뷰 산출물 없음. 규칙대로 신규 호출 1회 재시도"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "badeuldon-reviewer(재시도) — APPROVED(B0·C0·W7). W-1 거래처 목록 카드에 수신 거부+보류 겹침 시 「재개」 노출 / W-2 PRD VIEW-7·REM-7 문서 보완 필요 / W-3 상한 도달 청구도 09:00 사전통보를 받음(REM-11 어긋남) / W-4 상한 도달 청구가 종결되지 않아 배지·버튼·다음 안내 라벨이 거짓이 됨(제품 결정) / W-5 양성 단언·마킹 보존 단언 공백 / W-6 체크리스트 옛 기대값(재생성 예정) / W-7 시스템 테스트 로그인 제출 플레이크. 범위 밖 관찰: 수신 거부가 거래처 행 단위라 같은 번호 재등록으로 우회 가능(기존 설계 — 제품 판단 필요). Reviewer 81 runs 0 failures·시스템 2회차 5 runs 0 failures. 위임 실측 GLM-5.4/high 일치. 산출물은 오케스트레이터가 파일로 기록"
-    },
-    {
-      "phase": "2-보완",
-      "status": "done",
-      "note": "리뷰 결정 반영 PRD 갱신 — VIEW-7 보류 재개도 재개 불가, REM-7 단서, REM-11 상한 도달 청구 사전 통보 제외, PLAN-3 상한 도달 청구의 안내(표시·버튼 미노출·종결 마킹 없음), Q28 보완, 최종 갱신 2026-11-26. 05_review.md 파일 기록(Reviewer 쓰기 도구 없음)"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer(3차) — W-1 거래처 목록 카드 재개 분기에 !refused? / W-3 Invoice#reminder_cap_reached? 신설·SendService#cap_reached? 위임·DispatchService#steps_due_today이 상한 도달 청구에 빈 배열(사전통보 제외·restartable? false) / W-4 RemindersContext에 @reminder_cap_reached, 배지 「상한 도달」, 상한 안내 상자, 버튼 행·무료 플랜 문구 미렌더 / §5-3 거래처 보류 겹침 시 다시 보내기 숨김 / W-5 단언 보강. 테스트 신규 11건·갱신 3건, 153 runs 0 failures·rubocop 431파일 0(Developer 보고 — 오케스트레이터 재확인 예정). 위임 실측 GLM-5.3-Flash/high 일치. 우려: 상한 도달 시 noti_promise_unkept 미발송(잔여), 상한 안내 상자가 paid 건에도 표시 가능"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "3차 소스 diff 오케스트레이터 직접 확인: 상한 판정 단일 출처 Invoice#reminder_cap_reached?, steps_due_today 상한 제외, 상세 뷰 분기(거부→상한→보류→종결)·버튼 행 미렌더, 거래처 목록 카드 분기 — 지시대로. Developer 우려(완납 청구에도 상한 안내 표시)를 받아들여 4차 마무리 위임(미수 청구 한정)"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer(4차) — 상한 안내 상자 분기 `@reminder_cap_reached && unsettled?`, 「상한 도달」 배지도 unsettled 한정. 수금 완료 청구 GET 신규 테스트 1건. 26 runs 0 failures·rubocop 431파일 0(Developer 보고). 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "4차까지 오케스트레이터 재확인: rubocop 431파일 0 offenses·zeitwerk 통과·영향 테스트 177 runs 0 failures. 뷰 분기 unsettled? 확인"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "badeuldon-tester — 신규 9건+기존 1건 보강+공용 log_in_as 신설(W-7). 관련 파일 161 runs 0 failures, 시스템 3회 연속 각 19 runs 0 failures, rubocop 431파일 0. 이번 변경 범위 코드 버그 없음. 기존 결함 후보 1건: 창 밖 재예약 수동 발송이 같은 템플릿의 sent 이력이 있으면 new_log! 유니크 복구가 가장 오래된 sent 행을 돌려 duplicate 흡수 → 예약 슬롯 영구 pending(약속한 다음 평일 9시 발송이 안 됨). 우려: 범위 밖 시스템 테스트 4파일이 자체 click_button 로그인 헬퍼 사용(플레이크 잔존 — app_invoice_pdf_test 1회 드롭 관측). 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": "2-보완2",
-      "status": "done",
-      "note": "Tester 발견 기존 결함을 같은 런에서 수정하기로 결정 — PRD REM-3에 재예약분 실행 정합 문구 추가(02_prd_update.md 기록). PRD REM-3 오타 정정(주일 → 주말)"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer(5차) — SendService#find_pending_slot 신설, new_log! 복구가 pending 슬롯을 돌려줌, claim_log 자동 경로도 pending 슬롯 우선(오래된 failed/skipped + 예약 슬롯 조합의 유령 슬롯 방지). 결함 고정 테스트를 올바른 동작으로 교체 + 신규 2건(자동 경로 슬롯 재사용·상한 도달 청구의 예약 실행은 CAP_REACHED). 100 runs 0 failures·rubocop 431파일 0(Developer 보고). 위임 실측 GLM-5.3-Flash/high 일치. 우려: 운영에 이미 남은 영구 pending 슬롯 정리는 별도 결정"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "5차 오케스트레이터 재확인: rubocop 431파일 0·zeitwerk 통과·영향 테스트 186 runs 0 failures. 코드 리딩 중 발견: claim_log의 pending 슬롯 우선이 debtor 전제(부분 유니크 인덱스)인데 역할 조건 없이 적용돼 U1 향 예정 알림(scheduled_at별 멱등)이 다른 예정시각의 stale pending을 재사용할 수 있음 → 6차 위임(debtor? 한정)"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer(6차) — claim_log의 pending 슬롯 우선을 `if debtor?`로 한정. U1 예정 알림 stale pending 재사용 방지 테스트 신설 1건. 50 runs 0 failures·rubocop 431파일 0(Developer 보고). 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "5·6차 오케스트레이터 재확인: claim_log `find_pending_slot if debtor?` 확인, rubocop 431파일 0·zeitwerk 통과·영향 테스트 187 runs 0 failures"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "badeuldon-tester(2차) — 시스템 테스트 4개 파일(app_invoice_pdf·app_billing_channel_key_notice·app_legal_document_pdf·app_invoice_form_scorecard)의 자체 log_in_as 정의 삭제 → 공용 헬퍼 사용(dom_click_button 경로). 시스템 3회 연속 각 19 runs 0 failures, rubocop 431파일 0. 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "bin/ci 통과(CI_EXIT=0) — rubocop 431파일 0 offenses·bundler-audit 취약점 0·importmap audit 통과·Brakeman Security Warnings 0·전체 테스트 1,692 runs 10,766 assertions 0 failures 0 errors(이번 런 전 1,664 → +28)·시드 통과. 1m05s"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "badeuldon-reviewer(마감 리뷰, 정적) — CHANGES_REQUESTED(B0·C1·W6). C-1: 창 시작 직전 1분 이내(08:59:02~59) 접수된 창 밖 발송은 예약 슬롯이 in_flight?(pending·updated_at 1분 내)에 걸려 다음 실행이 duplicate 흡수 → 발송 누락(5차 이전 기존 동작, REM-3 \"반드시 실행\"과 충돌). W-1 자동 경로 sent+pending 슬롯 유령(스캔 시각이 사용자 창 밖일 때) / W-2 상한 안내 문구의 5통 산정 설명 / W-3 자동 1회성 5통+시퀀스 4통에서 「지금 1통 보내기」가 죽은 버튼 / W-4 테스트 3곳 / W-5 낡은 주석·죽은 조건 / W-6 PRD 문서-코드 차이 / W-7 용어 불일치. 위임 실측 GLM-5.4/high 일치. 테스트 미실행(지시)"
-    },
-    {
-      "phase": "2-보완3",
-      "status": "done",
-      "note": "마감 리뷰 반영 PRD 갱신 — PLAN-3 상한 안내 미수 청구 한정·수동 상한 버튼 안내, REM-3 창 시작 직전 접수분 실행 보장·가드 차단 예외·이미 보낸 자동 단계 재예약 금지. 05_review.md에 마감 리뷰 전문 기록"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer(7차) — C-1: in_flight?에 예약 슬롯 조건(scheduled_at 있으면 updated_at >= scheduled_at일 때만 진행 중) AND 추가, claim 직후 mark_execution_started!(예약 슬롯만 touch) / W-1 call 첫 줄 auto_sequence_step? && step_sent? → duplicate / W-2 상한 안내 문구 교체 / W-3 Invoice#manual_reminder_cap_reached? 신설·SendService 위임·RemindersContext @manual_cap_reached·뷰 버튼·라벨 숨김+한 줄 안내 / W-5 주석·죽은 조건·find_pending_slot debtor? 방어 / W-7 스킵 라벨 \"청구 건당 발송 상한(5통)에 도달하여…\" / W-4 테스트 8건. 195 runs 0 failures·rubocop 431파일 0(Developer 보고). 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "7차 오케스트레이터 재확인: call 첫 줄 sent 자동 단계 duplicate·in_flight? 예약 슬롯 조건·mark_execution_started! 코드 리딩, rubocop 431파일 0·zeitwerk 통과·영향 테스트 195 runs 0 failures·시스템 19 runs 0 failures"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "badeuldon-tester(3차) — 7차 수정 뒤 적대 시나리오 8건 신규(서비스 4·컨트롤러 3·시스템 1) 전부 첫 실행 통과, 코드 버그 0. 현재 동작 기록: 수동 창 밖 이중 접수 → 다음 날 2통 발송(안내 2회와 정합), partial_paid 이중 실행 → 건마다 신규 이력(Q23). 서비스+컨트롤러 81 runs 0 failures·시스템 20 runs 0 failures·rubocop 0. 위임 실측 GLM-5.3-Flash/high 일치"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "최종 상태 검증(오케스트레이터 직접) — bin/ci 통과: rubocop 431파일 0·젬 취약점 0·importmap audit 통과·Brakeman 0·전체 테스트 1,707 runs 10,908 assertions 0 failures(이번 런 전 1,664 → +43)·시드 통과. 시스템 테스트 20 runs 0 failures. 서버 기동 정상·주요 경로 200/302·오류 0. 운영 읽기 전용 조회: 상한 도달 청구 0·pending 슬롯 0·수신 거부 0. 08_run_report.md 작성"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "완료 보고·정리 — LAUNCH_TEST_SCENARIOS.md 기대값 정정(I-01-4·F-04-2 대시보드 미구현 반영, 화면 문구 9곳 실제 문자열 정렬, C-02 기대값 정정), LAUNCH_TEST_CHECKLIST.md 재생성(시나리오 307+추가 53=360항목, 대조: 글자 불일치 0·참조 이상 0), AGENTS.md(규칙 색인 REM·PLAN·VIEW 행, 구현 진행 상황 항목, 운영 노트) 갱신, 메모리 갱신. 위임 실측 11회 전부 프로필 일치(리뷰 1회 사용량 한도 실패 후 재시도). 미커밋 — 커밋·배포는 사용자 요청 시"
-    },
-    {
-      "phase": 0,
-      "status": "done",
-      "note": "병렬 배치(일반) 시작 — main d658c78·작업 트리 깨끗함·원격 동기화. 이전 런 산출물을 _workspace_prev/로 이동. 런칭 전 결정 3건에 대한 오케스트레이터 판단(모두 구현 쪽)을 사용자가 /badeuldon_orchestrator_parallel \"진행해주세요\"로 요청. 사전 실측: 태스크별 테스트 DB(DATABASE_URL=sqlite3:tmp/parallel/<id>/test.sqlite3)로 격리 실행 가능(13 runs 0 failures·트리 무변경) — 동시 테스트의 공유 test.sqlite3 충돌 방지. DeliverJob은 discard_on RecordNotFound로 삭제된 청구 참조 잡을 버림"
-    },
-    {
-      "phase": 1,
-      "status": "done",
-      "note": "1-P 태스크 분해·병렬 안전 판정 — T0 공유 결선(선행·단독) + 병렬 그룹 G1(T1 회원 탈퇴·T2 수신 거부 번호 단위·T3 대시보드 오늘의 액션 3종). 3조건 충족(소유권 분리·의존 없음·공유 파일은 T0/Phase 2로 해소). 동시성 상한 3·태스크별 테스트 DB(DATABASE_URL) 격리. 01_plan.md 작성"
-    },
-    {
-      "phase": "gate",
-      "status": "approved",
-      "note": "AskUserQuestion multiSelect — 사용자가 T1·T2·T3 전부 선택(2026-11-26 10:57). 이후 재승인 없이 진행"
-    },
-    {
-      "phase": 2,
-      "status": "done",
-      "note": "PRD v0.50 — AUTH-1.5 구현 확정(유료 구독 즉시 종료·이메일 입력 확인·감사 로그·미수 청구 있어도 허용), VIEW-7 같은 회원 안 번호 단위, DASH-2 3종 구현 확정(정의·순서·종류별 5건), REM-11 대시보드 보류, 결정 기록 Q29~Q31. 02_prd_update.md 작성"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T0 공유 결선 완료 — config/routes.rb 17행 `resource :profile, only: %i[edit update destroy]`, DELETE /app/profile → app/profiles#destroy 등록 확인. git diff 대조: routes.rb 한 줄만 변경"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T2 수신 거부 번호 단위 완료 — Client#phone_digits·before_save inherit_refusal_from_same_phone(상속·되돌림 없음)·attr_reader refusal_inherited, Promises::RegisterService#propagate_refusal_to_same_phone(같은 트랜잭션·update_all·where(refused_at: nil) 멱등), ClientsController client_saved_notice 분기. 테스트 +10(client_test 4·register_service_test 3·clients_controller_test 3). 전용 DB 70 runs 0 failures·rubocop 0·zeitwerk 통과(Developer 보고). 지시서 오타(과과에→과거에) 스스로 정정"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T1 회원 탈퇴 완료 — Users::WithdrawalService(신설: 이메일 확인→트랜잭션 내 감사 로그 member_withdrawal(admin nil·이메일 스냅샷·IP)→user.destroy!), ProfilesController#destroy(terminate_session 재사용→/ 303+notice, 실패→설정 303+alert)·edit/422 재렌더에 @withdrawal_summary 적재(미수 건수·잔액, Plus 상태 3분기, 패스 remaining_uses 합), profiles/edit.html.erb 최하단 회원 탈퇴 section(독립 DELETE 폼)+오타 정정, terms 제11조 ①항 문장 추가·②항 교체. 테스트: 서비스 6건 신설·컨트롤러 6건 추가(기존 12 무수정)·시스템 2건 작성(미실행). 전용 DB 24 runs 0 failures·rubocop 0·zeitwerk 통과(Developer 보고). 범위 밖 제안: test/controllers/pages_policy_test.rb에 제11조 신규 문구 회귀 고정(Phase 7 Tester에 위임 예정)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T3 대시보드 오늘의 액션 3종 완료 — DispatchService#scheduled_today_keys 신설(steps_due_today는 위임·동작 불변), Dashboards:: Query 3종(TodaysSendsQuery·PromisesDueTodayQuery·UnviewedIdleQuery), DashboardsController DASH_ACTION_LIMIT=5·load_reminder_actions, show.html.erb 다섯 종 PRD 순서 카드·외 N건, base_helper 배지·아이콘 3종. 테스트: 쿼리 신설·컨트롤러 추가·dispatch_service_test 추가·시스템 1건 작성(미실행). 전용 DB 82 runs 0 failures·rubocop 13파일 0·zeitwerk 통과(Developer 보고). 판단: 후보 범위 −17일~−4일로 교정(금요일 nominal의 월요일 소급 창), 최신 약속은 created_at,id 마지막 행, 미열람=status issued∧issued_at≤(오늘−3).end_of_day"
+      "note": "W3 완료 — T7(103 runs 0F)·T8(169 runs 0F·포트원 전원 stub)·T9(65 runs 0F), 소유권 대조 OK. 3-S로 진입"
     },
     {
       "phase": "3-S",
       "status": "done",
-      "note": "통합 — 소유권 대조: 변경 48경로가 T0/T1/T2/T3 또는 오케스트레이터 문서에 정확히 속함(공유 파일 위반 0). DispatchService 변경 확인(steps_due_today가 scheduled_today_keys를 PRENOTICE_KEYS로 걸러 동작 보존). rubocop 441파일 0 offenses·zeitwerk 통과·db 변경 없음·통합 테스트(태스크 테스트+관련) 308 runs 1,747 assertions 0 failures"
+      "note": "통합 완료 — DATE_BOUND_PASSED 문구·viewer_refusal_test 갱신·NOINDEX/robots /card_registrations/·passwords/edit minlength·admin orders 표 스크롤 컨테이너 2곳(직접)·Tailwind 리빌드. T8이 admin orders 목록·상세를 이미 재작성(한글 라벨·결제일·details)"
     },
     {
-      "phase": 5,
+      "phase": "5-6",
       "status": "done",
-      "note": "T2 리뷰 — APPROVED(B0·C0·W6). W-1(범위 밖) 거래처가 수신 거부(상속)여도 발행 폼의 첫 안내 체크박스가 그대로 나오고 issue_notice가 인큐됨(REFUSED로 막히지만 폼 문구 거짓·창 밖이면 발송 예정 행이 다음 창까지 남음) / W-2(설계 확인) 거부된 거래처의 번호를 바꾸면 행이 거부 상태로 남아 거부한 적 없는 새 번호의 상속 원천이 됨 / W-3 콜백은 모든 저장에서 실행(주석·계획은 등록·번호 변경) — 주석 정정·테스트 추가 / W-4 번호 비교 SQL 중복 → 스코프로 단일화 / W-5 테스트 4건 공백 / W-6 기존 데이터 소급 없음(운영 수신 거부 0건 — 소급 불필요 확인함). 위임 실측 GLM-5.4/high 일치"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T2 리뷰 반영 위임 — W-1(거부 거래처 발행 폼 체크박스 대신 안내·issue_notice/반복 청구 발행 안내 인큐 건너뛰기)·W-3 주석·W-4 Client.same_phone_digits 스코프 단일화. W-2는 PRD VIEW-7에 알려진 한계·후속 과제로 기록(이번 배치 허용). W-6은 운영 수신 거부 0건으로 소급 불필요 확인"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T1 리뷰 — CHANGES_REQUESTED(B0·C2·W8·정책 공백 확인 요청 5). C-1 테스트 날짜 폭탄: \"남은 수금 패스 10건\" 단언이 공유 픽스처 delta_active_pass(만료 2026-12-30)에 의존 → 12-31부터 실패(기존 billings_controller_test:91도 같은 폭탄) / C-2 탈퇴 화면 \"삭제되는 항목\"이 실제 연쇄 삭제 범위보다 좁음(결제·환불 내역·세금계산서 발행 내역·청구서 부속 기록 누락) / W-1 감사 로그 필터에 member_withdrawal 없음 / W-2 약관 날짜·부칙 미갱신·제7조⑦·제8조와의 관계 / W-3 confirm_email 빈 값 400 / W-4 고지 가독성 12px / W-5 문구(받을 권리 오독·해지 예약 상태) / W-6 잔액 계산식 중복(선택) / W-7 낡은 주석 / W-8 감사 detail 수치·보존 고지. 정책 공백: SALES 월 정산 기준 소실·재가입 시 체험·쿠폰 리셋·포트원 빌링키·바로빌 등록 잔존·결제 기록 5년 보존(법무)·미결제 주문. 위임 실측 GLM-5.4/high 일치"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T3 리뷰 — CHANGES_REQUESTED(B0·C2·W8). C-1 토·일요일에도 \"오늘 오후 2시\" 카드(스캔은 평일 14시만) / C-2 REM-3 허용 창에 14시가 없으면 재예약되는데 카드는 \"오늘 오후 2시\" 고정 — 오케스트레이터가 리뷰 지시서에 미리 적은 두 의심 모두 성립. 모집단(자격·상한·보류·거부·종결·소급 창·후보 좁히기 −17/+1일·−4/+1일)은 스캔과 정합·누락 없음. 수정 규칙 3-A: 실제 발송 예정 시각(재예약 슬롯 scheduled_at 또는 user.next_remind_slot(다음 스캔 시각))이 오늘인 행만 카드에 싣고 그 시각을 문구에 표시. W-1 후보마다 3~7쿼리(후속 가능) / W-2 약속일 도래 뱃지가 녹색(완료 색) / W-3 테스트 4곳 / W-4 문구(경과 일수·조사) / W-5 Query→Service 의존·show 본문 13줄 / W-6 미열람=issued만(연체 되면 카드에서 빠짐) / W-7 5건 제한 범위 / W-8 선택 개선. 범위 밖 관찰: 당일 약속의 약속일 전날 안내가 당일 14시 발송·09시 사전통보도 같은 취약점. 위임 실측 GLM-5.4/high 일치"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T2 리뷰 반영 완료(Developer 보고) — W-1 거부(상속 포함) 거래처의 초안 발행 폼은 체크박스 대신 중립 안내 상자, InvoicesController#issue의 enqueue_issue_notice_if_needed가 거부 거래처면 issue_notice 인큐 건너뜀(REFUSED 가드보다 창 판정이 앞서 생기는 「발송 예정」 pending 행 방지), RecurringInvoices::IssueService도 거부 거래처는 issue_notice만 건너뛰고 U1 통보는 인큐. SendService·DispatchService·routes·마이그레이션 무변경. W-3 주석 정정·W-4 Client.same_phone_digits 스코프 단일화(phone_digits를 delete(\"-\")로). 전용 DB 174 runs 1,059 assertions 0 failures·rubocop 10파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). 손댄 파일 6개(invoices show 뷰·invoices_controller·recurring issue_service·client.rb·테스트 2개)는 T1·T3 수정 소유 파일과 불겹침"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T1·T3 리뷰 반영 수정 Developer 동시 스폰(소유 파일 불겹침·전용 DB tmp/parallel/T1·T3). T1: C-1 날짜 폭탄(테스트 안에서 패스 생성, billings_controller_test:91 포함)·C-2 삭제 항목 8종·W-1 감사 필터·W-2 약관 11-26·제11조 ②항(제7조·제8조 구분)·부칙·W-3 pattern+앵커 복귀·W-4/W-5 고지 문구·W-7 주석·W-8 감사 detail 수치. T3: C-1/C-2 실제 발송 예정 시각(Dashboards::ReminderActionsService 신설 — pending 슬롯 scheduled_at 또는 user.next_remind_slot(다음 스캔 시각), 오늘인 행만)·SCAN_HOUR/SCAN_WDAYS 상수+recurring.yml 대조 테스트·W-2 색·W-4 문구·W-5 Query는 Model만"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T3 리뷰 반영 완료(Developer 보고) — Dashboards::ReminderActionsService 신설(send_at = pending 슬롯 scheduled_at, 지나간 슬롯은 다음 스캔 폴백, 없으면 user.next_remind_slot(다음 스캔 시각) → 오늘인 행만)·TodaysSendsQuery는 후보 Relation만·DispatchService에 SCAN_HOUR=14·SCAN_WDAYS 상수만 추가(메서드 무변경)·recurring.yml 대조 테스트·컨트롤러 show 4줄(DASH-1·4는 load_summary로)·배지·아이콘 색(약속일 도래 중립·미열람 주황)·dash_action_send_time_label·문구. 전용 DB 184 runs 995 assertions 0 failures·rubocop 12파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). W-1(쿼리 수)·W-8(카드 2장 등)은 후속 과제"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T1 리뷰 반영 완료(Developer 보고) — C-1 테스트 안에서 델타 패스 전량 파기 뒤 90.days.from_now 패스 생성(통합은 travel_to 안·시스템은 상대 만료일만)·billings_controller_test 포함 / C-2 삭제 항목 8종+'필요한 내역은 탈퇴 전에 미리 저장해 주세요.'+전수 단언 / W-1 감사 필터 member_withdrawal / W-2 약관 2026-11-26·부칙 개정 이력·제11조 ②항(제7조⑦·제8조②③ 구분)·pages_policy_test 갱신 / W-3 pattern+section id=withdrawal 앵커 복귀 — params.expect가 빈 문자열에도 ParameterMissing을 던져 confirm_email_param 헬퍼(키 없음만 400, 빈 값은 서비스 불일치)로 지시대로 구현 / W-4·W-5 text-sm+굵게·미수 문구·Plus 2분기(paid_plus_cancelled) / W-7 주석 / W-8 감사 detail 수치. 전용 DB 189 runs 1,562 assertions 0 failures·rubocop 10파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). 남은 우려: 약관 30일 전 공지 조항과 당일 시행 표기 병존(오케스트레이터 확인 중)·payment.rb 낡은 주석(소유 밖)"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "T1·T3 수정분 오케스트레이터 직접 재확인 — 소스 diff 리딩(WithdrawalService·ProfilesController#destroy·confirm_email_param·탈퇴 section 8항목·약관 제11조 ②항·감사 필터·ReminderActionsService send_at ①②·next_scan_time·DispatchService 상수만)·소유권 대조 위반 0(변경 경로 전부 단일 태스크 소유·픽스처·locale·db 무변경)·변경 Ruby 36파일 rubocop 0 offenses·zeitwerk 통과·영향 테스트 17묶음 501 runs 3,325 assertions 0 failures(전용 DB tmp/parallel/orch). 약관 확인: 제14조 '중요한 내용 변경은 적용일 30일 전부터 공지'와 당일 시행 표기가 병존 — 2026-11-20 개정도 같은 방식(선례)·런칭 전이라 외부 회원 없음이 전제 → 재리뷰에 심각도 판단 요청, 완료 보고에 결정 필요로 명시"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "운영 읽기 전용 조회(개인정보 출력 없음 — 컨테이너 badeuldon-web-d658c78…): 회원 9(전원 active·최근 7일 신규 0·이름/이메일에 test 표시 없는 계정 3 — 실제 사용자 여부는 열어보지 않음)·구독 Plus 체험 1·주문 0·청구 0·거래처 0·수신 거부 0. 약관 제11조 당일 시행 표기의 판단 근거 — 사용자가 9개 계정이 본인 테스트 계정인지 확인할 사항으로 완료 보고에 올림"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T1·T3 수정분 2차 리뷰 Reviewer 2명 병렬 진행 중(정적 — 약관 시행일 심각도 판단 요청 포함). 그 사이 오케스트레이터가 런칭 테스트 문서 갱신: 시나리오 §1(1번 해결·7번 약관 시행일 확인 신설)·§2.2(U1-D 역할·주의)·A-03-2·C-02·C-04 재작성(6항목)·F-07 재작성(번호 단위·U1-D 전용·6항목)·G-06·G-07·F-04-2·I-01-5·I-04 신설(5항목) / 생성기 v5(tmp/gen_launch_checklist_v5.py 백업 — F-07을 7단계 U1-D로·C-04를 13단계로·I-04 배치·§2 배정표·시간표·§8 1~5 수정 완료+6번 확인 필요) — 임시 생성 성공(시나리오 88·체크 316·수동 55·계 371), 최종 테스트 건수 확정 뒤 재생성 (완료)"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T3 수정분 2차 리뷰 — APPROVED(B0·C0·W2). 1차 C-1(주말)·C-2(REM-3) 해소 — ②(user.next_remind_slot(14:00:00))가 실제 스캔(SendService#reschedule!의 next_remind_slot(Time.current))과 같은 시각을 냄(시작·종료 시각은 정수 저장). ① pending 슬롯 우선이 카드를 잘못 빼지 않음(같은 키 pending은 부분 유니크로 1행·보류하면 SUSPENDED로 막힘)·지나간 슬롯의 ② 폴백 타당·KST 일관·SCAN 상수=recurring.yml·steps_due_today/restartable?/PrenoticeService 불변·구조(Query→Model만·show 4줄·5건·Free 0건)·색·문구 문제없음. W-1(선택) 오늘 발송 예정 행이 만기일 순이라 5건 초과 시 오전 9시 슬롯 카드가 잘릴 수 있음 → send_at 정렬 1줄 / W-2(테스트) scheduled_at nil pending 가드 고정 테스트 없음(14시 발송 중 대시보드 200). 메모: dispatch_service 옛 설명 블록 중복·PRD DASH-2에 '지난 슬롯은 예정 아님' 보강 제안. 정적 리뷰. 위임 실측 GLM-5.4/high 일치"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T3 2차 리뷰 마무리 완료(Developer 보고) — build_todays_sends 절단 전 sort_by.with_index [send_at, invoice.id, index](완전 동률은 steps_for 산출 순서 유지)·dispatch_service.rb 옛 steps_due_today 설명 블록 11행 삭제(주석만 — 남은 두 사실은 새 위치에 각 1회)·테스트 3건 신설(W-2 nil pending 13시/15시·W-1 정렬·컨트롤러 200+카드 1장). 전용 DB 187 runs 1,008 assertions 0 failures·rubocop 4파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정)"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "T3 마무리 수정분 오케스트레이터 재확인 — build_todays_sends 절단 전 정렬(send_at·invoice.id·산출 순서) 확인, dispatch_service.rb 비주석 변경이 SCAN 상수 2개+steps_due_today 위임뿐임 확인, 영향 테스트 6묶음 187 runs 1,008 assertions 0 failures, 변경 Ruby 36파일 rubocop 0 offenses(전용 DB tmp/parallel/orch). T1 2차 리뷰는 Reviewer 진행 중"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T1 수정분 2차 리뷰 — APPROVED(B0·C0·W6). 1차 C-1(날짜 폭탄)·C-2(삭제 항목 8종 — 실제 연쇄 삭제 범위와 일치·message_logs는 DB FK cascade)·W-2(약관 — 제7조⑦·제8조②③ 인용 맞음·정책 문서 테스트 8개 단언 대조)·W-3(빈 값·앵커 — 서버 분기·배열/해시 조작도 불일치)·W-4/W-5(문구·Plus 2분기)·W-8(감사 detail) 해소. 회귀 없음(세션 행 중복 삭제 안전·CSRF·타 회원 지정 불가·422 재렌더 요약 적재). WARNING 6: N-1 불일치 안내가 플래시(상단)에만 있어 #withdrawal 앵커 위치에서 화면 밖 / N-2 감사 IP request.remote_ip — 프록시 뒤 실값 미확정(전역 과제) / N-3 미수 문구 모호('받을 수 없습니다') / N-4 감사 목록 truncate 60에 잘림 / N-5 약관 당일 시행 표기와 제14조② / N-6 환불 예외 약속 vs 탈퇴 뒤 주문 삭제(포트원 콘솔 수동 환불). 범위 밖: X-1 CRITICAL — 같은 유형 날짜 폭탄 2건(test/controllers/admin/orders_controller_test.rb:89·test/system/admin_order_refund_test.rb:48, 2026-12-31부터 실패) / X-2 payment.rb·promise.rb '영구 보존' 낡은 주석. 약관 시행일 판단: WARNING — 외부 회원이 없으면 모순 없음, 외부 회원(특히 유료)이 있으면 오픈 전 필수 수정. 권고문장(부칙에 '정식 오픈 전 공고·같은 날 시행, 이후 개정은 제14조②' 명시). 지정 파일 5개 54 runs 0 failures(Reviewer 실행). 위임 실측 GLM-5.4/high 일치"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "T1 2차 리뷰 마무리 완료(Developer 보고) — X-1 날짜 폭탄 2건(admin/orders_controller_test '수금 패스 10건 차감'·system/admin_order_refund_test 잔여 0 — 픽스처 패스 파기 뒤 테스트 안 90.days.from_now 패스) / X-2 payment.rb·promise.rb 주석 / N-1 destroy 실패 분기에 flash[:withdrawal_error]+탈퇴 section 안 role=alert 한 줄(text-xs font-medium text-red-600)+컨트롤러 단언 / N-3 미수 문장 교체 / N-4 감사 목록 요약 셀 title 속성+전문 단언 / N-5 부칙에 '정식 오픈 전 공고·같은 날 시행, 이후 개정은 제14조 ②' 문장+회귀 단언. 전용 DB 73 runs 649 assertions 0 failures·rubocop 8파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). 안 고침: N-2(감사 IP)·N-6(환불 예외) 후속"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "T1 마무리 수정분 오케스트레이터 재확인 — 소스 diff 지시대로(withdrawal_error 플래시·탈퇴 section 안 role=alert·미수 문장·약관 부칙 문장·감사 목록 title 속성·payment/promise 주석)·영향 테스트 190 runs 1,574 assertions 0 failures·zeitwerk 통과(전용 DB tmp/parallel/orch). rubocop는 Tester A 작성 중인 test/models/client_test.rb의 배열 괄호 공백 6건만 — 테스터 마무리 때 재확인"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "Tester A(T2·T3 분) 완료 — 신규 21건 전부 통과·앱 결함 후보 없음. T2: 상속 거래처 등록→초안 상세(체크박스 부재·안내 문구)→send_notice=1 발행(DeliverJob 0건·직접 전달 flash)·반복 청구 상속 발행(noti_recurring_issued만)·SendService REFUSED 최종 방어선·전파(다수 형제·이미 거부된 형제 시각 유지·재접수 멱등·트랜잭션 롤백)·상속(하이픈 조합·검증 실패·W-2 알려진 한계 고정)·화면(배지·버튼 3종 미노출·재개/재시작 alert)·회원 간 격리. T3: 13:59:59 노출/14:00:00 소멸·실제 14시 스캔 뒤 시작 15시 회원의 14:30 카드 '오늘 15시'(① 경로)·종료 14시 회원 카드 없음·U1 향 pending 미포착·사유별 혼합 정확성·미열람+오늘 발송 예정 공존·보류하기 뒤 행 소멸·nil pending 기존 테스트 확인. T2 225 runs 1,457 assertions 0 failures(+14)·T3 197 runs 1,063 assertions 0 failures(+7)·시스템 테스트 2파일 3회 연속 통과·RuboCop 수정 파일 10개 0 offenses. 실행 중 실패 2건은 테스트 오류(due_on 누락·Row Struct 접근). 산출물 _workspace/07_test_report.md(T2·T3 분)"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "Tester B(T1 분) 완료 — 신규·보강 17건 전부 통과·앱 결함 후보 없음. 시스템 테스트 app_profile_withdrawal(2건)·admin_order_refund(X-1 수정분) 각 3회 연속 통과. 풍부한 데이터 연쇄 삭제(입금·약속·문의 응답·열람·발송 이력·예약 슬롯·반복 청구·AS 첨부·세금계산서 전부 0건 — 생성 선단언)·B-6 전수 조사(user_id 보유 13테이블 중 보존은 audit_logs만·나머지 0행)·예약 DeliverJob 흡수(발송 0건)·InvalidForeignKey 롤백·confirm_email 배열/해시 변조 303·키 없음 400·CSRF 422·재요청 멱등·불일치 안내 실화면 표시(N-1)·탈퇴 뒤 /b/:token 404+VIEW-6 본문·X-1 회귀(2026-12-31 travel_to 통과). 지정 배치 205 runs 1,716 assertions 0 failures·뷰어 회귀 2 runs 0 failures·RuboCop 9파일 0 offenses. 확인된 현재 동작: phone_verifications는 user_id가 없어 탈퇴 연쇄가 닿지 않음(만료 전까지 행 남음) / suspended 회원도 서비스상 탈퇴 가능(로그인이 막혀 화면 경로는 닫힘) / AS blob은 purge_later 시점 정리"
+      "note": "리뷰 9건 — APPROVED 8(T3·T4·T5·T6·T7·T8 + T1·T2는 CHANGES_REQUESTED→수정 완료). Phase 6: T9-C1 쿠폰 스냅샷 감사·T9-C2 즉시 과금 고지·T1-C1/C2 auto 한정 DATE_BOUND 가드·T2-C1 unsettled 가드+회귀 테스트·T6-W1 정규식·T7-W 주석·W-3 sec/usec. 후속 과제 기록(01_plan.md)"
     },
     {
       "phase": "7-S",
       "status": "done",
-      "note": "bin/ci 통과(CI_EXIT=0, 38.8초) — rubocop 444파일 0 offenses·젬 취약점 0·importmap 취약점 0·Brakeman 경고 0·전체 테스트 1,835 runs 11,684 assertions 0 failures(이번 배치 전 1,707 → +128)·시드 통과. 시스템 테스트 전체 23 runs 189 assertions 0 failures(20 → +3: app_dashboard_actions 1·app_profile_withdrawal 2)"
+      "note": "1회차 2073 runs 3 failures(구 동작 단언) → f_plan 2건 Q34 갱신·REFUSED 가드 순서 원복 → 2회차 **2073 runs 13,490 assertions 0 failures 통과**"
     },
     {
       "phase": 8,
       "status": "done",
-      "note": "실행 검증(오케스트레이터 직접) — 개발 서버 기동(3017): / /terms /privacy /blog 200(/terms에 부칙 신규 문장 포함), /app·/app/profile/edit·/app/invoices/new 비로그인 302 → 로그인, 비로그인 DELETE /app/profile 422(CSRF), /b/가짜토큰 404. 로그 오류 0(내가 잘못 친 GET /app/profile 라우팅 에러 1건만). 운영 읽기 전용 조회는 앞서 완료(회원 9·Plus 체험 1·주문 0·청구 0·거래처 0). 새 발견(범위 밖·기존): phone_verifications에 user_id가 없고 삭제 잡이 없어 전화번호+코드 행이 무기한 남음(개인정보보호법 파기 의무·방침에 보존 기간 미기재) — 후속 과제로 보고"
+      "note": "부트 FATAL 0·랜딩/로그인 200·뷰어 미존재 404·카드 등록 토큰 미존재 410 — 08_run_report.md"
     },
     {
       "phase": 9,
       "status": "done",
-      "note": "마무리 — 체크리스트 재생성(1,835)·대조·08_run_report·AGENTS.md·PRD 후속 기록·메모리·progress 리셋·완료 보고 (완료)"
+      "note": "보고 완료 — AGENTS.md 구현 진행 상황·§7 재확인 열 55건 표기(미배포). 커밋·배포는 사용자 요청 시"
     },
     {
-      "phase": 9,
+      "phase": "7-P",
       "status": "done",
-      "note": "완료 보고·정리 — LAUNCH_TEST_SCENARIOS.md 갱신(§1 1번 해결·7번 약관 시행일 확인 신설·§2.2 U1-D 역할·A-03-2·C-02·C-04 재작성 6항목·F-07 재작성 6항목(U1-D 전용)·G-06·G-07·F-04-2·I-01-5·I-04 신설 5항목), LAUNCH_TEST_CHECKLIST.md 생성기 v5로 재생성(시나리오 88·체크 316·수동 55·계 371항목·15단계), AGENTS.md(규칙 색인 AUTH·DASH·VIEW·구현 진행 상황·예정[후속 과제]·운영 노트 4건), PRD(AUTH-9 알려진 한계·DASH-2 2차 보강), 08_run_report.md 작성, 메모리 갱신. 위임 실측 스폰 16회 전부 프로필 일치. 리뷰: T2 1차 APPROVED·T1/T3 2차 APPROVED. 최종 검증: bin/ci 통과(1,835 runs 0 failures)·시스템 테스트 23 runs 0 failures. progress.json의 history 항목 사이 쉼표 누락 3곳(오케스트레이터 수기 편집)을 복구해 JSON 유효화. 미커밋 — 커밋·배포는 사용자 요청 시"
-    },
-    {
-      "phase": 0,
-      "status": "done",
-      "note": "병렬 배치(절약) 시작 — 후속 과제 뭉치. main d658c78 + 미커밋 71경로(직전 배치·문서) 위에 쌓음(기존 관례 — 커밋 시 범위별 분리). 직전 배치 산출물을 _workspace_prev/로 회전. 사전 조사: 감사 IP 호출처 20곳(운영은 CF 터널 경유라 remote_ip 전부 동일값 — 감사·새 IP 알림·등록 rate limit이 사실상 무의미한 운영 결함 확인)·뷰어 viewer_client_ip 선례·픽스처 고정 만료일(invoices.yml token_expires_at 8행·payment_passes delta_active_pass — notices·coupons·referral_codes는 이미 ERB 선례)·prenotice_service.rb·recurring.yml fugit cron 형식. 제외: 대시보드 성능·문구(가치 낮음)·약관 시행일·법정 보존(사용자 결정 대기)·탈퇴 한계 5건(법무). reviewer-lite max 상향은 다음 세션 적용이라 이번 런 reviewer-lite 실측은 이전 정의일 수 있음 — 기록 후 보고"
-    },
-    {
-      "phase": "1-P",
-      "status": "done",
-      "note": "1-P 태스크 분해·병렬 안전 판정 — 후보 5종(T1 파기 잡·T2 클라이언트 IP·T3 픽스처·T4 거부 번호 고정[유일 마이그레이션]·T5 사전통보 정합). 3조건 충족(소유권 표·의존 없음·공유 파일은 T1=recurring.yml·T4=migrate·T3=fixtures 단독 소유). 동시성 3·2웨이브·태스크별 전용 DB. 01_plan.md 작성"
-    },
-    {
-      "phase": "gate",
-      "status": "approved",
-      "note": "AskUserQuestion multiSelect — 사용자가 T1~T5 전부 선택(2026-11-26 14:00). 이후 재승인 없이 진행"
-    },
-    {
-      "phase": 2,
-      "status": "done",
-      "note": "PRD v0.51 — AUTH-9 파기 잡 구현 확정·ADMIN-2 클라이언트 IP 기준(Q32 신설)·VIEW-7 거부 시점 번호 고정(refused_phone)·REM-11 실제 발송 시각 정합(문구 무변경). T3은 PRD 변경 없음(테스트 자산). 02_prd_update.md 작성"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "웨이브 1(T1·T2·T3) developer-lite 동시 스폰 — 소유 파일 불겹침·전용 DB tmp/parallel/T1·T2·T3 (완료)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "웨이브 1 스폰 완료 — T1·T2·T3 developer-lite 동시 실행. 위임 실측 3회 전부 GLM-5.3-Flash/low 일치(00_delegation_log). 웨이브 2(T4·T5)는 웨이브 1 완료 수신 뒤 (완료)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T1 완료(Developer 보고) — PhoneVerifications::PurgeJob(신설, queue_as :default 기존 관례·retry_on ActiveRecord::Deadlocked·삭제 건수만 info 로그) + PhoneVerification PURGE_AFTER=24.hours·scope :purgeable + recurring.yml production·development에 매일 04:30 KST 등록 + 파기 잡 테스트 3건(25h/23h/방금/consumed 선별·24시간 경계 ±1초·멱등). 전용 DB 3 runs 9 assertions 0 failures·rubocop 3파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T1 완료로 빈 슬롯에 T4 선스폰(웨이브 2) — clients.refused_phone 마이그레이션(신설 1건·전용 개발 DB에만 적용해 schema.rb 갱신)·거부 접수/전파 시 refused_phone 저장·상속 판정을 refused_phone 기준으로. 동시 실행: T2·T3·T4(상한 3). T5는 T2/T3 완료 뒤 스폰 (완료)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T3 1차 완료(Developer 보고) — invoices.yml 헤더에 ERB 상수 블록(ACTIVE_TOKEN_EXPIRES_AT=30일 뒤·EXPIRED_TOKEN_EXPIRES_AT=10일 전) 신설, token_expires_at 8행 중 6행 상대 전환(delta_due_soon·viewed·promised·partially_paid·paid·voided), payment_passes.yml delta_active_pass를 90.days.from_now로 전환. 지정 6파일 139 runs 838 assertions 0 failures. **보류 2행 중 긴급 발견**: delta_issued(token_expires_at 2026-11-30)는 ViewerControllerTest가 travel_to(2026-12-01)로 만료 경계 판정에 쓰고 viewer 시스템 테스트 3파일은 travel 없이 유효 링크로 쓰는 교차 의존 — 2026-11-30부터 시스템 테스트가 실패하는 진짜 폭탄(테스트 코드 수정 필요 — T2 완료 뒤 후속 위임 예정). delta_overdue(2026-10-31)는 travel_to 고정 경계라 고정 유지가 정답. 1차 실행의 IPv6 45자 실패 1건은 T2 작업 중 변경과의 일시적 재결합으로 보고 — 3-S에서 확인"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T2 완료(Developer 보고) — ClientIp.of(request) 신설(CF-Connecting-IP가 단일 IPv4/IPv6 형태일 때만 채택, 쉼표 목록·공백·빈 값·무헤더는 remote_ip 폴백) + 적용처 24곳 전수 교체(viewer 위임·authentication 세션·registrations rate_limit by+감사·profiles destroy 감사·admin sessions 5감사+last_login_ip+새 IP 비교+메일러·admin passwords·sales_reps 5·sales_commissions·sales sessions 4) — app/ 잔존 request.remote_ip 0건. 신설 client_ip_test 5케이스 + admin 로그인 CF 헤더 감사 IP 단언 보강. 지정 10파일 134 runs 1,026 assertions 0 failures·rubocop 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). 관찰: viewer 만료 토큰 2케이스가 T3 픽스처 중간 상태에서 일시 실패(T3의 delta_issued 전환→복귀와 정합)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T2 완료·T3 1차 완료로 T5 스폰(14:09 — 실측 일치), T3 후속 재개(14:10 — delta_issued 폭탄 해소[viewer_controller_test 만료 경계 2곳을 token_expires_at + 1.minute 상대 travel로] + invoices.yml delta_issued를 ACTIVE_TOKEN_EXPIRES_AT로 + 재발 방지 가드 테스트 test/fixtures_no_future_date_test.rb[픽스처 고정 미래 날짜 리터럴 있으면 그날 바로 실패]). 동시 실행: T3후속·T4·T5(상한 3). 오케스트레이터 재확인: T1·T2 영향 테스트 86 runs 0 failures·T2 교체 diff 지시대로 (완료)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T4 완료(Developer 보고) — 마이그레이션 20261126050721_add_refused_phone_to_clients(clients.refused_phone string nullable + 기존 거부 행 방어적 소급 UPDATE, 전용 dev DB에만 적용해 schema.rb 갱신) / register_service: 접수 마킹 update_columns(refused_at:, refused_phone:), 전파 update_all에 refused_phone 포함 / client.rb: 상속 원천을 refused_phone == phone_digits 기준으로 전환·상속 시 refused_phone 기록, refused_phone이 nil인 레거시 행만 현재 번호 폴백(소유 밖 5개 테스트 파일을 건드리지 않고 기존 시나리오 통과용) / 행 단위 refused?·되돌림 없음·화면 문구 불변(clients_controller 무수정). 대상 8파일 224 runs 0 failures·rubocop 6파일 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). 옛 한계 동작 고정 테스트 1건을 올바른 동작으로 교체·정상 행 번호 이동 경계 1건 신설. Developer 우려: nil 폴백 경로 유지 여부(없으면 update_column(:refused_at) 단독 마킹이 한계 부활) — 리뷰 판정 요청"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T5 완료(Developer 보고) — Reminders::SendSchedule 신설(값 객체 — send_at_for ① pending 슬롯 미래 scheduled_at ② user.next_remind_slot(다음 스캔)·next_scan_time, 대시보드 프라이빗 2메서드를 그대로 이전한 단일 출처) / Dashboards::ReminderActionsService는 위임(동작 불변 — 기존 대시보드 테스트 22건 무수정 통과) / PrenoticeService notify_prenotice_targets에 today_send? 필터(steps_due_today 단일 진입점 유지, 실제 발송 예정 시각이 오늘인 키가 하나라도 있을 때만 통보 — 종료 14시·시작 15시·비허용 요일·주말 소급분의 재예약 건을 '오늘 발송 예정'으로 알리지 않음, 템플릿·문구 무변경). 신설 send_schedule_test 8건 + prenotice_service_test 보강 5건(음성·양성 대조). 타깃 스위트 209 runs 0 failures·rubocop 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정). Developer 우려: 09:00 정각 실행과 오늘 09:00 재예약 슬롯의 경합(극단 케이스 오알림 가능성)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T3 후속 완료(Developer 보고) — viewer_controller_test 만료 경계 travel_to 2곳을 invoice.token_expires_at + 1.minute 상대화 / invoices.yml delta_issued.token_expires_at를 ACTIVE_TOKEN_EXPIRES_AT(30일 뒤)로 전환 / 재발 방지 가드 test/fixtures_no_future_date_test.rb 신설(fixtures/*.yml의 ERB 밖 20xx-xx-xx 미래 리터럴 → 실패, 인라인 마커 예외 지원) — 조사: 현재 미래 고정 리터럴 0건. 단위 6파일 100 runs·시스템 4파일 14 runs 0 failures·rubocop 0. **잔존 보고**: test/controllers/app/invoices_controller_test.rb:651-668 '만료 임박·만료 표기' 테스트가 delta_issued 만료 2026-11-30을 정확히 고정 의존(travel 11-24 '만료 임박'·리터럴 문구·travel 12-01 '만료') — 상대값 전환으로 지금 실패(오케스트레이터 재실행에서도 같은 1건 실패 확인: invoices_controller_test:650) → 3-S에서 상대화 위임"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T3 마지막 후속 완료 — invoices_controller_test '만료 임박·만료 표기' 테스트 1건을 픽스처 상대 시각(token_expires_at - 6.days / + 1.minute / - 20.days)과 문구 보간(display_date %Y-%m-%d 확인)으로 교체. 지정 5세트 123 runs 746 assertions 0 failures·rubocop 0. delta_issued 폭탄 근본 해소 + 가드 test/fixtures_no_future_date_test.rb"
-    },
-    {
-      "phase": "3-S",
-      "status": "done",
-      "note": "통합 — recurring.yml YAML 파싱 확인(production·development 양쪽 phone_verifications_purge 등록)·zeitwerk 통과·변경 Ruby 64파일 rubocop 0 offenses(db/schema.rb는 자동 생성·기존 스타일이라 인자 지정 시에만 146건 — bin/ci 대상 아님)·개발 DB 마이그레이션 1회 적용(20261126050721 — add_column + 소급 UPDATE, 스키마 버전 2026_11_26_050721). 통합 테스트 실행 중 (완료)"
-    },
-    {
-      "phase": "3-S",
-      "status": "done",
-      "note": "통합 완료 — 소유권 대조 위반 0(이번 배치 발자국: T1 jobs/phone_verifications·phone_verification.rb·recurring.yml / T2 concerns/client_ip.rb·컨트롤러 9개 / T3 fixtures 2개·viewer_controller_test·invoices_controller_test 1테스트·fixtures_no_future_date_test / T4 마이그레이션 1건·schema.rb·client.rb·register_service.rb / T5 send_schedule.rb·prenotice_service.rb·reminder_actions_service.rb 위임). 통합 테스트(jobs·controllers 전반·models·services·queries·가드) 1,699 runs 10,350 assertions 0 failures(전용 DB tmp/parallel/orch). 관찰: invoices.yml ERB 상수(ACTIVE_TOKEN_EXPIRES_AT 등)가 픽스처 재로드마다 'already initialized constant' 경고 — 리뷰 수정 차례에 지역변수로 교체 예정"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "리뷰 4건 병렬 스폰(reviewer-lite) — R-T2 클라이언트 IP(보안) / R-T4 수신 거부 번호 고정 / R-T5 사전통보 정합+SendSchedule 추출 / R-T1·T3 파기 잡+픽스처·가드 (완료)"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "리뷰어 4개 스폰(14:18) 위임 실측 — reviewer-lite 4회 전부 GLM-5.3-Flash/max 일치. **실측 정정**: 오전의 reviewer-lite thoughtLevel high→max 상향(규약 v4.2.2)은 새 세션 없이 같은 세션의 다음 스폰부터 적용됐다(사전 안내 '새 세션부터'는 틀린 예상 — AGENTS.md 변경 이력·전역 규약 4.2.2 이력 행·프로젝트 사본·메모리를 실측대로 정정, 사본은 바이트 동일 재동기화) (완료)"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T2 리뷰 — APPROVED(B0·C0·W3). 헬퍼 판정 규칙이 Q32·ADMIN-2 문언과 일치·적용처 24곳 diff 전수 대조 1:1·app/ 잔존 request.remote_ip 0건(폴백 본체만)·rate_limit 람바 동일 문맥·시그니처 불변·뷰어 위임 동등(비정상 비어 있지 않은 값은 폴백으로 수렴 — Q32 규격상 개선)·신뢰 경계 성립(CF 엣지 덮어쓰기·운영 직접 경로 없음)·AdminSession은 IP 비교 로직 없어 과거 동일값 잔존 영향 없음. W-1 IPv6 정규식이 느슨(':'·':::'·'1:::2'·'::ffff:1.2.3' 통과, IPV4 '999.999.999.999' 통과) → IPAddr.new 기반 판정 제안 / W-2 admin/tickets_controller.rb:71 ticket_close 감사에 ip 없음(ADMIN-2 유일 누락)·app/subscriptions_controller.rb:50 coupon_redeemed도 ip 없음 / W-3 배포 후 각 관리자 첫 로그인에 신규 IP 알림 1회 발동(기존 last_login_ip가 터널 IP) — 운영 노트 기록 권고. 정적 리뷰"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T5 리뷰 — APPROVED(B0·C0·W2). SendSchedule 추출이 오전 T3 2차 리뷰로 검증된 send_at 규칙을 1:1 이전(nil 가드·>= 경계·14:00:00→내일 경계·SCAN 상수 단일 출처)·대시보드 위임 완전 동작 불변(정렬·5건·*_total·Free 0건, 테스트 파일 무수정 통과)·의존 방향 정합(공개 진입점만)·사전통보 선별이 steps_due_today 위에 필터만 얹음(모집합·멱등·due_soon 경로 불변)·케이스 ①~⑥ 추적에서 거짓 통보 경로 없음·09:00 정각 경합 대책 불요. W-1(테스트 정합성) '전날 재예약 오늘 09시 슬롯 통보' 테스트가 travel_to 09:00:00.000 정각 동률 분기만 증명 — 운영(09:00+ε)에서는 >= 실패로 ② 폴백 → 통보 없음이 지배적(안전 방향) → 09:05 지연 슬롯 케이스 테스트 추가 권고 / W-2(문서) 시작 09시 좁은 창 회원의 재예약 슬롯은 항상 09:00이라 사전통보 잡과 겹쳐 알림톡 사전통보를 구조적으로 거의 받지 못함 — 취소 창은 대시보드 카드(자정~09시)가 제공, PRD REM-11 한 줄 보강 권고(코드 불변). 메모: reminder_actions_service 헤더 11~22행의 규칙 설명 2중화(포인터 있음 — 후속 정리). Tester 중점 제안 6건. 정적 리뷰"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T4 리뷰 — APPROVED(B0·C0·W2). 마이그레이션 적합(add_column 메타데이터 연산·소급 UPDATE는 rollback 시 add_column 자동 되돌림으로 무모순·test DB는 schema:load라 소급이 없어 폴백과 짝)·접수 마킹(update_columns·콜백 우회는 의도)·전파(같은 트랜잭션·전파 행마다 refused_phone 기록)·시나리오 a~d 정합(재접수 시 현재 번호 기준 전파는 채무자가 그 번호로 거부한 것이므로 정당)·레거시 nil 폴백은 유지 권고(운영엔 nil 행 없음·test DB 폴백 의존 — 기술 부채로 기록, 후속 2단계 제거)·first는 PK 오름차순 결정적·불변 확인(refused?·REFUSED 가드·재개 거부·clients_controller의 이번 배치 변경 없음). 지정 3파일 80 runs 0 failures(Reviewer 실행). W-1 보고 불일치 — clients_controller.rb client_saved_notice(+17행)·clients_controller_test(+84행)가 T4 보고서에 없음 → **오케스트레이터 확인: 이 변경은 오전 배치(직전 T2 '등록 안내')의 산출물**로 이번 T4가 아님(위임 로그·01_plan 소유 표와 정합) — T4는 클라이언트 컨트롤러 무수정. W-2 client.rb:118 주석 '= source.refused_phone'이 폴백 경로에서는 부정확(자기 치유 동작은 바람직) → 주석 보정. Tester 중점 제안 4건"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "T1·T3 리뷰 — T1 APPROVED(B0·C0·W0·관찰 2) / T3 APPROVED(B0·C0·W1). T1: purgeable 24h가 모든 창(1분·1시간·30분·5분) 미침해·delete_all 멱등·로그 건수만·queue 관례·recurring.yml 양쪽 블록 최상위 키·04:30 기존 시간대 미중복(운영: job 재기동 후 유효·첫 실행 다음 04:30 KST·purged=N 로그로 확인) / T3: ERB TimeWithZone 보간이 KST 오프셋을 명시해 기존 규칙과 정합·활성 6행이 travel 고정·travel 없는 양쪽에서 항상 유효·패턴 2 위반 0·상대화 3곳 단언 의미 유지·가드 견고·ERB 밖 미래 리터럴 0건. I-1(W): invoices.yml ERB 상수가 재렌더링마다 'already initialized constant' 경고 → notices.yml 선례(`<% now = Time.current %>`)처럼 지역 변수로 전환 권고. 관찰: retry_on Deadlocked는 SQLite에서 사실상 미발동(무해·유지)·가드 O-2(ERB 혼합 줄·슬래시·점 날짜 미탐 — 한계 문서화). Reviewer 실행 4 runs·65 runs 0 failures"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "리뷰 반영 수정 — FIX1(developer-lite, 14:30 스폰): ClientIp를 IPAddr 기반으로 교체+테스트(변형 값 전수)·admin/tickets ticket_close·app/subscriptions coupon_redeemed 감사에 ip 추가+단언·client.rb:118 주석 보정 / FIX2(스폰 예정): invoices.yml ERB 상수 → 지역 변수 (완료)"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "FIX2 완료(Developer 보고) — invoices.yml ERB 헤더의 ACTIVE_TOKEN_EXPIRES_AT·EXPIRED_TOKEN_EXPIRES_AT 상수를 지역 변수(active_token_expires_at·expired_token_expires_at — notices.yml 선례)로 전환, 참조 7곳 교체, 값·의도 불변. 대문자 상수 참조 grep 0건·지정 4파일 115 runs 714 assertions 0 failures·'already initialized constant' 경고 0건 실측. FIX1(IPAddr 교체·감사 IP 2곳·주석) 진행 중"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "FIX1 완료(Developer 보고) — client_ip.rb를 IPAddr 기반으로 교체(require ipaddr·IPAddr.new 성공 시 원문 헤더 그대로 반환·그 외 remote_ip 폴백), client_ip_test에 실측표 고정(음성 6종 폴백·양성 5종 채택) — 조정 1건: zone id(fe80::1%eth0)은 이 Ruby의 IPAddr이 유효로 파싱해 채택으로 고정 / admin/tickets_controller ticket_close·app/subscriptions_controller coupon_redeemed 감사에 ip: ClientIp.of(request) 추가 + CF 헤더를 실은 감사 IP 단언 테스트 각 1건(쿠폰 경로는 포트원 스텁 내) / client.rb:117-119 주석 보정(코드 불변). 소유 5파일 61 runs·ClientIp 경유 회귀 40 runs 0 failures·rubocop 0·zeitwerk 통과(Developer 보고 — 오케스트레이터 재확인 예정)"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "Phase 7 Tester 스폰 예정(tester-lite) — 리뷰 Tester 중점 제안 반영: T5 사전통보(09:05 지연 슬롯·정각 경합·두 스텝 갈라짐·시작 10시 회원·due_soon 병행·대시보드↔사전통보 동치) / T2 클라이언트 IP(rate limit 버킷 분리·새 IP 감지 CF 경로·ViewEvent.ip 경계) / T4 재접수·번호 이동·폴백 센서·전파 행 발송 가드·고지 문구 / T1·T3 회귀 확인 (완료)"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "Tester B(T2·T1·T3분) 완료 — 신규 5건·보강 5건 전부 통과, 코드 버그 없음. T2: registrations_ip_rate_limit_test 신설(CF 헤더 IP별 rate limit 버킷 분리 20회 429→다른 헤더 통과·헤더 없으면 remote_ip 버킷) / admin sessions CF 헤더 새 IP → new_ip_login 감사(ip=헤더)·AdminMailer.new_login 인자·last_login_ip 갱신·재로그인 무통보 / viewer ViewEvent.ip IPv6 채택·쉼표 목록·':'·999.999.999.999 → REMOTE_ADDR 수렴 / FIX1 감사 ip 단언 통과 확인. T1: perform 뒤 방금·consumed 행 유지→consumed_recently 통과 / recurring_registration_test 신설(양쪽 블록 등록 대조) / 가입 플로우 회귀 14 runs. T3: viewer 4파일·invoices_controller·invoice_test·가드 145 runs 935 assertions 0 failures·already initialized constant 경고 0건. rubocop 0·외부 API 실호출 없음. 스캔(보고 전용): 컨트롤러 감사 호출은 전부 ip 보유, Service 계층 12곳(payments/record_service·admins/member_admin_service·role_service·account_purge_service·orders/refund_service)은 ip 없음 — 후속 후보(결함 아님). Tester A(T5·T4분) 진행 중"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "Tester A(T5·T4분) 완료 — 신규 12건 전부 통과(253 runs 1,392 assertions 0 failures·rubocop 0·솔라피 실호출 0), 앱 결함 없음. T5 prenotice_service_test 8건: 09:05 실행+오늘 09:00 pending 슬롯 → 통보 0건(리뷰 W-1)·sent 선점 → 0·due 키가 내일 슬롯 → 0/due_keys 밖 키 슬롯 무영향 → 1·시작 10시·종료 14시 회원의 10:00 슬롯 → 통보·noti_due_soon 병행 회귀 2건·대시보드↔사전통보 동치 3창. T4 5건: 번호 이동 거부 행 재접수(R 불변·현재 번호만 전파·A 행 무영향)·전파 거래처의 다른 청구 REFUSED skip 이력(P4)·레거시 단독 마킹 행의 폴백 상속+자기 치유(폴백 제거 시 깨지는 센서)·1순위 경로 상속 등록 고지 문구·전파 직후 배지·재개 버튼. 확인된 현재 동작: 한 청구의 steps_due_today에 사전통보 키 2개가 같은 날 도래하는 조합은 구조적으로 불가능(키 간격 6일 vs 소급 창) — '두 스텝 갈라짐' 제안은 키 격리 단언으로 대체"
-    },
-    {
-      "phase": "7-S",
-      "status": "done",
-      "note": "통합 게이트 시작 — bin/ci(rubocop·bundler-audit·importmap audit·brakeman·전체 테스트) + 시스템 테스트 전체 (완료)"
-    },
-    {
-      "phase": "7-S",
-      "status": "done",
-      "note": "bin/ci 통과(CI_EXIT=0, 39.6초) — rubocop 454파일 0 offenses·젬 취약점 0·importmap 취약점 0·Brakeman 경고 0·전체 테스트 1,885 runs 11,928 assertions 0 failures(이번 배치 전 1,835 → +50)·시드 통과·상수 재정의 경고 0건. 시스템 테스트 전체 23 runs 189 assertions 0 failures(12-01부터 실패할 예정이던 viewer 시스템 테스트 포함 — 픽스처 상대값 전환으로 통과)"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "실행 검증(오케스트레이터 직접) — 개발 서버(3018): / /terms /privacy /blog /session/new 200, /app·/app/profile/edit·/app/invoices/new·/app/clients 비로그인 302 → 로그인, /b/가짜토큰 404(VIEW-6), CF 헤더 요청 200, 비로그인 DELETE /app/profile 422(CSRF), 로그 오류 0. 개발 DB runner sanity: ClientIp 헤더 있음/없음 동작·refused_phone 컬럼 존재·거부 행 중 refused_phone 누락 0·SendSchedule.next_scan_time = 내일 14:00(KST)·recurring.yml dev 엔트리 확인. 운영 잡 컨테이너는 `cmd: bin/jobs`(Solid Queue 전체 — 반복 스케줄 포함)라 새 잡은 배포(잡 재기동) 때 등록된다"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "마무리 — 체크리스트 재생성(1,885)·AGENTS.md 진행 상황·08_run_report·02_prd_update 보강·메모리·progress 리셋·완료 보고 (완료)"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "완료 보고·정리 — LAUNCH_TEST_SCENARIOS.md G-03 변경 안내·LAUNCH_TEST_CHECKLIST.md 재생성(371항목·테스트 1,885)·AGENTS.md(규칙 색인 4행·구현 진행 상황·예정·운영 노트 5건)·PRD(REM-11 보강 포함 v0.51)·02_prd_update 보강·08_run_report.md 작성·메모리 갱신(신규 followups-batch-lite-run·날짜 폭탄 4번째 패턴·하네스 실측 정정). 위임 실측 스폰 14회 전부 프로필 일치(reviewer-lite는 max — 오전 상향이 같은 세션부터 적용). 리뷰 4건 APPROVED. 최종 검증: bin/ci 1,885 runs 0 failures·시스템 23 runs 0 failures. 미커밋 — 커밋·배포는 사용자 요청 시"
-    },
-    {
-      "phase": 0,
-      "status": "done",
-      "note": "병렬 배치(절약) 시작 — 사용자가 남은 후속의 판단을 위임('알아서 판단해서 진행') + '운영 서버 계정은 100% 테스트 계정, 관련 정보는 다 삭제해도 됨'. main d658c78 + 미커밋(오전·오후 배치·문서) 위에 쌓음. 직전(오후) 배치 산출물을 _workspace_prev/로 회전하되 아직 미커밋인 오전 배치 산출물은 _workspace_prev/_20261126_am_withdrawal/으로 보존(기존 1세대 로테이션은 미커밋 산출물을 잃게 됨). 사실 조사: 서비스 계층 감사 호출 중 ip 없는 곳 12곳(payment 1·role 5·account_purge 1·member_admin 2·refund 3 — 컨트롤러 계층은 전부 ip 보유), 단독 마킹 update_column(:refused_at) 테스트 약 28곳/12파일, 두 삭제 경로(회원 탈퇴·관리자 계정 삭제)가 모두 user.destroy! 사용, orders 컬럼(user_id·product·amount·status·pg_order_id·pg_payment_id·pg_billing_key·paid_at·metadata·refunded_at·refund_reason·item_type), User의 has_many :orders dependent: :destroy 선언 순서(콜백 prepend 필요). 사용자 발언으로 해소: 약관 시행일 결정(운영 계정 전부 테스트 → 당일 시행 유지). 운영 테스트 계정 삭제는 지금 실행하지 않음(런칭 테스트가 기존 Plus 계정을 U1-C로 사용·되돌릴 수 없는 삭제 — 정리 단계에서 실행 권장)"
-    },
-    {
-      "phase": "1-P",
-      "status": "done",
-      "note": "1-P 판단·분해 — T1 감사 IP 서비스 계층 / T2 수신 거부 레거시 폴백 제거 / T3 탈퇴·계정 삭제 시 결제 기록 비식별 보관 5년(결정 필요 ② 구현 — 마이그레이션 1건) / T4 기술 부채(픽스처 가드 강화·주석 정리). 뺀 것: 전날 사전통보(알림톡 템플릿 변경·검수 필요), 대시보드 쿼리 최적화(영향 작고 심장부 리스크), 티켓 3년 보존(비식별화 설계 필요·법무), 운영 테스트 계정 삭제(런칭 테스트 뒤). 3조건 충족(T1·T3이 계정 삭제 경로를 함께 다루지만 T1은 서비스 인자·T3은 User 콜백으로 파일 불겹침). 01_plan.md 작성"
-    },
-    {
-      "phase": "gate",
-      "status": "approved",
-      "note": "AskUserQuestion multiSelect — 사용자가 T1~T4 전부 선택(2026-11-26 15:11). 이후 재승인 없이 진행"
-    },
-    {
-      "phase": 2,
-      "status": "done",
-      "note": "PRD v0.52 — AUTH-1.5 결제 기록 비식별 보관 구현 확정(두 삭제 경로 공통·User 콜백·탈퇴 시각부터 5년·관리 화면 없음·티켓 기록 3년 보존은 미구현 한계로 추가) / ADMIN-3 ④ 보존 추가 / ADMIN-2 서비스 계층 감사 기록도 ip / VIEW-7 레거시 폴백 제거 / 결정 기록 Q33. 사용자 발언으로 약관 시행일 결정 해소(운영 계정 전부 테스트 — 당일 시행 유지·문서 반영은 Phase 9). 02_prd_update.md 작성"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "웨이브 1 — T1(서비스 계층 감사 IP)·T2(폴백 제거+헬퍼)·T3(결제 기록 비식별 보관·마이그레이션 1건) developer-lite 동시 스폰. T4(가드 강화·주석 정리)는 첫 슬롯이 비면 스폰 (완료)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T1 완료(Developer 보고) — 서비스 5개 진입점에 선택 인자 ip: nil 추가(Payments::RecordService / Admins::RoleService create_admin!·change_role!·unlock!·record_denied! / Admins::MemberAdminService toggle_suspension!·change_plan! / Admins::AccountPurgeService.call / Orders::RefundService.new)·서비스 내 감사 호출 12곳 전부 ip 전달(awk 전수 1+2+5+1+3)·호출 컨트롤러 5개에 ip: ClientIp.of(request). 신규 테스트 11건(서비스 9·컨트롤러 2 — CF 헤더 → 회원 정지·환불 감사 ip, 환불은 포트원 스텁). 서비스 3디렉터리 107 runs 0 failures·rubocop 19파일 0·zeitwerk 통과(Developer 보고). Developer 관찰: invoices_controller_test '만료 임박' 1건이 자기 실행에서 실패 — 오후 배치에서 이미 상대 travel로 고쳐진 테스트(직후 bin/ci 1,885건 통과)이므로 T2의 동시 편집 중 상태일 가능성 → 3-S에서 오케스트레이터가 재실행해 판정"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T1 완료로 빈 슬롯에 T4(픽스처 가드 강화·대시보드 서비스 주석 정리) 스폰. 동시 실행: T2·T3·T4 (완료)"
-    },
-    {
-      "phase": "4",
-      "status": "done",
-      "note": "T1 재확인(오케스트레이터) — diff 지시대로·서비스 계층 감사 호출 중 ip 없는 곳 0건(멀티라인 인지)·서비스 3디렉터리 107 runs 0 failures. T4 스폰(15:24 — 실측 일치). 동시 실행 T2·T3·T4"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T4 완료(Developer 보고) — fixtures_no_future_date_test: ERB 태그 부분만 제거한 나머지 텍스트를 검사(text_outside_erb — ERB 혼합 줄의 고정 날짜 탐지, 여러 줄 블록 추적 유지) + DATE_LITERAL_PATTERN에 점·슬래시 구분자·월 01~12/일 01~31 범위 제한(계좌번호·전화번호·BD-20260901-001 오탐 없음 — 실측) + 판정 로직을 private future_date_literals(text)로 분리해 가드 동작 6건 고정 + 픽스처 전수 검사 통과(고정 미래 날짜 0건) / reminder_actions_service 헤더 ①② 규칙 13줄을 SendSchedule 포인터 4줄로 축소(코드 변경 0). 지정 3경로 47 runs 216 assertions 0 failures·rubocop 2파일 0(Developer 보고 — 오케스트레이터 재확인 예정). 남은 실행: T2·T3"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "T1 리뷰 스폰(15:27 — reviewer-lite GLM-5.3-Flash/max 실측 일치). T4 재확인: 가드 판정 로직 리딩·reminder_actions_service 비주석 변경 0건·47 runs 0 failures. T2·T3 Developer 진행 중 — 완료 뒤 각각 리뷰 스폰(T2+T4 합산 리뷰, T3 단독) (완료)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T2 완료(Developer 보고) — client.rb 상속 원천을 refused_phone 단일 기준으로(폴백 제거)·test/test_helpers/refusal_test_helper.rb 신설(mark_refused — refused_at+refused_phone 동시 기록)·소유 9파일 단독 마킹 26건 교체·센서 테스트 반전('단독 마킹 행은 상속 원천이 아니다'). 소유 8파일 219 runs·서비스 134 runs 0 failures·rubocop 0·zeitwerk 통과(Developer 보고). **사고 보고**: 교체 작업 중 `git show HEAD:` 원본 덮어쓰기 실수로 미커밋 상태인 오전·오후 배치의 테스트 추가분이 삭제됨 — todays_sends_query_test.rb(untracked·전소 → '형제 테스트 관례로 전체 재작성'), clients_controller_test·invoices_controller_test·clients_reminders_test·invoices_reminders_test의 Q30 테스트가 작업 중 캡처한 덤프로 복원('캡처에 없던 꼬리 단언은 형제 테스트 문언으로 재구성'). 오케스트레이터가 피해 범위 조사·원본 대조 시작. 추가: 폴백 제거로 소유 밖 2파일(send_service_test:353·issue_service_test:254)이 실패 → 후속 위임 예정. T1이 관찰한 invoices_controller_test '만료 임박' 실패은 T2의 HEAD 덮어쓰기가 원인(픽스처 변경 탓이 아님)"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "T3 완료(Developer 보고) — 마이그레이션 20261126090000_create_withdrawn_payment_records(컬럼 화이트리스트·pg_order_id 유니크·withdrawn_at not null — 전용 dev DB에만 적용해 schema.rb 갱신) / WithdrawnPaymentRecord(RETENTION=5.years·scope :expired·self.archive!(user) — 전체 상태 복사·이미 보관된 pg_order_id 제외 후 insert_all) / User before_destroy :archive_payment_records, prepend: true / WithdrawnPaymentRecords::PurgeJob + recurring.yml 양쪽 04:35 KST / 테스트 모델 7·잡 4·recurring 대조 1·탈퇴 서비스 보관 단언. 전용 DB 27 runs 237 assertions 0 failures·rubocop 0·zeitwerk 통과(Developer 보고 — 재확인 예정). Developer 주의: 전용 test.sqlite3에 runner 잔여 행 오염이 있어 파일 재생성으로 해소(runner 사용은 전용 dev DB 마이그레이션만 허용된 것이었음 — 규칙 위반 관찰, 외부 호출 가드 내) / assert_equal(nil, nil)이 힌트 예외로 실패 처리돼 nil 분기로 작성"
-    },
-    {
-      "phase": "3-S",
-      "status": "done",
-      "note": "통합 전 사고 조사 — T2 Developer의 `git show HEAD:` 덮어쓰기 피해 범위 확인 중. ZCode 아티팩트(~/.zcode/cli/artifacts — workspace_file_before_change 스냅샷 10,503건·1,898경로)를 색인해 덮어쓰기 전 원본 복구 가능성 확인. 작업 트리 전체 백업을 tmp/backups/worktree-20261126-1532.tar.gz(git-ignored)로 확보 (완료)"
-    },
-    {
-      "phase": "3-S",
-      "status": "done",
-      "note": "사고 조사·복구 완료(오케스트레이터 직접 — 기계적 복원). ZCode 아티팩트 workspace_file_before_change 스냅샷에서 덮어쓰기 전 원본 재구성(패치 적용 불일치 0): 피해 5개 파일 전부 확인 — T2의 첫 Edit이 본 길이가 원본과 다름(clients_controller_test 13352 vs 18164·invoices_controller_test 23294 vs 28596·clients_reminders_test 2651 vs 3766·invoices_reminders_test 31078 vs 33085·todays_sends_query_test 삭제 후 재작성). T2 복원분과 대조한 실제 손실: invoices_controller_test — 오후 배치가 고친 '만료 임박' 상대 travel 테스트가 고정 날짜로 되돌아감(T1·T2가 본 실패의 원인)·include ActiveJob::TestHelper 삭제·테스트명 변경 / invoices_reminders_test — 상속 거부 청구 테스트의 배너 단언 2개·재개/재시작 요청 뒤 상태 불변 단언 4개 삭제 / clients_controller_test — 1순위 상속 테스트의 리다이렉트·refused_phone·목록 배지 단언 삭제 / clients_reminders_test — 단언 2개 삭제. 복구: 원본+T2 의도 교체(mark_refused 17곳) 판으로 4개 파일 복원(기계적 복사)·T2의 주석 갱신 1곳은 유지 → 관련 9묶음 226 runs 1,328 assertions 0 failures. 그 밖 T2가 sed로 고친 4파일(invoice_test·viewer_refusal_test 2종·app_invoice_reminders_test)은 원본+의도 교체와 바이트 동일. todays_sends_query_test.rb는 오후 배치의 마지막 수정분이 Edit 밖(도구 미기록)이라 스냅샷에 없어 T2의 재작성본(10테스트)을 유지 — Phase 7 Tester가 쿼리 명세 대비 커버리지 점검. **오케스트레이터 자체 실수**: 복구 스크립트가 재구성 원본을 임시 폴더가 아닌 실제 경로에 써서 5파일이 원본 상태로 바뀜(약 5분) → 사고 직전 백업(tmp/backups/worktree-20261126-1532.tar.gz)에서 T2 상태로 복원(바이트 동일 확인) 후 의도된 복원만 다시 적용. 잃은 것 없음. 교훈: 복구 스크립트 출력 경로 단언 추가·Developer 지시서에 'git show/checkout으로 파일 쓰기 금지' 명시·장기 배치 전 작업 트리 백업"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "T1 리뷰 — APPROVED(B0·C0·W1). 서비스 계층 감사 호출 13/13 ip 전달(T1 12곳+withdrawal 기존 1)·RoleService는 호출마다 새 인스턴스(내부 denial→record_denial까지 @ip 상속)·RefundService 3경로·AccountPurgeService 온전 전달·하위 호환(무인자 호출처 전수 무변경)·컨트롤러 5곳 ip: ClientIp.of(request)·액션 10줄 초과 없음·규약 §4.2 충족·테스트 5스위트 ip 값 비교+컨트롤러 CF 헤더 2건(스텁 내). W-1 member_admin_service_test에 'ip 미전달 → nil' 호환 테스트 없음 → Tester. 관찰(귀속 확인 요청): 픽스처 상대값화·C-1/X-1 수정이 T1 소유 밖 파일에 있다 → 오케스트레이터 확인: 오후·오전 배치 산출물(T1 아님). Reviewer 실행 73 runs·34 runs 0 failures"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "T2 후속(소유 밖 2줄 mark_refused 교체 — T2 Developer 재개, git 쓰기 금지 지시) 진행 중 / 리뷰 R-T2+T4·R-T3 스폰 예정 (완료)"
-    },
-    {
-      "phase": "6",
-      "status": "done",
-      "note": "T2 후속 완료 — 소유 밖 2곳(send_service_test:353·issue_service_test:254) mark_refused 1줄씩 교체(행 단위 판정만 쓰는 336·235는 유지). 두 파일 65 runs 398 assertions 0 failures·rubocop 0(Developer 보고). 지시대로 git 쓰기 없음·Edit만 사용"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "리뷰 2건 스폰 — R-T3(결제 기록 비식별 보관: 콜백 prepend 확실성·비식별성 화이트리스트·PG 번호 역조회 가능성·멱등·파기·방침 정합) / R-T2+T4(폴백 제거·헬퍼·복원 4파일 교체분·todays_sends_query_test 재작성본의 명세 대비 커버리지·가드 강화·주석 정리) (완료)"
-    },
-    {
-      "phase": "3-S",
-      "status": "done",
-      "note": "통합 완료 — 배치 편집 경로 39개 전부 단일 태스크 소유(동시 수정 0)·15:33 백업 대비 변경 = 복원 4파일·T2 후속 2파일·보고서·progress 뿐(T3 코드는 백업 시점에 완성)·개발 DB 마이그레이션 1회(withdrawn_payment_records — 스키마 버전 2026_11_26_090000)·recurring.yml 파기 잡 production·development 등록 확인·변경 Ruby 99파일 rubocop 0 offenses·zeitwerk 통과·app 전체 감사 호출 중 ip 없는 곳 0건·T3+T2후속 92 runs 635 assertions 0 failures"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "T2·T4 리뷰 — 모두 APPROVED(T2 B0·C0·W1 / T4 B0·C0·W1). T2: 폴백 제거 정합(refused_phone 단일 기준·nil 거부 행은 자기 행만 차단)·운영 nil 행 부재 전제 성립(refused_at 쓰기 경로 3곳+소급 마이그레이션 전부 두 컬럼 동시)·되돌림 없음·행 단위 가드·전파 불변·헬퍼는 on_load(:active_support_test_case) include로 전역 사용 가능·복원 4파일의 mark_refused 17곳 전수 대조 정확·센서 테스트 반전 정확·todays_sends_query_test 재작성본은 쿼리 명세와 일치(빠진 경계는 Tester 제안: promised_on −4·+1·this_week kind·링크 만료 제외·시퀀스 종결 제외). T4: text_outside_erb 견고·DATE_LITERAL_PATTERN 오탐 전수 불매치·가드 자체 단언 6건 타당·주석 축소분 포인터 정확. W-1(T2) client_test.rb에 파일 로컬 mark_refused!가 전역 헬퍼와 이중 존재 → 통일 / W-2(T4) 불가능 날짜 리터럴(2026-02-30 등)에서 Date.parse가 예외를 던져 가드가 보고 대신 크래시 → rescue 처리. 정적 리뷰"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "T3 리뷰 — APPROVED(B0·C0·W3). A 콜백 확실성 모두 PASS(prepend 선두 실행·두 삭제 경로 모두 user.destroy!·User.delete/delete_all 우회 경로 전수 없음·같은 트랜잭션·롤백 테스트 실측) / B 비식별성 PASS(컬럼 화이트리스트 실측·pg_order_id는 서버 채번 UUID라 회원 식별자 없음·문자열 값 전수 스캔·남은 역조회 경로는 PG 운영자뿐 — 방침 §3과 모순 없음·법률 자문 아님) / C 멱등·enum·파기·마이그레이션 PASS. W-1 모델·마이그레이션 주석의 'read_attribute로 정수값을 직접 복사'가 사실과 다름(Rails 8.1 EnumType#cast는 라벨 문자열을 돌려주고 insert_all이 보관 모델의 매핑으로 같은 정수로 직렬화 — 동작은 정확) → 주석 교정 / W-2 관리자 계정 삭제 경로의 보관이 테스트되지 않음 → account_purge_service_test에 단언 추가 / W-3 탈퇴 화면에 '법정 보존 사본이 남는다'는 안내가 없음(방침과 모순은 아니나 투명성 공백) → 안내 1줄 보강. Reviewer 실행 27 runs 0 failures. 4건 리뷰 모두 APPROVED(B0·C0·W6)"
-    },
-    {
-      "phase": "6",
-      "status": "done",
-      "note": "FIX3 스폰 예정(developer-lite) — T2 W-1 client_test 로컬 mark_refused! → 전역 헬퍼 통일 / T4 W-2 가드의 Date.parse rescue(불가능 날짜)+자체 테스트 / T3 W-1 주석 교정 / T3 W-2 관리자 계정 삭제 경로 보관 단언 / T3 W-3 탈퇴 화면 보존 안내 1줄+단언 / 모델 테스트 ⑥ 이름 정정 (완료)"
-    },
-    {
-      "phase": "6",
-      "status": "done",
-      "note": "FIX3 스폰(15:54 — 실측 일치): client_test 로컬 mark_refused! → 전역 헬퍼 / 가드 Date.parse 실패를 오탐 보고로+자체 테스트 / 모델·마이그레이션 enum 주석 교정 / 모델 테스트 ⑥ 이름 / account_purge_service_test 보관 단언 / profiles/edit.html.erb 보존 안내 1줄+단언. 지시서에 'git으로 워크트리 파일을 쓰지 않는다·수정은 Edit/Write만' 명시. 동시 실행: Tester(쿼리 경계 5건·감사 IP E2E — 파일 불겹침) (완료)"
-    },
-    {
-      "phase": "7",
-      "status": "done",
-      "note": "Tester 스폰(15:55 — 실측 일치) — A: todays_sends_query_test 빠진 경계(promised_on −4·+1·this_week kind·링크 만료 제외·시퀀스 종결 제외) / B: T1 W-1 member_admin nil 호환·컨트롤러 CF 헤더 E2E(admins 생성·역할·잠금 해제 / require_owner 거부 / 과다입금)·RoleService 내부 denial 경로·환불 실패 감사 ip·ip 없는 감사 호출 전수 스캔 (완료)"
-    },
-    {
-      "phase": "6",
-      "status": "done",
-      "note": "FIX3 완료(Developer 보고) — T2 W-1: client_test 로컬 mark_refused! 정의 삭제·9곳 전역 헬퍼로 교체(기본 시각 의존 3곳은 at: 명시) / T4 W-2: 가드가 Date.parse 실패(존재하지 않는 날짜)를 예외 대신 오판자로 보고+자체 테스트 1건 / T3 W-1: 모델·마이그레이션 주석을 실제 메커니즘으로 교정(코드 무변경) / 관찰 ③: 테스트 ⑥ 이름 '4년 1일 전' / T3 W-2: account_purge_service_test에 paid 주문 직접 생성 → 삭제 뒤 주문 0건·WithdrawnPaymentRecord 1건 단언 / T3 W-3: 탈퇴 안내에 '결제 기록은 관계 법령에 따라 회원과 연결되지 않는 형태로 5년간 보관됩니다 (개인정보처리방침 §3).' 1줄+컨트롤러 단언. 전용 DB 95 runs 691 assertions 0 failures·rubocop 7파일 0·git 쓰기 명령 미사용(Developer 보고 — 재확인 예정)"
-    },
-    {
-      "phase": "4",
-      "status": "done",
-      "note": "FIX3 재확인(오케스트레이터) — 15:33 백업 대비 변경이 FIX3 소유 파일+Tester 진행 파일+문서뿐·모델·마이그레이션 비주석 변경 0건·`mark_refused!` 0건·FIX3 대상 100 runs 715 assertions 0 failures·변경 Ruby 101파일 rubocop 0 offenses"
-    },
-    {
-      "phase": "2-하네스",
-      "status": "done",
-      "note": "하네스 규약 v4.2.3 동기화(사고 계기) — 병렬 fan-out 위임 제약에 '워크트리 되돌림 금지' 행 추가: 전역 규약 §6.14.5 제약 표·버전·이력 행 / 프로젝트 사본 바이트 동일 / 전역 harness 스킬 §3.5 / 프로젝트 오케스트레이터 스킬 §6.14(현행 규약 참조 v4.2.3) / AGENTS.md 변경 이력·운영 노트. AGENTS.md 규칙 색인(AUTH·ADMIN·VIEW)·예정·운영 노트 3건(결제 기록 비식별 보존 운영·서브에이전트 지시서 git 금지·백업)도 갱신"
-    },
-    {
-      "phase": "7",
-      "status": "done",
-      "note": "Tester 완료 — 신규 13건 전부 통과(196 runs 1,142 assertions 0 failures·rubocop 7파일 0·외부 API 실호출 0), 앱 코드·픽스처 무수정, 앱 결함 없음. A: todays_sends_query_test 빠진 경계 5건(promised_on 오늘−4·오늘+1 포함 경계 / this_week kind 후보 / 링크 만료 제외 / 시퀀스 종결 제외 — 후보 Relation 설계 유지). B: 감사 IP 8건(T1 W-1 member_admin ip 미지달 → nil 호환 / 컨트롤러 CF 헤더 E2E 3건 — admins 생성·역할·잠금 해제 / staff 환불 시도 → require_owner 거부 admin_console_denied / 과다입금 payment_over_recorded / RoleService 내부 denial 2건 — admin_role_denied·admin_unlock_denied·admin_create_denied / 환불 확정 실패 order_refund_failed). 전수 스캔: app 전체 AuditLogs::RecordService.call 30곳 중 ip 누락 0건. 1차 실행의 테스트 오류 2건(Promise 과거 약속일 검증·this_week 서버 산정 약속일)은 테스트 수정으로 해소"
-    },
-    {
-      "phase": "7-S",
-      "status": "done",
-      "note": "통합 게이트 시작 — bin/ci + 시스템 테스트 전체 (완료)"
-    },
-    {
-      "phase": "7-S",
-      "status": "done",
-      "note": "bin/ci 통과(CI_EXIT=0, 1분 33초) — rubocop 461파일 0 offenses·젬 취약점 0·importmap 취약점 0·Brakeman 경고 0·전체 테스트 1,927 runs 12,109 assertions 0 failures(이번 배치 전 1,885 → +42)·상수 재정의 경고 0·시드 통과. 시스템 테스트 전체 23 runs 189 assertions 0 failures(새 헬퍼 mark_refused가 시스템 테스트에서도 로드됨 — viewer_refusal·app_invoice_reminders 포함)"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "실행 검증(오케스트레이터 직접) — runner sanity(개발 DB 읽기 전용): User 파괴 콜백 순서 첫 번째가 :archive_payment_records(연관 dependent 콜백보다 앞 — prepend 확인)·withdrawn_payment_records 컬럼 화이트리스트 실측(회원 식별자·빌링키·metadata 없음)·RETENTION 5 years·파기 잡 클래스 로드·ClientIp 동작. 개발 서버(3019): / /terms /privacy /blog /session/new /admin/session/new 200, /app·/app/profile/edit·/app/invoices/new·/app/clients 비로그인 302 → 로그인, /b/가짜토큰 404, 비로그인 DELETE /app/profile 422(CSRF), CF 헤더 요청 정상, 로그 오류 0(/app/payments는 라우트가 아닌 내 오타 URL — 실제 결제 라우트는 /app/invoices/:invoice_id/payments). 체크리스트 재생성(테스트 1,927건·371항목)"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "마무리 — AGENTS.md 진행 상황·08_run_report·메모리·progress 리셋·완료 보고 (완료)"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "완료 보고·정리 — AGENTS.md(규칙 색인 3행·구현 진행 상황·결정 2건 해소 표기·예정·운영 노트 3건·하네스 변경 이력 v4.2.3)·PRD v0.52·08_run_report.md(사고 보고 포함)·런칭 체크리스트 재생성(371항목·테스트 1,927)·메모리 갱신(사고 2건 교훈·스냅샷 복구법·하네스 v4.2.3·이번 배치). 위임 실측 스폰 10회 전부 프로필 일치. 리뷰 4건 APPROVED. 최종 검증: bin/ci 1,927 runs 0 failures·시스템 23 runs 0 failures. 운영 테스트 계정 삭제는 실행하지 않음(런칭 테스트에서 사용·되돌릴 수 없음). 미커밋 — 커밋·배포는 사용자 요청 시"
-    },
-    {
-      "phase": "2-하네스",
-      "status": "done",
-      "note": "사용자 요청으로 reviewer-lite thoughtLevel을 max→high로 복귀(규약 v4.2.4) — 프로필·전역 규약·전역 스킬·프로젝트 사본·AGENTS.md 동기화. 적용 확인: 읽기 전용 reviewer-lite 스폰 2회(런타임 리로드 16:14:22 직후·약 3분 뒤) 모두 여전히 effort=max → 이미 스폰된 유형은 현재 세션에서 바뀌지 않음(새 세션 필요). 오전 기록의 '같은 세션 다음 스폰부터 적용'은 오판이었음을 확정 — 규약 4.2.2 이력 행·AGENTS.md·위임 로그·메모리를 정정 (2026-11-26T16:19:25+09:00)"
-    },
-    {
-      "phase": 0,
-      "status": "done",
-      "note": "새 작업(절약 모드·Full) — main ddb2f38, 미커밋은 LAUNCH_TEST_CHECKLIST.md(오늘 테스트 기록·문서)만으로 이번 변경에 포함하지 않음(tmp/backups 백업). 직전 배치 산출물을 _workspace_prev/로 회전. 운영 실측: 15:44 휴대폰 카드 등록이 billingKey로 리디렉션됐는데 콜백이 billingIssueToken만 읽어 저장 못함(§7 52). 외부 사실 원문 확인 — SDK 스키마(billingKey 기본·billingIssueToken은 수동 승인 시)·SDK 번들 리디렉션 조립(성공 billingKey·실패 code/message/pgCode/pgMessage)·OpenAPI(GET /billing-keys/{{billingKey}}·POST /billing-keys/confirm)·실제 응답 실측(15:44 키로 읽기 전용 조회: channelGroup 없음·channels[0].type LIVE·key==채널 키·customer.id 일치·status ISSUED). 01_plan.md 작성 ({now[:16]})"
-    },
-    {
-      "phase": "gate",
-      "status": "approved",
-      "note": "AskUserQuestion — 사용자가 '승인 — 계속 진행' 선택(2026-12-01T15:59). 이후 재승인 없이 Full 파이프라인 진행(절약 모드)"
-    },
-    {
-      "phase": 1,
-      "status": "done",
-      "note": "01_plan.md — 설계(토큰 우선·billingKey 경로·PortOne::BillingKeyVerifier 신설·get_billing_key·JS 폴백·실패 문구 중립화)·대상 파일·테스트 시나리오·리스크·범위 밖. 외부 사실은 원문·실측으로만 적음"
-    },
-    {
-      "phase": 2,
-      "status": "done",
-      "note": "PRD v0.53(PLAN-5에 카드 등록 결과 확정 구현 확정 문단 + KG이니시스 PC 공동인증서 알려진 제약·최종 갱신 2026-12-01), AGENTS.md 규칙 색인 PLAN 행, 02_prd_update.md 작성"
-    },
-    {
-      "phase": 3,
-      "status": "done",
-      "note": "badeuldon-developer-lite 스폰(구현 1차) — 위임 실측 GLM-5.3-Flash/low 일치(00_delegation_log.md #1)"
-    },
-    {
-      "phase": 3,
-      "status": "done",
-      "note": "badeuldon-developer-lite 완료(Developer 보고) — BillingKeyVerifier 신설(6조건·channelGroup·status 미사용), ClientService#get_billing_key, UpgradeService#register_card(토큰 우선 키 확정·검증 뒤 activate!·VerificationError/ApiError→UpgradeError·로그에 사유·회원 id만), 컨트롤러 3형태 수용, JS 폴백 billingIssueToken 우선→billingKey·문구, 뷰 주석. 테스트 7파일(fake에 실측 형태 빌더·자동 보강 없는 get_billing_key 대역) — 변경 6파일 81 runs 0 failures·rubocop 413파일 0·zeitwerk OK(Developer 보고 — 오케스트레이터가 Phase 4에서 재확인). 조정 2건: verify!에 billing_key 인자(⑥ 대조용)·토큰 우선 판정은 삼항으로. 우려: 테스트 채널의 channels[].type==TEST 미실측"
-    },
-    {
-      "phase": 4,
-      "status": "done",
-      "note": "오케스트레이터 직접 재확인 — 변경 범위가 계획 파일 목록과 일치(앱 6·테스트 7)·서브에이전트 금지 파일 무변경·소스 diff 리딩(토큰 우선 키 확정→조회 검증→activate!, VerificationError/ApiError→UpgradeError, 로그는 사유·회원 id만, JS 폴백·문구, 뷰 주석) 지시대로. rubocop 변경 11파일 0 offenses·zeitwerk 통과·변경 테스트 8파일 93 runs 632 assertions 0 failures(importmap 가드 포함). 플래시는 <%= alert %> 이스케이프 확인. 리뷰에 넘긴 의심점: A customer nil==nil 통과 · B 예외 detail에 채널 키 값 · C 쿼리 message 반영(길이) · D NEEDS_CONFIRMATION 단독 · E 테스트 채널 type 미실측 · F activate! 뒤 후속"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "badeuldon-reviewer-lite 스폰(1차) — 위임 실측은 00_delegation_log.md #2"
-    },
-    {
-      "phase": 5,
-      "status": "done",
-      "note": "badeuldon-reviewer-lite(1차) — CHANGES_REQUESTED(B0·C1·W2). C-1 register_card 재등록 가드 부재(활성 Plus가 자기 키로 콜백 재호출 → activate!가 주기 +1개월 누적 연장 — 월 9,900원 회피; billingKey 경로가 브라우저 이력의 키로 재사용 가능하게 함) / W-1 실패 안내의 쿼리 message 무제한 반영(이스케이프됨 — 절단 권고) / W-2 NEEDS_CONFIRMATION·undefined 키 값(JS 필터·code 분기 우선) / O-1 customer_id 빈 값 방어. 의심점 A~F: C 성립(W)·D 부분 성립(W)·나머지 불성립. Reviewer 실행 84 runs 0 failures·JS 회귀 3 runs 0 failures. 05_review.md에 전문 기록(Reviewer 쓰기 도구 없음). CRITICAL·WARNING이라 재리뷰 없이 Phase 6 → 7"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer-lite 스폰(리뷰 반영 수정) — C-1 재등록 가드(active·trialing + 키 보유 거부, cancelled는 재등록 허용·API 호출 전 가드)·W-1 message 100자 절단·W-2 JS 특수 키 값 필터 + 컨트롤러 code 분기 우선·NEEDS_CONFIRMATION 키 없음 취급·O-1 customer_id 빈 값 방어. 위임 실측은 00_delegation_log.md #3"
-    },
-    {
-      "phase": 6,
-      "status": "done",
-      "note": "badeuldon-developer-lite(리뷰 반영) 완료(Developer 보고) — C-1 register_card 재등록 가드(키 있고 active·trialing이면 거부, API 호출 전; cancelled·free·expired 허용) / W-1 message 100자 절단 / W-2 컨트롤러: NEEDS_CONFIRMATION은 키 없음·code 분기 우선(billingKey=undefined 흡수), JS 특수 키 값 필터 / O-1 customer_id 빈 값 방어. 테스트 +7(서비스 3·컨트롤러 4·검증기 1). 58 runs 439 assertions 0 failures·rubocop 6파일 0·zeitwerk OK(Developer 보고 — 오케스트레이터 재확인 예정)"
-    },
-    {
-      "phase": "4-재확인",
-      "status": "done",
-      "note": "리뷰 반영분 오케스트레이터 직접 재확인 — register_card 가드(키 있고 active·trialing이면 API 호출 전 거부·cancelled 허용), 컨트롤러 조기 리다이렉트 조건(token blank && (key blank || code present))·NEEDS_CONFIRMATION 키 없음·message 100자 절단, JS 특수 키 값 필터, 검증기 customer_id present 조건 지시대로. rubocop 변경 11파일 0 offenses·zeitwerk 통과·변경 테스트 8파일 100 runs 694 assertions 0 failures"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "badeuldon-tester-lite 스폰 — 재등록 가드 회귀(키·토큰 양 경로·cancelled 양성)·검증 우회(다른 회원 키·type 반대·삭제 건·이상 형태)·API 오류(404·TIMEOUT)·컨트롤러 경계(공백 키·undefined·긴 message·issue_token 호환)·쿠폰 감사·JS 회귀 3회. 위임 실측은 00_delegation_log.md #4"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "badeuldon-tester-lite 완료 — 신규 7건(컨트롤러 5·서비스 2) 전부 첫 실행 통과, 코드 버그 없음. 토큰 경로 재등록 가드 거부·API 0, 공백 키, issue_token 호환, 404 → 303 알림·키 비노출, 타 회원 영향 없음, 토큰 경로 검증 실패 → 저장 없음 + warn 로그에 reason·user_id만(키·토큰 없음 단언), TIMEOUT → 구독 불변. 관련 3파일 63 runs 494 assertions 0 failures·회귀 3종 3회 연속 통과·픽스처 가드 통과. 쿠폰 감사·검증기 변형은 기존 커버로 생략"
-    },
-    {
-      "phase": 8,
-      "status": "in_progress",
-      "note": "bin/ci + 시스템 테스트 전체 + 개발 서버 부트·경로 응답 (진행 중)"
-    },
-    {
-      "phase": 8,
-      "status": "in_progress",
-      "note": "bin/ci 1회차 실패(CI_EXIT=1) — rubocop 466파일 0·취약점 0·Brakeman 0·시드 통과, 전체 테스트 1,962 runs 1 failures: RecurringInvoiceTest 'advance! …(월 경계)'(recurring_invoice_test.rb:78) — 스케줄을 travel_to 바깥(실제 오늘)에서 save!해 next_issue_on이 오늘(12-01) 기준 12-28로 초기화되고, travel 11-28에서 advance! 뒤 2027-01-28(기대 12-28). 이번 변경과 무관한 날짜 폭탄(패턴 ①·11-29부터 실패 추정) → 테스트 오류라 tester-lite에 수정+같은 패턴 점검 위임(#5). 통과 뒤 bin/ci 재실행·시스템 테스트 전체·부트 검증 예정"
-    },
-    {
-      "phase": 7,
-      "status": "done",
-      "note": "badeuldon-tester-lite(날짜 폭탄 수정) 완료 — recurring_invoice_test 'advance! 월 경계'에 travel 안 update!(next_issue_on: Date.current) 1줄(형제 테스트 관례)·같은 패턴 점검: 반복 청구 서비스(고정 커서 헬퍼)·컨트롤러·sales_recurring 잡·시스템 테스트에서 발견 없음. 22+10 runs 0 failures. 위임 실측 GLM-5.3-Flash/low 일치(#5). 관찰: Tester가 07_test_report.md 추가에 Edit 대신 셸 heredoc append를 씀(지시 위반 — 산출물 문서 1건·다른 파일 영향 없음, self-reported)"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "bin/ci 2회차 통과(CI_EXIT=0, 36.7초) — rubocop 466파일 0 offenses·젬 취약점 0·importmap 취약점 0·Brakeman 경고 0·전체 테스트 1,962 runs 12,393 assertions 0 failures(이번 런 전 1,929 → +33)·시드 통과 (2026-12-01T16:32)"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "시스템 테스트 전체 24 runs 191 assertions 0 failures. 개발 서버(3020) 부트 정상 — / /session/new 200, /app/billing·card_callback(키·code 변형 포함) 비로그인 302 → 로그인, /b/가짜 404, 로그 오류 0, 외부 호출 없음. 08_run_report.md 작성 (2026-12-01T16:34)"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "완료 보고·정리 — AGENTS.md(구현 진행 상황 항목·산출물 포인터·운영 노트 3건[카드 등록 결과 확정·KG이니시스 PC 공동인증서 제약·날짜 폭탄 5번째]·첫 실결제 실측 기록), 체크리스트 §7 52 조치 칸, 메모리 갱신, progress 리셋. 위임 실측 5회 전부 프로필 일치(developer-lite Flash/low 2회·reviewer-lite Flash/high 1회·tester-lite Flash/low 2회). 리뷰 1차 CHANGES_REQUESTED(B0·C1·W2) → 수정. 최종 검증: bin/ci 1,962 runs 0 failures·시스템 24 runs 0 failures. 미커밋 — 커밋·배포는 사용자 요청 시"
+      "note": "시스템 테스트 24 runs 0 failures(T8 단언 2건 갱신 후) — 전체 bin/ci 2073 runs 0 failures와 합산"
     }
   ],
   "lastUpdated": "2026-12-01T16:34:58+09:00"

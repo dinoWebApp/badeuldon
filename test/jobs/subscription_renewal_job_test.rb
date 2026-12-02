@@ -93,4 +93,98 @@ class SubscriptionRenewalJobTest < ActiveSupport::TestCase
     assert_empty @charged_user.reload.orders
     assert_predicate @charged.reload, :active?
   end
+
+  test "체험 중 카드 등록한 구독은 체험 종료 시점 갱신 스윕에서 첫 차감되고 1개월 주기가 시작된다 (Q34)" do
+    trial_end = Time.zone.parse("2026-10-31 23:59:59")
+    @charged.update!(plan: :plus, status: :active, trial_ends_at: trial_end,
+                     current_period_start: trial_end, current_period_end: trial_end,
+                     coupon_id: coupons(:active_coupon).id)
+    ok = FakePortOneClient.new
+
+    with_portone_channel_keys(billing: "test-channel-billing-sentinel") do
+      with_portone_client(ok) do
+        travel_to(Time.zone.parse("2026-11-01 06:05")) do
+          SubscriptionRenewalJob.perform_now
+        end
+      end
+    end
+
+    assert_equal 1, ok.calls[:charge_billing_key].size
+    assert_equal 7_920, ok.calls[:charge_billing_key].sole[:amount] # 첫 차감 쿠폰 소비
+    @charged.reload
+    assert_predicate @charged, :active?
+    assert_equal trial_end, @charged.current_period_start
+    assert_equal trial_end + 1.month, @charged.current_period_end
+    assert_nil @charged.coupon_id
+    assert_equal 1, coupons(:active_coupon).reload.used_count
+  end
+
+  test "trialing 상태에 빌링키가 있는 체험 종료 구독도 갱신 대상에 포함돼 첫 차감·실패 시 dunning 진입한다 (Q34)" do
+    trial_end = Time.zone.parse("2026-10-31 23:59:59")
+    @charged.update!(plan: :plus, status: :trialing, trial_ends_at: trial_end,
+                     pg_billing_key: "tok_trial_card",
+                     current_period_start: nil, current_period_end: nil)
+    # 1) 첫 차감 실패 → active 전환 + dunning 1단계 진입
+    failing = FakePortOneClient.new(raise_on: {
+      charge_billing_key: PortOne::ApiError.new(status: 400, code: "PG_PROVIDER_ERROR", message: "거절")
+    })
+    with_portone_channel_keys(billing: "test-channel-billing-sentinel") do
+      with_portone_client(failing) do
+        travel_to(Time.zone.parse("2026-11-01 06:05")) do
+          SubscriptionRenewalJob.perform_now
+        end
+      end
+    end
+
+    @charged.reload
+    assert_predicate @charged, :active?
+    assert_predicate @charged, :dunning_active?
+    assert_equal 1, @charged.dunning_stage
+    assert_equal trial_end, @charged.current_period_end
+
+    # 2) 3회 소진 후 cancelled → 다음 갱신 스윕에서 Free 강등
+    @charged.update!(dunning_stage: 3, next_retry_at: Time.zone.parse("2026-11-08 06:05"))
+    with_portone_channel_keys(billing: "test-channel-billing-sentinel") do
+      with_portone_client(failing) do
+        travel_to(Time.zone.parse("2026-11-08 06:05")) do
+          Subscriptions::DunningRetryJob.perform_now(@charged.id)
+        end
+      end
+    end
+    assert_predicate @charged.reload, :cancelled?
+
+    ok = FakePortOneClient.new
+    with_portone_channel_keys(billing: "test-channel-billing-sentinel") do
+      with_portone_client(ok) do
+        travel_to(Time.zone.parse("2026-11-09 06:05")) do
+          SubscriptionRenewalJob.perform_now
+        end
+      end
+    end
+    assert_empty ok.calls[:charge_billing_key]
+    assert_predicate @charged.reload, :expired?
+    assert_predicate @charged, :free?
+  end
+
+  test "trialing + 빌링키 보유 체험 종료 구독의 첫 차감 성공은 active와 [trial_end, +1개월] 주기를 설정한다 (Q34)" do
+    trial_end = Time.zone.parse("2026-10-31 23:59:59")
+    @charged.update!(plan: :plus, status: :trialing, trial_ends_at: trial_end,
+                     pg_billing_key: "tok_trial_ok",
+                     current_period_start: nil, current_period_end: nil)
+    ok = FakePortOneClient.new
+
+    with_portone_channel_keys(billing: "test-channel-billing-sentinel") do
+      with_portone_client(ok) do
+        travel_to(Time.zone.parse("2026-11-01 06:05")) do
+          SubscriptionRenewalJob.perform_now
+        end
+      end
+    end
+
+    assert_equal 1, ok.calls[:charge_billing_key].size
+    @charged.reload
+    assert_predicate @charged, :active?
+    assert_equal trial_end, @charged.current_period_start
+    assert_equal trial_end + 1.month, @charged.current_period_end
+  end
 end

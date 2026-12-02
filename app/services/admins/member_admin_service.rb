@@ -31,12 +31,14 @@ module Admins
     def change_plan!(admin:, user:, plan_params:)
       action = plan_params[:action].to_s
       months = plan_params[:months].presence&.to_i || 1
-      case action
+      result = case action
       when "grant_trial" then grant_trial!(admin, user)
       when "extend_trial" then extend_trial!(admin, user, months)
       when "cancel_subscription" then cancel_subscription!(admin, user)
       else failure("알 수 없는 플랜 변경 요청입니다: #{action}")
       end
+      record_plan_change_denied(admin, user, action, months, result.errors.first) unless result.success?
+      result
     end
 
     def toggle_suspension!(admin:, user:)
@@ -102,6 +104,15 @@ module Admins
 
     def record_plan_change(admin, user, detail)
       AuditLogs::RecordService.call(admin:, action: "member_plan_change", target: user, detail:, ip: @ip)
+    end
+
+    # ADMIN-2 — 플랜 수동 변경 거부 시도도 감사 로그에 기록한다(요청·사유 포함, 성공과 같은 경로).
+    def record_plan_change_denied(admin, user, action, months, reason)
+      request_desc = action == "extend_trial" ? "#{action}(#{months}개월)" : action
+      AuditLogs::RecordService.call(
+        admin:, action: "member_plan_change_denied", target: user,
+        detail: "플랜 수동 변경 거부(#{request_desc}): #{reason}", ip: @ip
+      )
     end
 
     def failure(message)

@@ -23,9 +23,23 @@
 #      웹훅이 cancelled로 도착한 뒤 콘솔의 재실행 버튼(재검사 통과)으로 정산이 회복된다).
 module Orders
   class RefundService
+    # Q35 — 수금 패스를 1건 이상 사용한 주문의 환불을 PG 취소 전에 차단할 때 올리는 전용 예외.
+    class PassInUse < StandardError; end
+
     Result = Struct.new(:success, :errors, :message, keyword_init: true) do
       def success? = success
     end
+
+    # 환불 소요 기간 안내(§7 61 — 관리자 확인창·실행 결과 notice·공개 환불 정책 단일 출처)
+    REFUND_SETTLEMENT_NOTICE = "결제일 다음 날 이후의 환불은 카드사를 거쳐 반영되어 체크카드는 2~5 영업일, 신용카드는 2~3 영업일이 걸릴 수 있습니다."
+
+    # 주문 상태 한국어 라벨(§7 55 — 목록 필터 표기와 일치)
+    ORDER_STATUS_LABELS = {
+      "pending" => "대기",
+      "paid" => "결제 완료",
+      "cancelled" => "취소·환불",
+      "failed" => "결제 실패"
+    }.freeze
 
     # 포트원 공식 결제 상태 enum(공식 OpenAPI v2 확정 — 2026-11-24 리뷰 §5): READY·PENDING·
     # VIRTUAL_ACCOUNT_ISSUED·PAID·FAILED·PARTIAL_CANCELLED·CANCELLED. 전액 취소는 CANCELLED뿐이고
@@ -34,8 +48,21 @@ module Orders
     # 실패 처리한다.
     FULL_CANCELLED_STATUSES = %w[CANCELLED].freeze
 
+    # Q35 — 환불 대상 수금 패스 조회(단일 출처: RefundService 사전 가드·관리자 확인창 잔여 표시 공용).
+    # 1순위: order_id로 연결된 해당 주문의 패스. 2순위(레거시): order_id 없는 회원 패스 중 만료 임박순
+    # (유효 패스 우선, 전부 소진된 0건 패스도 누락하지 않는다).
+    def self.target_pass_for(order)
+      return nil unless order.collection_pass? && order.pass?
+
+      linked = PaymentPass.where(order_id: order.id).order(:expires_at, :id).first
+      return linked if linked
+
+      unlinked = order.user.payment_passes.where(order_id: nil)
+      unlinked.usable.order(:expires_at, :id).first || unlinked.order(:expires_at, :id).first
+    end
+
     # ip(ADMIN-2·Q32) — 컨트롤러가 ClientIp.of(request)로 넘긴 요청자 IP. 시도(attempt)·
-    # 실패(failed)·완료(refund) 감사 3종에 그대로 전달되며, 인자 없는 호출(runner·기존
+    # 차단(blocked)·실패(failed)·완료(refund) 감사에 그대로 전달되며, 인자 없는 호출(runner·기존
     # 테스트)은 nil로 기록된다.
     def initialize(admin:, order:, reason:, client: PortOne::ClientService.new, ip: nil)
       @admin = admin
@@ -47,6 +74,8 @@ module Orders
 
     def call
       return failure(precheck_error) if precheck_error
+
+      verify_pass_unused!
 
       # ② 시도 감사 — 기록 실패 시 PG 호출 없이 중단한다(기록 없는 취소 금지 — C-2).
       unless record_attempt_audit!
@@ -73,8 +102,27 @@ module Orders
       nil
     end
 
+    # Q35 — 수금 패스를 1건이라도 사용(remaining_uses < total_uses)했으면 PG 취소 요청 전에
+    # 차단하고 감사 로그(order_refund_blocked)를 남긴 뒤 PassInUse 예외를 올린다.
+    def verify_pass_unused!
+      pass = self.class.target_pass_for(@order)
+      return if pass.nil? || pass.remaining_uses >= pass.total_uses
+
+      record_blocked_audit!(pass)
+      raise PassInUse, "이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 #{pass.remaining_uses}건)"
+    end
+
+    def record_blocked_audit!(pass)
+      AuditLogs::RecordService.call(
+        admin: @admin, action: "order_refund_blocked", target: @order, ip: @ip,
+        detail: "#{@reason} — 수금 패스 사용 이력 차단(잔여 #{pass.remaining_uses}/#{pass.total_uses}건)"
+      )
+    rescue StandardError => e
+      Rails.logger.error("[Orders::RefundService] 환불 차단 감사 기록 실패 #{e.class}: #{e.message}")
+    end
+
     def order_status_label
-      @order.status.humanize
+      ORDER_STATUS_LABELS.fetch(@order.status.to_s, @order.status.humanize)
     end
 
     # ── ② 시도 감사(C-2 — ADMIN-2) ─────────────────────────────────────────────
@@ -315,21 +363,45 @@ module Orders
       already_free ? "구독은 이미 Free(무변경)" : "구독 즉시 Free 전환"
     end
 
-    # 수금 패스 주문 — 구매 수량(10건)만큼 회원 단위 차감(만료 임박순). 모자라면 0에서 종료.
+    # 수금 패스 주문 — order_id로 연결된 패스가 있으면 그 주문의 패스를 직접 차감하고(Q35),
+    # 연결 없는 레거시 주문은 회원 단위 만료 임박순으로 구매 수량(10건)만큼 차감한다(Q27).
     def revoke_passes!
-      revoked, ignored = PaymentPass.revoke_uses!(user: @order.user, count: PaymentPass::TOTAL_USES)
+      linked = PaymentPass.where(order_id: @order.id).order(:expires_at, :id).to_a
+      revoked, ignored = if linked.any?
+        revoke_linked_passes!(linked, count: PaymentPass::TOTAL_USES)
+      else
+        PaymentPass.revoke_uses!(user: @order.user, count: PaymentPass::TOTAL_USES)
+      end
       ignored.positive? ? "수금 패스 #{revoked}건 차감(미차감 #{ignored}건)" : "수금 패스 #{revoked}건 차감"
+    end
+
+    def revoke_linked_passes!(passes, count:)
+      revoked = 0
+      passes.each do |pass|
+        break if revoked >= count
+
+        pass.with_lock do
+          take = [ pass.remaining_uses, count - revoked ].min
+          next unless take.positive?
+
+          pass.update!(remaining_uses: pass.remaining_uses - take)
+          revoked += take
+        end
+      end
+      [ revoked, count - revoked ]
     end
 
     # ADMIN-2 — 기존 action "order_refund"를 그대로 쓴다(기존 감사 로그·화면과 정합).
     def record_audit!(summary)
+      amount_label = "#{ActiveSupport::NumberHelper.number_to_delimited(@order.amount)}원"
       AuditLogs::RecordService.call(admin: @admin, action: "order_refund", target: @order, ip: @ip,
-                                    detail: "#{@reason} — 환불 금액 #{@order.amount}원 · #{summary}")
+                                    detail: "#{@reason} — 환불 금액 #{amount_label} · #{summary}")
     end
 
     def success_result(summary)
+      amount_label = "#{ActiveSupport::NumberHelper.number_to_delimited(@order.amount)}원"
       Result.new(success: true, errors: [],
-                 message: "환불을 실행했습니다. 환불 금액 #{@order.amount}원 · #{summary}")
+                 message: "환불을 실행했습니다. 환불 금액 #{amount_label} · #{summary}. #{REFUND_SETTLEMENT_NOTICE}")
     end
 
     def failure(message)

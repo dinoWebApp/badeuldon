@@ -4,7 +4,8 @@
 class App::TicketsController < App::BaseController
   # ADMIN-8 — 티켓 작성 스팸 방지(5회/시간·사용자 기준 — 뷰어 패턴 준용). 상태 변경이 아니라
   # 자원 생성의 남발 방지라 create 한정.
-  rate_limit to: 5, within: 1.hour, by: -> { Current.user.id }, only: :create
+  rate_limit to: 5, within: 1.hour, by: -> { Current.user.id }, only: :create,
+             with: -> { render_rate_limited }
 
   # 상태·분류 배지 표현 로직(뷰 표현 3줄+ 이관). app/helpers/admin/는 Admin 네임스페이스
   # 충돌(zeitwerk 실측)으로 금지 — 컨트롤러 helper_method 패턴 준용.
@@ -46,6 +47,7 @@ class App::TicketsController < App::BaseController
       redirect_to app_ticket_path(result.ticket), status: :see_other, notice: "문의가 접수되었습니다."
     else
       @ticket = result.ticket || Ticket.new
+      @ticket_errors = result.errors
       render :new, status: :unprocessable_entity
     end
   end
@@ -84,5 +86,11 @@ class App::TicketsController < App::BaseController
   # enum 캐스팅 ArgumentError 방지 — 화이트리스트 밖 분류는 기타(etc)로 귀속시킨다.
   def ticket_category_param(raw)
     %w[billing support bug feature etc].include?(raw) ? raw : "etc"
+  end
+
+  def render_rate_limited
+    @ticket = Ticket.new
+    flash.now[:alert] = "1시간에 5건까지 문의를 올릴 수 있습니다. 잠시 뒤 다시 시도해 주세요."
+    render :new, status: :too_many_requests
   end
 end

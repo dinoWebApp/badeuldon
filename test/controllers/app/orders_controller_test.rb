@@ -144,7 +144,7 @@ class App::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_empty users(:gamma).payment_passes
   end
 
-  test "code가 있는 콜백(사용자 취소)은 303 알림으로 흡수되고 주문이 유지된다" do
+  test "code가 PAY_PROCESS_CANCELED인 콜백(사용자 취소)은 취소 안내 notice로 흡수되고 주문이 유지된다" do
     order = users(:gamma).orders.create!(product: :collection_pass, amount: 4_000,
                                          pg_order_id: "order-callback-3")
     sign_in_as users(:gamma)
@@ -155,9 +155,42 @@ class App::OrdersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :redirect
     assert_redirected_to app_billing_path
-    assert_match(/사용자가 결제를 취소했습니다/, flash[:alert])
+    assert_equal "결제를 취소했습니다. 원할 때 다시 진행할 수 있습니다.", flash[:notice]
+    assert_nil flash[:alert]
     assert_predicate order.reload, :pending?            # 대기 유지 — 재시도 가능
     assert_empty users(:gamma).payment_passes
+  end
+
+  test "FAILURE_TYPE_PG의 사용자 취소 메시지도 취소 분기로 안내한다" do
+    order = users(:gamma).orders.create!(product: :collection_pass, item_type: :legal_doc,
+                                         amount: Order::LEGAL_DOC_PRICE,
+                                         pg_order_id: "order-callback-cancel-pg")
+    sign_in_as users(:gamma)
+
+    get callback_app_orders_path,
+        params: { paymentId: order.pg_order_id, code: "FAILURE_TYPE_PG",
+                  message: "사용자가 결제를 취소하였습니다" }
+
+    assert_response :redirect
+    assert_redirected_to "#{app_legal_document_path(order)}?payment_cancelled=1"
+    assert_equal "결제를 취소했습니다. 원할 때 다시 진행할 수 있습니다.", flash[:notice]
+    assert_predicate order.reload, :pending?
+  end
+
+  test "취소가 아닌 PG 오류 콜백은 실패 분기(alert·payment_failed=1)로 안내한다" do
+    order = users(:gamma).orders.create!(product: :collection_pass, item_type: :legal_doc,
+                                         amount: Order::LEGAL_DOC_PRICE,
+                                         pg_order_id: "order-callback-fail-pg")
+    sign_in_as users(:gamma)
+
+    get callback_app_orders_path,
+        params: { paymentId: order.pg_order_id, code: "FAILURE_TYPE_PG",
+                  message: "카드 한도 초과" }
+
+    assert_response :redirect
+    assert_redirected_to "#{app_legal_document_path(order)}?payment_failed=1"
+    assert_equal "카드 한도 초과", flash[:alert]
+    assert_predicate order.reload, :pending?
   end
 
   test "타인 주문의 콜백은 404로 거부된다 (소유권 격리)" do

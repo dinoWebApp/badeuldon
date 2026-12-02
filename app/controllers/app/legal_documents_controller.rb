@@ -84,6 +84,8 @@ class App::LegalDocumentsController < App::BaseController
       flash.now[:alert] = Order::VERIFICATION_FAILED_USER_NOTICE
     elsif @order.pending_recovery_waiting?
       flash.now[:alert] = Order::PENDING_RECOVERY_NOTICE
+    elsif params[:payment_cancelled].present?
+      flash.now[:notice] = "결제를 취소했습니다. 원할 때 다시 진행할 수 있습니다."
     elsif params[:payment_failed].present?
       flash.now[:alert] = "결제가 승인되지 않았습니다. 다시 시도해 주세요."
     end
@@ -113,15 +115,16 @@ class App::LegalDocumentsController < App::BaseController
 
   # 대기 주문 재사용(멱등) 또는 신규 주문 생성 후 체크아웃으로 전환한다.
   def issue_legal_order(invoice)
-    @order = find_pending_legal_order(invoice) || Current.user.orders.create!(
+    existing = find_pending_legal_order(invoice)
+    @order = existing || Current.user.orders.create!(
       product: :collection_pass,  # 단건 결제 채널 동작상 값 채움 — 품목 구분은 item_type(Order 주석 참조)
       item_type: :legal_doc,
       amount: Order::LEGAL_DOC_PRICE,
       pg_order_id: SecureRandom.uuid,
       metadata: { invoice_id: invoice.id }
     )
-    redirect_to app_legal_document_path(@order), status: :see_other,
-                notice: "주문이 생성되었습니다. 결제를 진행해 주세요."
+    notice = existing ? "진행 중인 주문이 있어 이어서 진행합니다." : "주문이 생성되었습니다. 결제를 진행해 주세요."
+    redirect_to app_legal_document_path(@order), status: :see_other, notice: notice
   end
 
   # D+30 초과 미수 청구만 내용증명 대상(LEGAL-1). 소유권은 Current.user.invoices로 담보한다.

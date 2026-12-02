@@ -14,25 +14,25 @@
                    border-radius: 8px; padding: .65rem 1rem; font-weight: 600; cursor: pointer; margin-top: .75rem; }
       .admin-btn:hover { background: #173d2f; }
       .admin-title { font-size: 1.15rem; font-weight: 700; margin-bottom: 1rem; }
-      .admin-nav a { color: #6b6b66; padding: .35rem .6rem; border-radius: 6px; }
+      .admin-nav a { color: #6b6b66; padding: .35rem .6rem; border-radius: 6px; white-space: nowrap; }
       .admin-nav a:hover { color: #1e4d3b; background: #ecece8; }
       .admin-nav a.active { color: #1e4d3b; font-weight: 600; background: #ecece8; }
     </style>
   </head>
   <body class="bg-[#f6f6f3] text-[#1c1c1a]">
     <main class="admin-shell">
-      <header class="flex items-center justify-between py-3">
+      <header class="flex flex-wrap items-center justify-between gap-2 py-3">
         <div class="font-bold text-[#1e4d3b]">받을돈 관리자</div>
         <% if current_admin %>
           <div class="flex items-center gap-3 text-sm">
             <span class="text-[#6b6b66]"><%= current_admin.email %></span>
             <%= button_to "로그아웃", admin_session_path, method: :delete,
-                          class: "text-[#1e4d3b] hover:underline" %>
+                          class: "text-[#1e4d3b] hover:underline whitespace-nowrap" %>
           </div>
         <% end %>
       </header>
       <% if current_admin %>
-        <nav class="admin-nav flex items-center gap-1 border-b border-[#e2e2df] pb-3 mb-4 text-sm">
+        <nav class="admin-nav flex flex-wrap items-center gap-1 border-b border-[#e2e2df] pb-3 mb-4 text-sm whitespace-nowrap">
           <%= link_to "대시보드", admin_root_path,
                       class: request.path == admin_root_path ? "active" : nil %>
           <%= link_to "회원", admin_members_path,

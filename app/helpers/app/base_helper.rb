@@ -109,6 +109,18 @@ module App
       }.fetch(kind)
     end
 
+    # DASH-2(§7 19·46) — 오늘의 액션 빈 상태 안내 문구.
+    # 자동 안내 자격(Plus 구독 또는 유효 수금 패스)이 없는 회원은 이용 경로를 안내하고,
+    # 자격 있는 회원은 카드가 실제로 생기는 조건을 안내한다(보유 청구가 있는 회원에게
+    # "첫 청구서를 발행하면"이 나오지 않도록 청구 유무 의존 문구를 제거).
+    def dash_action_empty_message(reminder_eligible:)
+      if reminder_eligible
+        "발행한 지 3일째에 열람이 없거나 만기·약속일이 다가오면 여기에 표시됩니다."
+      else
+        "Plus 또는 수금 패스를 이용하면 받을돈이 거래처에 단계별 안내를 대신 보냅니다."
+      end
+    end
+
     # DESIGN-3 — 금액 표기: 원 단위 3자리 콤마. 수치 슬롯은 tabular-nums와 짝을 이룬다.
     def won(amount)
       "#{number_with_delimiter(amount)}원"

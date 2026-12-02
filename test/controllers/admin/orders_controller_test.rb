@@ -91,6 +91,7 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to admin_order_path(order)
     assert_match "환불을 실행했습니다", flash[:notice]
     assert_match "수금 패스 10건 차감", flash[:notice], "flash에 상품별 되돌리기 요약이 포함된다"
+    assert_includes flash[:notice], Orders::RefundService::REFUND_SETTLEMENT_NOTICE
   end
 
   test "픽스처 패스 만료일(2026-12-31) 이후에도 환불 차감이 동작한다 (X-1 회귀 — 날짜 폭탄 방지)" do
@@ -181,7 +182,7 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_match "환불이 완료된 주문입니다", response.body
     assert_match "ops@example.com", response.body, "실행자 표기"
-    assert_match "4,000₩", response.body, "환불 금액 표기"
+    assert_match "4,000원", response.body, "환불 금액 표기"
     assert_no_match "order[refund_reason]", response.body, "완료 건에는 폼이 없다"
   end
 
@@ -386,5 +387,92 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     denied = AuditLog.find_by!(action: "admin_console_denied", admin_id: admins(:staffuser).id)
     assert_equal "203.0.113.11", denied.ip
     assert_equal 0, AuditLog.where(action: "order_refund").count
+  end
+
+  # ── Q35·§7 55·§7 61: 사용 패스 차단·확인창 잔여·소요 기간·한국어 라벨·결제일·메타데이터 접기 ──
+
+  test "사용한 수금 패스 환불 요청은 PG 호출 없이 422 차단되고 잔여 건수와 차단 감사를 남긴다 (Q35)" do
+    admin_login(admins(:ops))
+    order = orders(:delta_pass_order)
+    order.user.payment_passes.destroy_all
+    order.user.payment_passes.create!(order: order, total_uses: 10, remaining_uses: 7,
+                                      expires_at: 90.days.from_now)
+    fake = FakePortOneClient.new(raise_on: { cancel_payment: StandardError.new("PG 호출 금지") })
+
+    assert_difference -> { AuditLog.where(action: "order_refund_blocked", target_id: order.id).count }, +1 do
+      with_portone_client(fake) do
+        patch refund_admin_order_path(order),
+              params: { order: { refund_reason: "단순 변심" } },
+              headers: { "CF-Connecting-IP" => "203.0.113.33" }
+      end
+    end
+
+    assert_response :unprocessable_entity
+    assert_includes response.body, "이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 7건)"
+    assert_empty fake.calls.values.flatten
+    assert_predicate order.reload, :paid?
+    blocked = AuditLog.find_by!(action: "order_refund_blocked", target_id: order.id)
+    assert_equal "203.0.113.33", blocked.ip
+  end
+
+  test "주문 상세 확인창에는 수금 패스 잔여 건수와 환불 소요 기간 안내가 포함된다 (Q35·§7 61)" do
+    admin_login(admins(:ops))
+    order = orders(:delta_pass_order)
+    order.user.payment_passes.destroy_all
+    order.user.payment_passes.create!(order: order, total_uses: 10, remaining_uses: 8,
+                                      expires_at: 90.days.from_now)
+
+    get admin_order_path(order)
+
+    assert_response :success
+    assert_select "input[type=submit][data-turbo-confirm]" do |inputs|
+      confirm = inputs.first["data-turbo-confirm"]
+      assert_includes confirm, "4,000원"
+      assert_includes confirm, "잔여 8/10건"
+      assert_includes confirm, Orders::RefundService::REFUND_SETTLEMENT_NOTICE
+    end
+  end
+
+  test "관리자 주문 목록·상세는 한국어 상태 라벨·결제일·원화 표기·접힌 메타데이터를 렌더한다 (§7 55)" do
+    admin_login(admins(:ops))
+    order = orders(:delta_pass_order)
+    order.update!(metadata: { "cardBin" => "512345", "approvalNumber" => "88990011" })
+    legal_order = users(:delta).orders.create!(product: :collection_pass, item_type: :legal_doc,
+                                               amount: 5_000, status: :pending,
+                                               pg_order_id: "order-ui-pending")
+    failed_order = users(:delta).orders.create!(product: :collection_pass, item_type: :pass,
+                                                amount: 4_000, status: :failed,
+                                                pg_order_id: "order-ui-failed")
+
+    get admin_orders_path
+    assert_response :success
+    assert_select "th", text: "결제일"
+    assert_includes response.body, "2026-10-10 12:00"
+    assert_includes response.body, "결제 완료"
+    assert_includes response.body, "대기"
+    assert_includes response.body, "결제 실패"
+    assert_includes response.body, "5,000원"
+    assert_includes response.body, "4,000원"
+    assert_no_match(/4,000₩/, response.body)
+
+    get admin_order_path(order)
+    assert_response :success
+    assert_select "dt", text: "결제일"
+    assert_includes response.body, "2026-10-10 12:00"
+    assert_select "dd", text: "결제 완료"
+    assert_select "details:not([open]) summary", text: "포트원 응답 보기"
+    assert_select "details pre", /512345/
+    assert_select "details pre", /88990011/
+
+    # 미결제 주문 상세 상태 표기도 한국어
+    get admin_order_path(legal_order)
+    assert_response :success
+    assert_select "dd", text: "대기"
+    assert_includes response.body, "현재 상태: 대기"
+
+    get admin_order_path(failed_order)
+    assert_response :success
+    assert_select "dd", text: "결제 실패"
+    assert_includes response.body, "현재 상태: 결제 실패"
   end
 end

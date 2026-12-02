@@ -16,6 +16,13 @@
 # scheduled_at(당일 09시) 기준 멱등 흡수된다(SendService).
 module Reminders
   class PrenoticeService
+    # Q38(2026-12-02) — 대상별 오류 격리 후 1건 이상 실패가 누적됐을 때 잡 재시도 신호용 오류.
+    # 재실행은 당일 09시(scheduled_at) 기준 멱등 흡수된다.
+    class PartialFailureError < RuntimeError; end
+
+    # Q38(2026-12-02) — 같은 회원 번호로 나가는 사전통보·만기 임박 알림의 간격(1분 3통 제한 회피).
+    PHONE_INTERVAL_SECONDS = 20
+
     # client — 솔라피 래퍼 주입 지점(W-7 — U1 향 통보까지 전 경로 stub 주입 가능하게
     # NotifyUserService로 전달). 미주입 시 SendService가 기본 래퍼를 지연 생성한다.
     def initialize(client: nil)
@@ -23,13 +30,16 @@ module Reminders
     end
 
     def call
-      notify_prenotice_targets
-      notify_due_soon_targets
+      phone_counts = Hash.new(0)
+      failures = []
+      notify_prenotice_targets(phone_counts, failures)
+      notify_due_soon_targets(phone_counts, failures)
+      raise PartialFailureError, "#{failures.size}건의 사전통보 발송이 실패했습니다" if failures.any?
     end
 
     private
 
-    def notify_prenotice_targets
+    def notify_prenotice_targets(phone_counts, failures)
       scanner = Reminders::DispatchService.new
       dispatchable.find_each do |invoice|
         due_keys = scanner.steps_due_today(invoice)
@@ -37,8 +47,7 @@ module Reminders
         next unless invoice.user.reminder_eligible?  # REM-8 — 발송 예정이 없는 건은 통보도 없다
         next unless today_send?(invoice, due_keys)   # REM-11 정합 — 실제 발송일이 오늘이 아닌 건은 "오늘 예정" 통보 금지
 
-        Reminders::NotifyUserService.new(invoice: invoice, template_key: "noti_prenotice",
-                                         scheduled_at: today_at_9, client: @client).call
+        deliver_notice(invoice, "noti_prenotice", phone_counts, failures)
       end
     end
 
@@ -56,11 +65,36 @@ module Reminders
     # NOTI-1 — 만기 임박 요약(정보성 — 플랜·자격 무관, 청구서별 1통). 다음 실행일(다음 평일)
     # 까지 만기 도래 건 전부를 커버한다(W-3 — 금요일 아침이 토·일·월 만기분을 묶어 선행
     # 통보한다. 통보 잡 공백(주말)으로 만기가 흘러도 통보 없이 지나가지 않는다).
-    def notify_due_soon_targets
+    def notify_due_soon_targets(phone_counts, failures)
       dispatchable.where(due_on: due_soon_range).find_each do |invoice|
-        Reminders::NotifyUserService.new(invoice: invoice, template_key: "noti_due_soon",
-                                         scheduled_at: today_at_9, client: @client).call
+        deliver_notice(invoice, "noti_due_soon", phone_counts, failures)
       end
+    end
+
+    def deliver_notice(invoice, template_key, phone_counts, failures)
+      return if already_sent_today?(invoice, template_key)
+
+      delay = next_delay_for(invoice.user.phone, phone_counts)
+      Reminders::NotifyUserService.new(invoice: invoice, template_key: template_key,
+                                       scheduled_at: today_at_9, wait: delay,
+                                       client: @client).call
+    rescue Solapi::ApiError => e
+      Rails.logger.warn("[PrenoticeService] invoice=#{invoice.id} #{e.code}")
+      failures << e
+    end
+
+    def already_sent_today?(invoice, template_key)
+      MessageLog.exists?(invoice_id: invoice.id, template_key: template_key,
+                         recipient_role: :user, scheduled_at: today_at_9, status: :sent)
+    end
+
+    def next_delay_for(phone, phone_counts)
+      digits = phone.to_s.gsub(/\D/, "")
+      return 0.seconds if digits.empty?
+
+      index = phone_counts[digits]
+      phone_counts[digits] = index + 1
+      (index * PHONE_INTERVAL_SECONDS).seconds
     end
 
     def dispatchable
@@ -79,7 +113,7 @@ module Reminders
     # 당일 재실행 멱등의 기준값 — 같은 날 재실행은 같은 scheduled_at이라 흡수되고, 다른 날·다른
     # 스텝의 사전통보는 새 이력이 된다(SendService의 U1 향 scheduled_at 판정).
     def today_at_9
-      Time.current.change(hour: Reminders::SendService::WINDOW_START_HOUR, min: 0)
+      Time.current.change(hour: Reminders::SendService::WINDOW_START_HOUR, min: 0, sec: 0, usec: 0)
     end
   end
 end

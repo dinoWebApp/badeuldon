@@ -139,11 +139,21 @@
     <% end %>
   </section>
 
-  <div class="mt-6 flex items-center justify-between gap-3">
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-3">
     <%= link_to "정보 수정", edit_app_client_path(@client),
           class: "inline-flex min-h-11 items-center rounded-xl bg-emerald-800 px-5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" %>
-    <%= button_to "삭제", app_client_path(@client), method: :delete,
-          data: { turbo_confirm: "이 거래처를 삭제하시겠습니까?" },
-          class: "inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-stone-300 bg-white px-5 text-sm font-semibold text-stone-500 transition hover:border-red-300 hover:text-red-600" %>
+    <% if @has_issued_invoices %>
+      <div class="flex flex-wrap items-center gap-3">
+        <p class="text-xs text-stone-500">발행 이력이 있어 삭제할 수 없는 거래처입니다</p>
+        <button type="button" disabled aria-disabled="true"
+                class="inline-flex min-h-11 cursor-not-allowed items-center rounded-xl border border-stone-200 bg-stone-100 px-5 text-sm font-semibold text-stone-400">
+          삭제
+        </button>
+      </div>
+    <% else %>
+      <%= button_to "삭제", app_client_path(@client), method: :delete,
+            data: { turbo_confirm: "이 거래처를 삭제하시겠습니까?" },
+            class: "inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-stone-300 bg-white px-5 text-sm font-semibold text-stone-500 transition hover:border-red-300 hover:text-red-600" %>
+    <% end %>
   </div>
 </div>

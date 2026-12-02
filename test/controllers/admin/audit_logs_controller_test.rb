@@ -50,13 +50,15 @@ class Admin::AuditLogsControllerTest < ActionDispatch::IntegrationTest
     assert_select "td", text: /\Aorder_refund\z/, count: 1
   end
 
-  test "행위 필터 선택지에 회원 탈퇴(member_withdrawal)가 있다 (T1·W-1)" do
+  test "행위 필터 선택지에 회원 탈퇴(member_withdrawal)·플랜 변경 거부(member_plan_change_denied)와 스크롤 컨테이너가 있다 (ADMIN-2·DESIGN-6)" do
     admin_login(@ops)
 
     get admin_audit_logs_path
 
     assert_response :success
     assert_select "select[name=action_filter] option[value=member_withdrawal]", text: "회원 탈퇴"
+    assert_select "select[name=action_filter] option[value=member_plan_change_denied]"
+    assert_select "div.admin-card.overflow-x-auto.p-0 table"
   end
 
   test "60자를 넘는 상세는 잘리는 대신 전문을 title 속성으로 함께 내보낸다 (ADMIN-2·N-4)" do

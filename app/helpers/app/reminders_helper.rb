@@ -35,8 +35,9 @@ module App
       "INELIGIBLE_PLAN" => "무료 플랜은 자동 안내 대상이 아니어서 발송하지 않았습니다",
       "CAP_REACHED" => "청구 건당 발송 상한(5통)에 도달하여 발송하지 않았습니다",
       "NO_PHONE" => "알림 수신 번호가 없어 발송하지 않았습니다",
-      "PAST_WINDOW" => "발송 가능 시점이 경과하여 발송하지 않습니다"
-    }.freeze
+      "PAST_WINDOW" => "발송 가능 시점이 경과하여 발송하지 않습니다",
+      "DATE_BOUND_PASSED" => "안내 예정일이 지나 더 이상 이 안내를 보내지 않습니다"
+}.freeze
 
     def message_template_label(template_key)
       TEMPLATE_LABELS.fetch(template_key.to_s, template_key)

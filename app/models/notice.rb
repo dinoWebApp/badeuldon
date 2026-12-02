@@ -18,9 +18,11 @@ class Notice < ApplicationRecord
   }
 
   # 상태 판정(ADMIN-6 목록 배지) — 인스턴스 술어라 뷰에서 호출 가능(쿼리 아님).
+  # draft(초안) · scheduled(예약: 시작 시각 미래) · live(게시 중) · ended(종료: 만료 경과) 4분할.
   def draft? = published_at.nil?
+  def scheduled? = published_at.present? && published_at > Time.current
   def live? = published_at.present? && published_at <= Time.current && (expires_at.nil? || expires_at >= Time.current)
-  def ended? = published_at.present? && !live?
+  def ended? = published_at.present? && published_at <= Time.current && expires_at.present? && expires_at < Time.current
 
   private
 

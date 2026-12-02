@@ -1,0 +1,88 @@
+<%# 비로그인 카드 등록 전용 페이지(PLAN-5·Q40) — PC QR 스캔으로 휴대폰에서 로그인 없이
+    카드(빌링키) 등록만 수행한다. 전 경로 noindex(SURF-3). %>
+
+<% content_for :title, "받을돈 Plus 카드 등록" %>
+<% content_for :head do %>
+  <%= tag.meta(name: "robots", content: "noindex, nofollow") unless noindex? %>
+  <%= tag.script(src: "https://cdn.portone.io/v2/browser-sdk.js") if @state == :ready %>
+<% end %>
+
+<div class="mx-auto max-w-md">
+  <section class="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm sm:p-8" aria-label="받을돈 Plus 카드 등록">
+    <% if @state == :ready %>
+      <p class="text-xs font-bold tracking-wide text-emerald-800">받을돈 Plus</p>
+      <h1 class="mt-1.5 text-xl font-bold tracking-tight text-stone-900">받을돈 Plus 카드 등록</h1>
+      <p class="mt-2 text-sm leading-relaxed text-stone-600">
+        <strong class="font-semibold text-stone-800"><%= @display_name %></strong> 계정의 자동결제 카드를 등록합니다.
+      </p>
+      <p class="mt-1.5 text-xs leading-relaxed text-stone-500">
+        휴대폰에서 등록을 완료하면 PC 요금제 화면에 자동으로 반영됩니다.
+      </p>
+      <% charge_notice = if @subscription.trialing? && @subscription.trial_ends_at.present?
+                           "체험 종료(#{@subscription.trial_ends_at.strftime('%Y-%m-%d')}) 뒤에 월 9,900원이 자동 결제됩니다."
+                         else
+                           "등록하는 즉시 월 9,900원이 결제되어 Plus 유료 주기가 시작됩니다."
+                         end %>
+      <p class="mt-2 rounded-lg bg-orange-50 p-3 text-xs font-medium leading-relaxed text-orange-800">
+        <%= charge_notice %> 등록 뒤에는 해지 시기와 관계없이 이번 주기는 유료입니다(환불 정책은 요금제 화면 안내).
+      </p>
+
+      <% if @portone_channel_key_billing.present? && @portone_customer_phone.present? %>
+        <div class="mt-6"
+             data-controller="portone-billing"
+             data-portone-billing-store-id-value="<%= @portone_store_id %>"
+             data-portone-billing-channel-key-value="<%= @portone_channel_key_billing %>"
+             data-portone-billing-customer-id-value="<%= @subscription.pg_customer_key %>"
+             data-portone-billing-callback-url-value="<%= @callback_url %>"
+             data-portone-billing-customer-name-value="<%= @portone_customer_name %>"
+             data-portone-billing-customer-email-value="<%= @portone_customer_email %>"
+             data-portone-billing-customer-phone-value="<%= @portone_customer_phone %>"
+             data-portone-billing-issue-id-value="<%= @portone_billing_issue_id %>">
+          <button type="button"
+                  data-action="portone-billing#register"
+                  class="inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-emerald-800 px-5 text-base font-bold text-white shadow-sm transition hover:bg-emerald-900">
+            카드 등록하기
+          </button>
+        </div>
+      <% elsif @portone_channel_key_billing.present? %>
+        <p class="mt-6 rounded-xl bg-amber-50 p-4 text-sm leading-relaxed text-stone-700" role="status">
+          카드 등록에는 연락처가 필요합니다. PC 프로필 설정에서 연락처를 먼저 등록해 주세요.
+        </p>
+      <% else %>
+        <p class="mt-6 rounded-xl bg-amber-50 p-4 text-sm font-semibold text-stone-700" role="status">
+          결제 채널이 설정되지 않았습니다. 잠시 후 다시 시도해 주세요.
+        </p>
+      <% end %>
+
+      <p class="mt-5 border-t border-stone-100 pt-4 text-xs leading-relaxed text-stone-500">
+        이 링크는 발급 후 24시간 동안 한 번만 사용할 수 있습니다.
+      </p>
+
+    <% elsif @state == :completed %>
+      <div class="text-center">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-800" aria-hidden="true">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+          </svg>
+        </div>
+        <h1 class="mt-4 text-xl font-bold tracking-tight text-stone-900">카드 등록이 완료되었습니다.</h1>
+        <p class="mt-2.5 text-sm leading-relaxed text-stone-600">
+          PC 화면으로 돌아가 주세요. 요금제 화면이 자동으로 갱신됩니다.
+        </p>
+      </div>
+
+    <% else %>
+      <div class="text-center">
+        <div class="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-stone-100 text-stone-500" aria-hidden="true">
+          <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m9-.75a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9 3.75h.008v.008H12v-.008Z" />
+          </svg>
+        </div>
+        <h1 class="mt-4 text-xl font-bold tracking-tight text-stone-900">링크를 사용할 수 없습니다</h1>
+        <p class="mt-2.5 text-sm leading-relaxed text-stone-600">
+          링크가 만료되었거나 이미 사용되었습니다. PC 화면에서 다시 발급해 주세요.
+        </p>
+      </div>
+    <% end %>
+  </section>
+</div>

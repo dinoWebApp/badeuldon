@@ -18,11 +18,14 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "받을돈", count: 0
   end
 
-  test "가입 폼은 휴대폰 인증 2단계와 추천 코드 입력을 제공한다 (AUTH-9·SALES-3)" do
+  test "가입 폼은 휴대폰 인증 2단계와 추천 코드 입력, 비밀번호 8자 이상 안내를 제공한다 (AUTH-1·9·SALES-3·Q39)" do
     get new_registration_path
     assert_response :success
+    assert_select "[data-controller='phone-verification'][data-phone-verification-verified-value='false']"
     assert_select "input[name='user[phone]']"
     assert_select "button", text: "인증번호 받기"
+    assert_select "input[name='user[password]'][minlength='8']"
+    assert_select "p", text: /8자 이상/
     assert_select "input[name='referred_code']"
     assert_select "p", text: /휴대폰 인증 완료 후 가입할 수 있습니다/
   end
@@ -121,11 +124,92 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     assert_select "div[role=alert]", text: /비밀번호가 너무 깁니다\. 72자 이내로 입력해 주세요\./
   end
 
+  test "7자 비밀번호 가입은 422와 8자 이상 안내문으로 거부된다 (AUTH-1·Q39)" do
+    assert_no_difference -> { User.count } do
+      sign_up(email: "short-pw@example.com", password: "a" * 7)
+    end
+    assert_response 422
+    assert_select "div[role=alert]", text: /비밀번호는 8자 이상이어야 합니다/
+  end
+
+  test "8자 비밀번호 가입은 정상 완료된다 (AUTH-1·Q39 경계)" do
+    assert_difference -> { User.count }, +1 do
+      sign_up(email: "exact8-pw@example.com", password: "a" * 8)
+    end
+    assert_response :see_other
+    assert_redirected_to edit_app_profile_path
+  end
+
+  test "가입 실패 재렌더 때 휴대폰 인증 완료 상태가 유지되어 재인증 없이 재제출할 수 있다 (AUTH-9·§7 41)" do
+    phone = next_signup_phone
+    verify_phone(phone)
+
+    assert_no_difference -> { User.count } do
+      post registration_path, params: {
+        user: { email: "retry@example.com", password: "short", password_confirmation: "short", phone: }
+      }
+    end
+    assert_response 422
+    assert_select "[data-controller='phone-verification'][data-phone-verification-verified-value='true']"
+    assert_select "input[name='user[phone]'][readonly]"
+    assert_select "input[type=submit][disabled]", count: 0
+    assert_select "[data-phone-verification-target='status']", text: "휴대폰 인증이 완료되었습니다."
+
+    # 실패에서 session[:verified_phone]을 지우지 않으므로 비밀번호만 고쳐 재제출하면 가입된다
+    assert_difference -> { User.count }, +1 do
+      post registration_path, params: {
+        user: { email: "retry@example.com", password: "valid-password", password_confirmation: "valid-password", phone: }
+      }
+    end
+    assert_response :see_other
+    assert_redirected_to edit_app_profile_path
+  end
+
+  test "인증 만료 또는 번호 변경 후 재렌더는 인증 완료 상태를 유지하지 않는다 (AUTH-9·§7 41)" do
+    phone = next_signup_phone
+    verify_phone(phone)
+
+    # 번호 변경
+    post registration_path, params: {
+      user: { email: "swap@example.com", password: "valid-password", password_confirmation: "valid-password",
+              phone: next_signup_phone }
+    }
+    assert_response 422
+    assert_select "[data-controller='phone-verification'][data-phone-verification-verified-value='false']"
+    assert_select "input[type=submit][disabled]"
+
+    # 30분 만료 경과
+    travel_to(31.minutes.from_now) do
+      post registration_path, params: {
+        user: { email: "expired@example.com", password: "valid-password", password_confirmation: "valid-password",
+                phone: }
+      }
+    end
+    assert_response 422
+    assert_select "[data-controller='phone-verification'][data-phone-verification-verified-value='false']"
+  end
+
+  test "이미 가입된 휴대폰 번호 오류로 재렌더할 때는 번호를 수정할 수 있도록 인증 잠금이 해제된다 (AUTH-9·§7 41·42)" do
+    dup_phone = next_signup_phone
+    User.create!(email: "existing-phone@example.com", password: "valid-password", phone: dup_phone)
+    verify_phone(dup_phone)
+
+    assert_no_difference -> { User.count } do
+      post registration_path, params: {
+        user: { email: "second-phone@example.com", password: "valid-password",
+                password_confirmation: "valid-password", phone: dup_phone }
+      }
+    end
+    assert_response 422
+    assert_select "div[role=alert]", text: /이미 가입된 휴대폰 번호입니다/
+    assert_select "[data-controller='phone-verification'][data-phone-verification-verified-value='false']"
+    assert_select "input[name='user[phone]'][readonly]", count: 0
+  end
+
   test "가입 요청은 3분에 10회로 제한된다 (rate_limit)" do
     with_memory_rate_limit_store do
       10.times do
         # rate_limit 계수만 보는 시나리오 — 가입 create를 인증 흐름 없이 직접 반복 제출한다
-        # (AUTH-9 미통과 422. send/verify를 섞으면 IP 20회/1h 한도가 먼저 걸린다)
         submit_signup_raw(email: "")
         assert_response 422
       end
@@ -137,19 +221,53 @@ class RegistrationsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "인증번호 요청 한도를 모두 소진해도 가입 create rate_limit과 충돌하지 않는다 (§7 43)" do
+    with_memory_rate_limit_store do
+      signup_phone = next_signup_phone
+      verify_phone(signup_phone) # phone_code 버킷 2회 사용(send + verify)
+
+      18.times do
+        with_solapi_client(FakeSolapiClient.new) do
+          post send_phone_code_registration_path, params: { phone: next_signup_phone }
+        end
+        assert_response :ok
+      end
+
+      # 21회째 인증번호 요청은 429로 차단된다
+      with_solapi_client(FakeSolapiClient.new) do
+        post send_phone_code_registration_path, params: { phone: next_signup_phone }
+      end
+      assert_response :too_many_requests
+
+      # 별도 버킷(name: "signup")이므로 가입 create는 429나 rate_limit 리다이렉트에 걸리지 않고 정상 완료된다
+      assert_difference -> { User.count }, +1 do
+        post registration_path, params: {
+          user: { email: "bucket-isolated@example.com", password: "secret-123",
+                  password_confirmation: "secret-123", phone: signup_phone }
+        }
+      end
+      assert_response :see_other
+      assert_redirected_to edit_app_profile_path
+    end
+  end
+
   private
     # AUTH-9 전체 플로우(SMS 발송 stub → 코드 확인 → 가입 제출) — 가입 시나리오 표준 헬퍼.
     def sign_up(email:, password: "secret-123", password_confirmation: password)
       phone = next_signup_phone
-      with_solapi_client(FakeSolapiClient.new) do
-        post send_phone_code_registration_path, params: { phone: }
-      end
-      code = PhoneVerification.order(:created_at).last.code
-      post verify_phone_code_registration_path, params: { phone:, code: }
+      verify_phone(phone)
 
       post registration_path, params: {
         user: { email:, password:, password_confirmation:, phone: }
       }
+    end
+
+    def verify_phone(phone)
+      with_solapi_client(FakeSolapiClient.new) do
+        post send_phone_code_registration_path, params: { phone: }
+      end
+      code = PhoneVerification.where(phone: phone.gsub(/\D/, "")).order(:created_at).last.code
+      post verify_phone_code_registration_path, params: { phone:, code: }
     end
 
     # rate_limit 계수용 — verify 없이 create만 제출(AUTH-9 미통과 422).

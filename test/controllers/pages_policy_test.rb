@@ -65,6 +65,9 @@ class PagesPolicyTest < ActionDispatch::IntegrationTest
     assert_includes response.body, '"이용 완료"란'
     assert_includes response.body, "PDF 다운로드가 가능해진 시점"
     assert_includes response.body, "국세청 발행 접수가 완료된 시점"
+    # §7 61 — 환불 소요 기간 안내
+    assert_includes response.body,
+                    "결제일 다음 날 이후의 환불은 카드사를 거쳐 반영되어 체크카드는 2~5 영업일, 신용카드는 2~3 영업일이 걸릴 수 있습니다."
   end
 
   test "정책 문서의 개정일 표기가 각 문서와 일치한다 (약관 2026-11-26·방침·환불 2026-11-20)" do

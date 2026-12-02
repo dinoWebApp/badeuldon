@@ -16,13 +16,19 @@ module Reminders
   class DeliverJob < ApplicationJob
     queue_as :default
 
-    retry_on Solapi::ApiError, wait: 30.seconds, attempts: 3
+    # Q38(2026-12-02) — retry_on은 아래 선언이 우선 매칭된다(ActiveJob::Exceptions 규약).
+    # 동일 번호 반복 거부(RateLimit)는 1분 제한 해제를 기다려 70초 뒤 재시도하고,
+    # 모호 실패(TIMEOUT/CONNECTION)는 30초 뒤 재시도한다(총 4회 = 최초 1 + 재시도 3).
+    retry_on Solapi::ApiError, wait: 30.seconds, attempts: 4
+    retry_on Solapi::ApiError::RateLimit, wait: 70.seconds, attempts: 4
     discard_on ActiveRecord::RecordNotFound
 
-    def perform(invoice_id, template_key, recipient_role, origin = :auto)
+    def perform(invoice_id, template_key, recipient_role, origin = "auto", scheduled_at = nil)
       invoice = Invoice.find(invoice_id)
+      parsed_scheduled_at = scheduled_at.is_a?(String) ? Time.zone.parse(scheduled_at) : scheduled_at
       Reminders::SendService.new(invoice: invoice, template_key: template_key,
-                                 recipient_role: recipient_role, origin: origin).call
+                                 recipient_role: recipient_role, origin: origin,
+                                 scheduled_at: parsed_scheduled_at).call
     end
   end
 end
