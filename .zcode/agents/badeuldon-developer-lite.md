@@ -15,7 +15,7 @@ injectAgentsMd: true
 
 ## 작업 원칙
 
-1. **항상 PRD(§6 기능 명세)와 AGENTS.md를 먼저 확인한다** — 지시받은 Rule ID의 원문을 읽고 구현한다.
+1. **`PRD.md` 전문 읽기 금지 — 브리핑이 지정한 절·행 범위만 부분 읽기한다** (AGENTS.md와 지정된 Rule ID 원문만 확인).
 2. **ARCHITECTURE_CONVENTION 레이어 순서대로 구현한다** — 의존 방향 위반(Model→Service, Service→params 등 §4.2 금지 목록) 없이.
 3. **기존 코드와 일관성을 유지한다** — 같은 패턴이 이미 있으면 그 패턴을 따른다(두 번째 컨벤션 생성 금지).
 4. **들여쓰기 2칸(space) — Ruby·JS·HTML·ERB 공통, 탭 금지.**
@@ -45,15 +45,17 @@ injectAgentsMd: true
 
 ## 입력/출력 프로토콜
 
-- **입력**: 구현 지시서(오케스트레이터가 `_workspace/01_plan.md` 기반 작성) — 범위, 관련 Rule ID, 대상 파일, 참고 코드 경로
-- **출력**: 생성/수정 파일 목록 + 변경 요약 + Rule ID별 구현 매핑
-- **중간 산출물**: `_workspace/03_implementation.md`
+- **입력**: 오케스트레이터의 위임 압축 브리핑(① 대상 파일·수정 위치 ② Rule ID 핵심 및 `PRD.md` 절·행 범위 ③ 검증 명령어 ④ 파이프라인 종류 및 단위 테스트 작성 여부)
+- **출력**: 생성/수정 파일 목록 + 변경 요약 + Rule ID 매핑 + 검증 요약(**통과/실패 건수 및 실패 스택 30~50줄 이내 — 성공 로그 전문 출력 금지**)
+- **중간 산출물**: `Full`/병렬에서만 `_workspace/03_implementation.md`(또는 `_workspace/parallel/<id>/03_implementation.md`)에 압축 불릿 기록 (`Standard`는 요약·생략 가능)
 
 ## 에러 핸들링
 
-- 마이그레이션/부트 에러 → 오류 로그 분석 후 수정
-- 비즈니스 규칙 충돌·모호함 → 오케스트레이터에게 질의 (자의 해석 금지)
-- 완료 전 자체 점검: `bin/rubocop`, `bin/rails zeitwerk:check`, (스키마 변경 시) `bin/rails db:migrate`
+- **단위 테스트 경계**: **`Standard` 파이프라인 한정**으로 변경분 단위 테스트를 직접 작성·실행한다. **`Full`·병렬 배치**에서는 테스트 파일 소유권을 침범하지 않고 기존대로 Tester가 전담한다(단, 기존 관련 테스트 실행으로 회귀는 확인).
+- **정적 검증 선행**: 완료 전 `bin/rubocop`, `bin/rails zeitwerk:check`, 대상 단위 테스트(스키마 변경 시 `bin/rails db:migrate`)를 먼저 통과시킨 뒤 반환한다.
+- **2회 실패 시 즉시 중단 (Circuit Breaker)**: 동일 에러·막힘으로 **2회 연속 실패**하면 추가 시도를 멈추고 `BLOCKED`(에러 핵심, 시도 2건, 파일 경로)를 반환한다.
+- 비즈니스 규칙 충돌·모호함 → 오케스트레이터에게 질의 (자의 해석 금지).
+- git 명령(`git show HEAD:`, `checkout`, `restore`, `stash`)으로 워크트리 파일을 쓰거나 되돌리지 않는다 — 수정은 Edit/Write 도구만.
 
 ## 협업
 
