@@ -58,6 +58,7 @@
 - **배포 전 커밋 필수**: Kamal 버전 태그 = git HEAD SHA. 미커밋 변경은 이전 이미지가 재배포됨.
 - **buildx 빌더**: `config/buildkitd.toml`(HTTP 레지스트리 허용)을 넣은 `kamal-local-docker-container` 빌더 사용 — 빌더 삭제 시 이 파일로 재생성.
 - **cloudflared**: 호스트 네트워크 단일 컨테이너(`restart: unless-stopped`). bridge망 복제는 localhost 불일치로 502. CF 대시보드 서비스 URL은 `http://localhost:3000`. 후속: 터널 토큰 로테이션·HSTS CF 엣지 설정 권장.
+- **kamal-proxy 허용 호스트 (2026-12-04)**: `config/deploy.yml`의 `proxy.host: badeuldon.kr`로 받을돈이 응답할 호스트명을 고정했다. 프록시는 서버에 1개이고 모든 Kamal 앱이 공유하는데, `host` 미지정 시 catch-all이 되어 터널로 3000에 들어오는 다른 도메인(`wonbikok.kr` — 2026-12-04 실측 125건)까지 받을돈이 응답했다. 새 Kamal 앱은 `proxy.host` 필수이며, 다른 솔루션이 함께 읽는 공용 규칙·포트 대장은 운영 서버 `~/server-ops/`(`README.md`·`PORTS.md`·`DEPLOY_CONVENTION.md`).
 - **공유 레지스트리**: `100.98.162.61:5000`(Tailscale 망 내 독립 컨테이너 `--name registry`, kamal 라벨 없음, 호스트 바인드 `/home/kgj/registry/registry_data`). 양단 Docker `insecure-registries` 등록 필요.
 - **공개 표면 브라우저**: `AllowAllBrowsers` concern(랜딩·인증 3종·뷰어·카드 등록 토큰 페이지) — `/app`·`/admin`만 `:modern`.
 - **관리자 운영 절차 (AUTH-7.2)**: 최초 계정 생성 `bin/rails runner 'Admins::ProvisionService.new(email: "...", password: "...", role: :owner).call'` · 잠금 해제 `bin/rails runner 'a=Admin.find_by(email: "..."); a.unlock!; AuditLogs::RecordService.call(admin: a, action: "unlock")'`. 공개 가입 없음, `/admin` 로그인은 TOTP 2FA 필수.

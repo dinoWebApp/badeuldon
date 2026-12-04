@@ -21,6 +21,11 @@ ssh:
 # (http_port·bind_ips는 Kamal 2.12 기준 proxy.run 아래에 둔다)
 proxy:
   ssl: false
+  # kamal-proxy는 호스트에 1개(모든 Kamal 앱 공용) — Host 헤더로 앱을 가른다.
+  # host 미지정 시 catch-all이 되어 터널로 3000에 들어오는 타 도메인까지 이 앱이 응답한다
+  # (2026-12-04 실측: wonbikok.kr 요청이 받을돈으로 처리됨). 자기 도메인을 명시한다.
+  # 공용 규칙은 운영 서버 ~/server-ops/DEPLOY_CONVENTION.md §1.
+  host: badeuldon.kr
   run:
     http_port: 3000
     bind_ips: [ 127.0.0.1 ]

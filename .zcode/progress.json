@@ -1,105 +1,39 @@
 {
-  "domain": "런칭 테스트 결함 일괄 수정(병렬 배치·절약 모드) — LAUNCH_TEST_CHECKLIST.md §7 코드 수정 필요·정책 결정 완료 건",
-  "currentPhase": null,
-  "pipelineType": "parallel",
-  "parallelTasks": [
-    {
-      "id": "T0",
-      "name": "공유 결선(마이그레이션 2·라우트·JS 스텁)",
-      "status": "done"
-    },
-    {
-      "id": "T1",
-      "name": "알림 엔진(§7 38·77·64·58·65)",
-      "status": "done"
-    },
-    {
-      "id": "T2",
-      "name": "뷰어·열람·청구 상세(§7 75·24·36·67·33·34·68·27·25·44·45)",
-      "status": "done"
-    },
-    {
-      "id": "T3",
-      "name": "가입·계정(§7 47·43·41·40·42)",
-      "status": "done"
-    },
-    {
-      "id": "T4",
-      "name": "청구서 폼·티켓·주문 콜백(§7 7·8·17·18·74·66)",
-      "status": "done"
-    },
-    {
-      "id": "T5",
-      "name": "프로필·대시보드·거래처·반복 청구(§7 28·29·15·20·63·19·46·30)",
-      "status": "done"
-    },
-    {
-      "id": "T6",
-      "name": "블로그·도구·오류 화면(§7 72·73·3·4·6·14·31)",
-      "status": "done"
-    },
-    {
-      "id": "T7",
-      "name": "관리자 콘솔(§7 48·49·57·70·71)",
-      "status": "done"
-    },
-    {
-      "id": "T8",
-      "name": "구독 선불·환불 정책·주문 화면(§7 53·60·61·55)",
-      "status": "done"
-    },
-    {
-      "id": "T9",
-      "name": "PC 카드 등록 전용 페이지(§7 51·56)",
-      "status": "done"
-    }
-  ],
+  "domain": "배포 설정 — config/deploy.yml proxy.host: badeuldon.kr (catch-all 해소) + 젬 보안 업데이트(rack 3.2.9·image_processing 2.2.2) — Fast",
+  "currentPhase": "8-deploy",
+  "pipelineType": "Fast",
+  "parallelTasks": [],
   "phaseHistory": [
     {
-      "phase": "3-P W1",
+      "phase": "1-gate",
       "status": "done",
-      "note": "W1 완료 — T1(155 runs 0F)·T2(151 runs 0F)·T3(82 runs 0F), 소유권 대조 전부 OK. 통합 메모: invoices_reminders_test·reminder_actions_service_test perform_enqueued_jobs, 미열람 카드 건수 단언 3→4, 시스템 viewer_refusal_test 갱신, Tailwind 리빌드, DATE_BOUND_PASSED 문구(T2가 반영했는지 확인)"
+      "note": "2026-12-04 사용자 승인(Fast) — deploy.yml proxy.host 1줄 → bin/ci → main 커밋·푸시 → bin/kamal deploy → 검증 → 서버 ~/server-ops 문서 갱신"
     },
     {
-      "phase": "3-P W2",
+      "phase": "3-edit",
       "status": "done",
-      "note": "W2 완료 — T4(49 runs 0F)·T5(150 runs 0F·T1·T2 파생 테스트 조정 포함)·T6(37 runs 0F), 소유권 대조 전부 OK"
+      "note": "config/deploy.yml에 proxy.host: badeuldon.kr. Kamal 라이브러리로 확인: web 등록 인자 --host=\"badeuldon.kr\", 프록시 게시 포트(127.0.0.1:3000:80·:443) 불변"
     },
     {
-      "phase": "3-P W3",
+      "phase": "3-ci-blocked",
       "status": "done",
-      "note": "W3 완료 — T7(103 runs 0F)·T8(169 runs 0F·포트원 전원 stub)·T9(65 runs 0F), 소유권 대조 OK. 3-S로 진입"
+      "note": "1차 bin/ci는 젬 보안 감사만 실패(신규 공지 5건: rack 3.2.8 3건·image_processing 1.14.0 Critical 2건). 사용자 결정(권장안): 젬 업데이트를 포함해 커밋 2개로 분리·배포 1회"
     },
     {
-      "phase": "3-S",
+      "phase": "3-gems",
       "status": "done",
-      "note": "통합 완료 — DATE_BOUND_PASSED 문구·viewer_refusal_test 갱신·NOINDEX/robots /card_registrations/·passwords/edit minlength·admin orders 표 스크롤 컨테이너 2곳(직접)·Tailwind 리빌드. T8이 admin orders 목록·상세를 이미 재작성(한글 라벨·결제일·details)"
+      "note": "Gemfile image_processing ~> 1.2 → ~> 2.0(2.2.2 — mini_magick·ruby-vips·ffi 번들 제거), rack 3.2.8 → 3.2.9(lock만). 검증: bundler-audit 취약점 0건·zeitwerk OK·Active Storage 첨부·analyze 스모크 OK(mini_magick 없이 analyzed: true)·bin/ci 2073 runs 0 failures·시스템 테스트 24 runs 0 failures"
     },
     {
-      "phase": "5-6",
+      "phase": "commit",
       "status": "done",
-      "note": "리뷰 9건 — APPROVED 8(T3·T4·T5·T6·T7·T8 + T1·T2는 CHANGES_REQUESTED→수정 완료). Phase 6: T9-C1 쿠폰 스냅샷 감사·T9-C2 즉시 과금 고지·T1-C1/C2 auto 한정 DATE_BOUND 가드·T2-C1 unsettled 가드+회귀 테스트·T6-W1 정규식·T7-W 주석·W-3 sec/usec. 후속 과제 기록(01_plan.md)"
+      "note": "커밋 2개(젬 보안 / proxy.host+운영 노트) → push main"
     },
     {
-      "phase": "7-S",
-      "status": "done",
-      "note": "1회차 2073 runs 3 failures(구 동작 단언) → f_plan 2건 Q34 갱신·REFUSED 가드 순서 원복 → 2회차 **2073 runs 13,490 assertions 0 failures 통과**"
-    },
-    {
-      "phase": 8,
-      "status": "done",
-      "note": "부트 FATAL 0·랜딩/로그인 200·뷰어 미존재 404·카드 등록 토큰 미존재 410 — 08_run_report.md"
-    },
-    {
-      "phase": 9,
-      "status": "done",
-      "note": "보고 완료 — AGENTS.md 구현 진행 상황·§7 재확인 열 55건 표기(미배포). 커밋·배포는 사용자 요청 시"
-    },
-    {
-      "phase": "7-P",
-      "status": "done",
-      "note": "시스템 테스트 24 runs 0 failures(T8 단언 2건 갱신 후) — 전체 bin/ci 2073 runs 0 failures와 합산"
+      "phase": "8-deploy",
+      "status": "in_progress",
+      "note": "bin/kamal deploy → 검증(kamal-proxy ls Host=badeuldon.kr·badeuldon.kr 200·wonbikok.kr 404·컨테이너 젬 버전·로그·CI) → 서버 ~/server-ops 문서 catch-all 기술 갱신"
     }
   ],
-  "lastUpdated": "2026-12-01T16:34:58+09:00"
+  "lastUpdated": "2026-12-04T11:47:02+09:00"
 }
