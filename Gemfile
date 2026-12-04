@@ -59,7 +59,9 @@ gem "kamal", require: false
 gem "thruster", require: false
 
 # Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-gem "image_processing", "~> 1.2"
+# 2.x는 mini_magick·ruby-vips를 번들 의존성에 두지 않는다 — variant를 쓰게 되면 processor 젬을 직접 추가할 것
+# (2026-12-04 보안: GHSA-jm85-wxjw-3vv5·GHSA-v99p-m5vm-fqqc Critical 2건이 2.0.3 미만에 영향)
+gem "image_processing", "~> 2.0"
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem
