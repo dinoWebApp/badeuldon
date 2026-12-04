@@ -1,5 +1,5 @@
 {
-  "domain": "배포 설정 — config/deploy.yml proxy.host: badeuldon.kr (catch-all 해소) + 젬 보안 업데이트(rack 3.2.9·image_processing 2.2.2) — Fast",
+  "domain": "부팅 경고 처리 — Active Storage variant_processor(ruby-vips 경고) — Fast",
   "currentPhase": "8-deploy",
   "pipelineType": "Fast",
   "parallelTasks": [],
@@ -7,33 +7,23 @@
     {
       "phase": "1-gate",
       "status": "done",
-      "note": "2026-12-04 사용자 승인(Fast) — deploy.yml proxy.host 1줄 → bin/ci → main 커밋·푸시 → bin/kamal deploy → 검증 → 서버 ~/server-ops 문서 갱신"
+      "note": "2026-12-04 플랜 보고. 선택 질의 무응답 → 텍스트 승인 요청 → 사용자가 '부팅 경고를 처리해주세요'를 반복해 권장안(variant 비활성화 + image_processing 제거)으로 진행"
     },
     {
       "phase": "3-edit",
       "status": "done",
-      "note": "config/deploy.yml에 proxy.host: badeuldon.kr. Kamal 라이브러리로 확인: web 등록 인자 --host=\"badeuldon.kr\", 프록시 게시 포트(127.0.0.1:3000:80·:443) 불변"
+      "note": "config/application.rb variant_processor = :disabled · Gemfile/Gemfile.lock image_processing 제거(lock 3줄) · 운영 노트 1줄. 확인: 이미지 가로·세로 분석도 이 설정에 묶여 있다(앱 사용처 0건 — 첨부 3종은 원본 표시)"
     },
     {
-      "phase": "3-ci-blocked",
+      "phase": "4-verify",
       "status": "done",
-      "note": "1차 bin/ci는 젬 보안 감사만 실패(신규 공지 5건: rack 3.2.8 3건·image_processing 1.14.0 Critical 2건). 사용자 결정(권장안): 젬 업데이트를 포함해 커밋 2개로 분리·배포 1회"
-    },
-    {
-      "phase": "3-gems",
-      "status": "done",
-      "note": "Gemfile image_processing ~> 1.2 → ~> 2.0(2.2.2 — mini_magick·ruby-vips·ffi 번들 제거), rack 3.2.8 → 3.2.9(lock만). 검증: bundler-audit 취약점 0건·zeitwerk OK·Active Storage 첨부·analyze 스모크 OK(mini_magick 없이 analyzed: true)·bin/ci 2073 runs 0 failures·시스템 테스트 24 runs 0 failures"
-    },
-    {
-      "phase": "commit",
-      "status": "done",
-      "note": "커밋 2개(젬 보안 / proxy.host+운영 노트) → push main"
+      "note": "개발·테스트 부팅 경고 0건(runner 출력·development.log·test.log 74,103줄)·NullTransformer 원본 반환·첨부 업로드 스모크 PASS(leftover 0)·bundle audit update 뒤 bin/ci 2회 통과(rubocop 0·취약점 0·Brakeman 0·2073 runs 0F)·시스템 테스트 24 runs 0F"
     },
     {
       "phase": "8-deploy",
-      "status": "in_progress",
-      "note": "bin/kamal deploy → 검증(kamal-proxy ls Host=badeuldon.kr·badeuldon.kr 200·wonbikok.kr 404·컨테이너 젬 버전·로그·CI) → 서버 ~/server-ops 문서 catch-all 기술 갱신"
+      "status": "pending",
+      "note": "커밋·푸시 뒤 bin/kamal deploy → 운영 부팅 로그·컨테이너 설정·kamal-proxy Host·응답·CI 확인 → 서버 ~/server-ops/DEPLOY_CONVENTION.md §10·§12 갱신"
     }
   ],
-  "lastUpdated": "2026-12-04T11:47:02+09:00"
+  "lastUpdated": "2026-12-04T13:46:07+09:00"
 }

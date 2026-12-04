@@ -58,10 +58,8 @@ gem "kamal", require: false
 # Add HTTP asset caching/compression and X-Sendfile acceleration to Puma [https://github.com/basecamp/thruster/]
 gem "thruster", require: false
 
-# Use Active Storage variants [https://guides.rubyonrails.org/active_storage_overview.html#transforming-images]
-# 2.x는 mini_magick·ruby-vips를 번들 의존성에 두지 않는다 — variant를 쓰게 되면 processor 젬을 직접 추가할 것
-# (2026-12-04 보안: GHSA-jm85-wxjw-3vv5·GHSA-v99p-m5vm-fqqc Critical 2건이 2.0.3 미만에 영향)
-gem "image_processing", "~> 2.0"
+# Active Storage 이미지 처리(variant·가로·세로 분석)는 쓰지 않는다 — config/application.rb의 variant_processor = :disabled 참고
+# (다시 쓰려면 gem "ruby-vips"와 gem "image_processing"을 추가할 것 — image_processing 2.x는 processor 젬을 번들 의존성에 넣지 않는다)
 
 group :development, :test do
   # See https://guides.rubyonrails.org/debugging_rails_applications.html#debugging-with-the-debug-gem

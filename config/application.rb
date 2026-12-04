@@ -11,6 +11,11 @@ module Badeuldon
     # Initialize configuration defaults for originally generated Rails version.
     config.load_defaults 8.1
 
+    # 이미지 variant(리사이즈·변환)를 쓰지 않는다 — 8.1 기본값은 :vips라서 처리 젬(ruby-vips)이 없으면 부팅마다 경고가 찍힌다.
+    # 끈 상태에서는 variant 호출 시 변환 없는 원본이 돌아오고, 이미지 가로·세로 분석(blob 메타데이터)도 하지 않는다(쓰는 곳 없음).
+    # 다시 쓰려면 이 줄을 지우고 Gemfile에 gem "ruby-vips"(분석)·gem "image_processing"(variant)를 추가할 것 — libvips는 Dockerfile에 이미 있다.
+    config.active_storage.variant_processor = :disabled
+
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.
