@@ -85,5 +85,5 @@ bin/jobs                         # Solid Queue 잡 프로세스
 ## 배포 인프라 & 현재 상태 (상세: `docs/OPERATIONS_LOG.md`)
 
 - **운영**: `badeuldon.kr` → Cloudflare 터널(`cloudflared`, host net) → `kamal-proxy`(127.0.0.1:3000) → `badeuldon-web`/`badeuldon-job`. 서버 Tailscale `100.98.162.61` SSH `kgj`, 공유 레지스트리 `:5000`, SQLite 볼륨 `badeuldon_storage`(매일 04:15 KST 백업). 배포 전 커밋 필수(`bin/kamal deploy`).
-- **최신 반영**: 전 도메인 구현 완료 · `2026-12-03` 런칭 테스트 결함 일괄 수정 배치(T0~T9, PRD v0.54 Q34~Q40) 커밋 `8f37c0f`·배포 · `2026-12-07` 후속 수정 배치(§7 78·81·79·82·37·83, PRD v0.55 Q41~Q44) 커밋 `19a48e9`·`c1b4cac`·운영 배포 완료(schema `20261207030000`, `bin/ci` 2,140 runs 0 failures).
+- **최신 반영**: 전 도메인 구현 완료 · `2026-12-03` 런칭 테스트 결함 일괄 수정 배치(T0~T9, PRD v0.54 Q34~Q40) 커밋 `8f37c0f`·배포 · `2026-12-07` 후속 수정 배치(§7 78·81·79·82·37·83·85, PRD v0.55 Q41~Q44) 커밋 `19a48e9`·`c1b4cac`·`d4c2cc9`·운영 배포 완료(schema `20261207030000`, `bin/ci` 2,145 runs 0 failures).
 - **대기·후속**: 배포 뒤 운영 실측 5항목(`_workspace/08_run_report.md`), 런칭 테스트 잔여(날짜 경과·최종 정리), 바로빌 포인트 충전 후 `TAX_INVOICE_ENABLED=true` 전환, 법무 확인. 작업 재개는 `.zcode/progress.json` 확인.
