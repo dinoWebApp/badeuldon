@@ -2,7 +2,13 @@
 
 ## 결과 요약
 - **배치 전체 구현·리뷰·테스트 완료**: §7 62·50·10·23(청구·약속 동작)·16(CSV 내보내기)·21·22·59·26·39·84(알림톡 코드·문서)·80·1·2·5·32·35 + 86(화면·도구). 최종 `bin/ci`(2026-12-07 17:20) **2,212 runs · 0 failures · 0 errors**(기준 2,145 → +67건), rubocop 498파일 0위반 · 젬·importmap 취약점 0 · Brakeman 통과 · 시드 통과.
-- **커밋·배포는 아직 하지 않았다** — 사용자 요청 대기. `config/credentials.yml.enc`는 `noti_due_soon_group` 승인 전이라 어떤 커밋·배포에도 넣지 않는다.
+- **2026-12-08 07:56 운영 배포 완료**(커밋 `5cca788`·`a1fa37b` + 젬 보안 패치 `82c5345`, 운영 `82c5345`). `config/credentials.yml.enc`는 `noti_due_soon_group` 승인 전이라 세 커밋 모두에서 제외했다(작업 트리에 미커밋 유지).
+
+## 배포 결과(2026-12-08)
+- 1차: `bin/ci`(07:36) 2,212 runs 0 failures → 커밋 `5cca788`(코드·테스트·하네스 산출물)·`a1fa37b`(문서) → push → Kamal 429.8초(07:37:37~07:44:49).
+- 원격 CI가 `scan_ruby`만 실패(test·system-test·lint·scan_js는 통과) — 2026-12-07 19:44 KST 갱신된 권고 DB(1431건)의 websocket-driver 0.9.1 High 2건(CVE-2026-144293·CVE-2026-144294, 메모리 고갈). 로컬 DB를 갱신해 재현 → 타겟 `bundle update websocket-driver --conservative`(0.9.2, 잠금 파일 2줄) → `bin/ci` 2,212 runs 0 failures·취약점 0 → `82c5345` push → Kamal 387.2초(07:49:48~07:56:17) → CI 5잡 성공.
+- 운영 확인(07:56~07:58): 웹·잡 컨테이너 `82c5345` · `/up`·`/`·`/tools` 200 · 비로그인 `/app`·`/app/exports/invoices.csv` 302 → `/session/new` · 랜딩 「작동 방식 보기」 `#how-it-works` 링크·대상 섹션·`disabled` 버튼 0건 · 컨테이너 안 소스(Escape `esc@document`·`rescue Exports::UnknownKind`·CSV `find_each(order: :desc)` 3곳·품목 표 1개) · runner(csv 3.3.7·websocket-driver 0.9.2·내보내기 경로·스키마 불변 `20261207030000`·없는 kind는 `Exports::UnknownKind`·this_week 산정·반복 잡 13건) · 계산기 결과 표기(미포함 1,000,000원 → 청구 총액 1,100,000·실수령액 1,067,000·순액 967,000 / 포함 → 1,000,000·970,000·879,091) · 웹·잡 컨테이너 로그 오류 0건(교체 중 `/up` 프록시 실패 2건은 제외).
+- 남은 운영 확인: §7 2·16·86(로그인 필요)·26(금요일)·32·35(아이폰·실제 키보드 Escape)·50·62·80·10(해당 건 발생 시).
 - 승인(2026-12-07 AskUserQuestion): A·B·C·D 전체 / §7 26 금·토·일 접수는 다음 주 금요일 / 재검수 1군 8종 / §7 86 포함.
 - 문서: PRD v0.56(Q45~Q49 신설 + 13개 규칙 보강) · ALIMTALK_TEMPLATES.md B-10(v2 초안 8종·12·13·14번 정정) · AGENTS.md 규칙 하이라이트.
 
@@ -43,9 +49,9 @@
 - 캡처는 `tmp/next17/shots/`(git 제외 — 로컬에만 보존).
 
 ## 사용자 할 일
-1. **커밋·배포 요청 여부** — `config/credentials.yml.enc`는 커밋·배포에서 제외(`noti_due_soon_group` 승인 전).
+1. ~~커밋·배포 요청 여부~~ → **완료**(2026-12-08 07:56, 운영 `82c5345` — `config/credentials.yml.enc`는 제외한 채 미커밋 유지).
 2. **알림톡 v2 8종 신규 등록**: ALIMTALK_TEMPLATES.md B-10 초안으로 솔라피에 새 이름(`*_v2`)으로 등록 → 승인(APPROVED) 확인 → 별도 세션에서 credentials 코드 값 교체. 그동안 기존 승인본으로 발송된다(코드의 변수 추가분은 기존 승인본에 무해).
-3. `noti_due_soon_group` 승인 확인(2026-12-07 15:33 기준 검수 중).
+3. `noti_due_soon_group` 승인 확인(2026-12-08 07:37 기준 검수 중).
 4. 기존 후속: 바로빌 포인트 충전 후 `TAX_INVOICE_ENABLED=true` 전환 · 법무 확인.
 
 ## 배포 뒤 운영 확인
