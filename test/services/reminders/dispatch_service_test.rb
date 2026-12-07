@@ -165,7 +165,7 @@ module Reminders
       end
     end
 
-    test "약속 도과 재요청 발송 성공 시 종결과 U1 통보가 동반된다 (REM-13·NOTI-1)" do
+    test "약속 도과 재요청 발송 성공 시 종결과 U1 통보가 동반된다 (REM-13·NOTI-1·Q41)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9))
 
@@ -175,7 +175,18 @@ module Reminders
       end
 
       travel_to(TUESDAY_2PM) do
-        assert_log_shapes dispatched_logs_for(invoice),
+        with_solapi_client(@fake) do
+          # Q41 — 스캔은 채무자 발송 잡(scheduled_at nil·follow_up_at nil — 회원 번호 첫 슬롯)만
+          # enqueue하고, 회원 통보는 그 잡의 성공 훅이 별도로 enqueue한다.
+          assert_enqueued_with job: Reminders::DeliverJob,
+                               args: [ invoice.id, "promise_overdue", "debtor", "auto", nil, nil ] do
+            DispatchService.new.call
+          end
+          perform_enqueued_jobs                                        # 채무자 발송 잡 수행
+          perform_enqueued_jobs                                        # 성공 훅이 enqueue한 회원 알림 잡(wait 0) 수행
+        end
+
+        assert_log_shapes MessageLog.where(invoice_id: invoice.id, recipient_role: :debtor).order(:id),
                           [ [ "promise_d1", "skipped", "PAST_WINDOW" ],
                             [ "promise_overdue", "sent", nil ] ]
       end
@@ -183,6 +194,60 @@ module Reminders
       u1_log = MessageLog.where(invoice_id: invoice.id, recipient_role: :user).sole
       assert_equal "noti_promise_unkept", u1_log.template_key
       assert_predicate u1_log, :sent?
+      assert_predicate u1_log, :auto?
+      assert_nil u1_log.scheduled_at                                  # 이벤트 알림 — 예정 키 없음
+    end
+
+    test "promise_overdue 스캔은 뒤따르는 회원 알림의 번호 슬롯을 6번째 인자로 예약한다 (Q41·Q38)" do
+      main = clients(:delta_main)
+      main.update_columns(phone: users(:delta).phone)                 # 회원 번호 = 거래처 번호
+      second = users(:delta).clients.create!(name: "델타세컨드", contact_name: "델이철",
+                                             phone: "010-4444-9999")  # 회원 번호와 다른 번호
+      same_phone1 = create_reminder_invoice(user: users(:delta), client: main,
+                                            due_on: Date.new(2026, 11, 8))
+      same_phone2 = create_reminder_invoice(user: users(:delta), client: main,
+                                            due_on: Date.new(2026, 11, 8))
+      distinct = create_reminder_invoice(user: users(:delta), client: second,
+                                         due_on: Date.new(2026, 11, 8))
+
+      travel_to(MONDAY_2PM) do
+        [ same_phone1, same_phone2, distinct ].each do |invoice|
+          create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 9))
+        end
+      end
+
+      travel_to(TUESDAY_2PM) do
+        DispatchService.new.call
+
+        follow_ups = enqueued_jobs.select do |job|
+          job["job_class"] == "Reminders::DeliverJob" &&
+            [ same_phone1.id, same_phone2.id, distinct.id ].include?(job["arguments"].first)
+        end
+        assert_equal 3, follow_ups.size
+        by_id = follow_ups.index_by { |job| job["arguments"].first }
+
+        # 회원·채무자 번호 같음 — 같은 번호 카운터를 공유해 [채무자 0초, 회원 20초]·[채무자 40초, 회원 60초]
+        assert_in_delta 20, (Time.zone.parse(by_id[same_phone1.id]["arguments"][5]) - Time.current), 1
+        assert_equal 0, ((by_id[same_phone1.id][:at] - Time.current.to_f).round)
+        assert_in_delta 60, (Time.zone.parse(by_id[same_phone2.id]["arguments"][5]) - Time.current), 1
+        assert_equal 40, ((by_id[same_phone2.id][:at] - Time.current.to_f).round)
+        # 번호 다름 — 채무자는 별도 번호 카운터 0초, 회원 슬롯은 같은 회원 번호 카운터 4번째(80초)
+        assert_in_delta 80, (Time.zone.parse(by_id[distinct.id]["arguments"][5]) - Time.current), 1
+        assert_equal 0, ((by_id[distinct.id][:at] - Time.current.to_f).round)
+      end
+    end
+
+    test "promise_overdue 외 단계의 enqueue에는 follow_up_at 인자가 없다 (Q41)" do
+      notice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                       due_on: Date.new(2026, 11, 11))   # invoice_notice nominal 오늘
+
+      travel_to(TUESDAY_2PM) do
+        DispatchService.new.call
+
+        job = enqueued_jobs.find { |entry| entry["arguments"].first == notice.id }
+        assert_equal "invoice_notice", job["arguments"][1]
+        assert_nil job["arguments"][5]
+      end
     end
 
     test "재약속하면 최신 약속 기준으로 무상태 재계산되고 발송済 스텝은 재발송되지 않는다 (PROMISE-3)" do

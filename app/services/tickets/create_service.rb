@@ -30,8 +30,13 @@ module Tickets
       Result.new(success: true, ticket:, errors: [])
     rescue ActiveRecord::RecordInvalid
       # 이미지 검증 실패 시 message에, 헤더 검증 실패 시 ticket에 오류가 적재된다 — 합쳐 반환.
+      # §7 79 — 부모 검증 때 연관(ticket_messages)에 쌓이는 :invalid("올바르지 않은 값입니다")은
+      # 자식의 실제 오류로 대체되므로 화면 목록에서 뺀다. 포맷이 %{message}(속성명 생략)라 같은
+      # 문구가 겹칠 수 있어 uniq한다.
+      header_errors = ticket.errors.reject { |error| error.attribute == :ticket_messages }
+                              .map(&:full_message)
       Result.new(success: false, ticket:,
-                 errors: ticket.errors.full_messages + message.errors.full_messages)
+                 errors: (header_errors + message.errors.full_messages).uniq)
     end
   end
 end

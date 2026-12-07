@@ -47,7 +47,7 @@ bin/jobs                         # Solid Queue 잡 프로세스
 | AUTH | 이메일/비밀번호(8자 이상, OAuth 폐기, AUTH-1), 2FA 관리자(AUTH-7), SMS 가입 인증+24h 파기(AUTH-9), 회원 탈퇴+결제 사본 5년 비식별 보존(AUTH-1.5·Q33) |
 | ONB / CLIENT | 3분 첫 발행, 거래처 CRUD·지급 성적표(CLIENT-3/4)·발행 이력 있으면 삭제 차단 |
 | INV / SHARE | 상태 전이(INV-4), 만기 +30일(INV-3), 발행 후 수정 불가(INV-5), 반복 청구(INV-7), 비추측 토큰·JS 비콘 열람 추적·최초 열람 알림(SHARE-4·Q36) |
-| REM / NOTI | 서비스 명의(REM-1), 4톤, 평일 09-18 허용 창(REM-3), DATE_BOUND 당일만(Q37), 건당 5통 상한(수동 합산, PLAN-3·Q28), 20초 간격·70초 재시도(Q38), 사전통보 실제 발송일 오늘만(REM-11) |
+| REM / NOTI | 서비스 명의(REM-1), 4톤, 평일 09-18 허용 창(REM-3), DATE_BOUND 당일만(Q37), 건당 5통 상한(수동 합산, PLAN-3·Q28), 20초 간격·70초 재시도(Q38), 사전통보 실제 발송일 오늘만(REM-11), 발송 성공 이력 불변·후속 회원 알림은 별도 잡(Q41), 첫 발행 보류도 통보(Q42), 만기 임박 묶음(Q43), 주간 요약 청구 단위·월 09:30(Q44) |
 | PROMISE / PAY | 무가입 응답·재스케줄·채무자 마감 불가(PROMISE-7), 원클릭 마감·부분입금·수금완료 PDF(PAY-6)·계좌조회 금지(PAY-5) |
 | PLAN | Free(3건/5거래처)·Plus(9,900원 선불 Q34)·수금 패스(10건, 사용 시 환불 불가 Q35), 포트원 채널 키 분리(`PortOne::ChannelKey`)·재조회 확정(`PaymentVerifier`/`BillingKeyVerifier`)·PC QR 카드 등록(Q40), 관리자 환불(PLAN-9) |
 | VIEW | 비로그인·인앱 QA(VIEW-1)·마케팅/③→① 링크 금지(VIEW-8·SURF-4)·수신 거부 재개 불가 & 회원 내 번호 단위 `refused_phone` 고정(VIEW-7·Q30) |

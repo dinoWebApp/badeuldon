@@ -1,14 +1,10 @@
-# 05_review.md — T6 블로그·도구·오류 화면 (Phase 5)
+# T6 리뷰 — §7 83 수금 패스 대기 주문 오재사용 수정 (2026-12-07, 읽기 전용 정적 리뷰)
 
-- 리뷰어: badeuldon-reviewer-lite (본문은 오케스트레이터가 전사 기록)
-- status: **APPROVED** (B0 · C0 · W3 — 전부 비차단)
+- `Rule ID 정합성`: PLAN-4(213행, 2026-12-07 §7 83 문구)와 정확히 일치 — 대기 주문 재사용·체크아웃 조회 모두 품목 pass로 좁힘. `Order.pass_orders` = `where(product: :collection_pass, item_type: :pass)` 이중 조건이 정확하다(item_type enum 기본값 pass라 단독 조건이면 구독 월 주문이 섞임 → product 조건이 이를 배제, legal_doc·tax_invoice는 item_type 조건이 배제).
+- `엣지케이스·에러 처리`: 같은 성격 조회 전수 확인(`grep collection_pass|.pending` app/) — 웹훅 `locate_order`(pg_order_id/pg_payment_id 식별자 조회)·`PurchaseService`(컨트롤러 주입 order, 소유권 격리 `current_user_order`)·`RefundService.target_pass_for`/`revert_product!`(`collection_pass? && pass?`)·내용증명(`pending.legal_docs`+metadata.invoice_id)·세금계산서(`pending.tax_invoices`+metadata.invoice_id)·관리자 헬퍼/컨트롤러(인스턴스 predicate `collection_pass? && pass?`)는 모두 이미 품목 기준 — 잔존 결로 없음. `verification_failed_for(item_type: :pass)`는 plus_monthly와 겹치나, 검증 실패 코드는 FulfillPassService 확정 경로(단건 결제)에서만 기록되므로 plus_monthly 주문은 실제로 매치될 수 없어 과차단 없음.
+- `기존 타입·호출부 영향`: 버튼 연타 멱등 보존(2회째 create가 `pass_orders.first` 재사용). 기존 데이터(대기 legal_doc 주문 보유 회원)에서 수금 패스 구매 시 신규 pass 주문 생성 → 올바른 4,000원 결제창. 남은 대기 legal_doc 주문은 내용증명 재개 경로(`find_pending_legal_order`)가 invoice_id로 여전히 조회해 부작용 없음. `@checkout_order`가 nil이면 뷰가 partial을 렌더링하지 않음(show.html.erb:233 — find_by 미일치 nil 경로는 수정 전부터 존재).
+- `판정: APPROVED`
 
-## 판정 요약
-1. head 단일 렌더·`yield :head` 삭제 — 통과(전 레이아웃 중 1곳만 남음 확인, 가드 테스트가 두 레이아웃 커버, tools_meta의 중복 삽입 결함도 교정).
-2. 표 정렬 class 변환·XSS — 통과(style 미허용 유지·직후 sanitize·빌드 CSS에 클래스 존재·Brakeman 0). W-1은 `\bclass="` 정규식이 `data-class`에도 매칭되는 경계(위험 없음·정렬 손실만) — Phase 6에서 1줄 보강.
-3. noindex 분기 — 통과(show·허브·있는 카테고리·무효 키에 새지 않음). W-2는 사이트맵이 빈 카테고리도 포함(후속 — sitemaps_controller는 소유 밖).
-4. 정적 오류 페이지 — 통과(lang·noindex·링크·자산 실존·CSP 충돌 없음).
-5. 자동 요약 — 통과(수동 요약 보존·읽기 시점 처리·html_safe 아님·4 출력처 안전).
+규약: 스코프는 Model에 두고 컨트롤러는 체인만 — §4 의존 방향 준수, 2칸 들여쓰기·주석 내용 정확(Order 헤더 주석의 product 채움 사유와 정합). rubocop 0·지정 5파일 테스트 84 runs 0 failures(03_implementation.md 기록 기준 — 리뷰어는 테스트 미실행).
 
-## Phase 6 반영
-- W-1 ①: `convert_table_alignment`의 `\bclass="` → `(?<=\s)class="`로 좁힘(data-class 오탐 제거). ② W-2(사이트맵 빈 카테고리)·W-1 ②(class 값 화이트리스트 scrubber)는 후속 과제로 기록. W-3은 Tester 제안으로 7-P에 전달.
+Tester 중점 제안: ① 대기 legal_doc(5,000원) 주문 보유 회원의 수금 패스 구매 → 신규 pass 주문 4,000원 결제창 노출·재사용 없음 회귀 테스트 ② 대기 pass 주문 보유 상태에서 create 연타 → pg_order_id 불변(주문 1건) ③ 대기 tax_invoice 주문 보유 회원 동일 시나리오.

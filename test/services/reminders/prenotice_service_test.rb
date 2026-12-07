@@ -442,5 +442,63 @@ module Reminders
       assert_includes enqueued_ids, inv1.id
       assert_includes enqueued_ids, inv3.id
     end
+
+    # ── §7 82(Q43) — 같은 회원·같은 만기일 묶음 알림 전환 ─────────────────────────
+    # 전환 조건은 credentials(solapi.template_ids)에 묶음 템플릿 키가 등록돼 있는가로만 판정
+    # 된다 — 대역의 template_ids: 키워드로 등록/미등록을 바꿔 검증한다.
+
+    test "묶음 템플릿 미등록이면 같은 만기일 2건도 기존처럼 noti_due_soon 청구별 발송이다 (Q43)" do
+      first = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 11, 11))  # 내일 — 화요일 범위
+      second = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                       due_on: Date.new(2026, 11, 11))
+
+      travel_to(Time.zone.parse("2026-11-10 09:00")) do
+        run_prenotice                                                  # @fake template_ids {} — 미등록
+      end
+
+      assert_equal [ "noti_due_soon" ], u1_logs_for(first).map(&:template_key)
+      assert_equal [ "noti_due_soon" ], u1_logs_for(second).map(&:template_key)
+      assert_equal 2, @fake.calls.size                                 # 묶음 잡 없음 — 청구별 2통
+    end
+
+    test "묶음 템플릿 등록 시 같은 만기일 2건은 DueSoonGroupJob 1건으로 전환되고 1건 만기일은 청구별로 발송한다 (Q43)" do
+      grouped1 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                         due_on: Date.new(2026, 11, 21))  # 토
+      grouped2 = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                         due_on: Date.new(2026, 11, 21))  # 토 — 같은 만기일
+      single = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                       due_on: Date.new(2026, 11, 22))   # 일 — 다른 만기일 1건
+      grouped_fake = FakeSolapiClient.new(
+        template_ids: { "noti_due_soon_group" => "KA_TEST_GROUP" }
+      )
+
+      travel_to(Time.zone.parse("2026-11-20 09:00")) do              # 금요일 — 범위 토·일·월
+        with_solapi_client(grouped_fake) do
+          assert_enqueued_with job: Reminders::DueSoonGroupJob,
+                               args: [ [ grouped1.id, grouped2.id ].sort,
+                                       Time.zone.local(2026, 11, 20, 9, 0).iso8601 ] do
+            PrenoticeService.new(client: grouped_fake).call
+          end
+
+          assert_equal 1, enqueued_jobs.count { |job| job["job_class"] == "Reminders::DueSoonGroupJob" }
+          grouped_ids = [ grouped1.id, grouped2.id ]                   # 묶음 대상만 청구별 발송 제외
+          assert_empty enqueued_jobs.select { |job|                    # 청구별 noti_due_soon 잡 없음
+            job["job_class"] == "Reminders::DeliverJob" &&
+              grouped_ids.include?(job["arguments"].first) &&
+              job["arguments"][1] == "noti_due_soon"
+          }
+
+          perform_enqueued_jobs                                       # 묶음 잡 수행
+        end
+      end
+
+      assert_empty u1_logs_for(grouped1).where(template_key: "noti_due_soon")  # 청구별 발송 미흡
+      assert_empty u1_logs_for(grouped2)
+      assert_equal [ "noti_due_soon" ], u1_logs_for(single).map(&:template_key)
+      group_log = MessageLog.find_by!(invoice_id: [ grouped1, grouped2 ].min_by(&:id).id,
+                                      template_key: "noti_due_soon_group", recipient_role: :user)
+      assert_predicate group_log, :sent?
+    end
   end
 end

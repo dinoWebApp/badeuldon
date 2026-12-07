@@ -109,6 +109,31 @@ class App::BillingsControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-controller=portone-payment]", count: 1
     assert_select "div[data-portone-payment-payment-id-value='order-checkout-1']", count: 1
     assert_select "[data-portone-payment-amount-value='4000']", count: 1
+    # §7 83 보강 — 렌더된 위젯의 주문 id가 본인 대기 수금 패스 주문과 일치(품목 pass 보증)
+    assert_select "[data-portone-payment-payment-id-value='order-checkout-1']", count: 1
+  end
+
+  # ── §7 83 — 품목이 다른 대기 주문(내용증명·세금계산서)은 수금 패스 결제창으로 열리지 않는다 ──
+  # 운영 실측 결함: 내용증명 대기 주문(5,000원)이 수금 패스 결제창으로 열려 결제 버튼이 노출됐다.
+
+  test "다른 품목의 대기 주문 체크아웃 파라미터는 결제 위젯 없이 200을 렌더한다 (§7 83)" do
+    legal_pending = users(:delta).orders.create!(
+      product: :collection_pass, item_type: :legal_doc,
+      amount: Order::LEGAL_DOC_PRICE, pg_order_id: "order-legal-pending-2"
+    )
+    tax_pending = users(:delta).orders.create!(
+      product: :collection_pass, item_type: :tax_invoice,
+      amount: 300, pg_order_id: "order-tax-pending-2"
+    )
+    sign_in_as users(:delta)
+
+    get app_billing_path(checkout: legal_pending.pg_order_id)
+    assert_response :success
+    assert_select "[data-controller=portone-payment]", count: 0   # 결제 버튼 없음
+
+    get app_billing_path(checkout: tax_pending.pg_order_id)
+    assert_response :success
+    assert_select "[data-controller=portone-payment]", count: 0   # 결제 버튼 없음
   end
 
   test "타인의 주문·이미 처리된 주문의 체크아웃 파라미터는 파셜을 렌더하지 않는다 (위조 차단)" do

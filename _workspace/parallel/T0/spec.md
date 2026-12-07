@@ -1,34 +1,53 @@
-# T0 — 공유 결선(선행·직렬 1개) 지시서
+# T0 spec — 마이그레이션 `message_logs.recurring_invoice_id` (§7 81·Q42 전제, 직렬 선행)
 
-배치: 런칭 테스트 결함 일괄 수정(병렬·절약 모드). 계획은 `_workspace/01_plan.md`, 결정 기록은 `PRD.md` §Q34~Q40.
-목적: 뒤에서 병렬로 들어갈 9개 태스크가 공유하는 **라우트·마이그레이션 체인·Stimulus 등록**을 한 번에 반영해, 병렬 Developer들이 공유 파일을 건드리지 않게 한다.
+## 공통 제약(필수)
+- 파이프라인: **Parallel**. **테스트 파일 작성·수정 금지**(신규·기존 모두 — Tester 전담). 임시 테스트 파일도 금지.
+- 소유권 화이트리스트의 파일만 수정한다. 그 밖의 파일·문서(PRD·AGENTS·ALIMTALK_TEMPLATES·docs)·라우트·다른 마이그레이션은 손대지 않는다.
+- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git show HEAD:`·`checkout`·`restore`·`stash` 금지 — 원본 확인은 `git diff` 읽기만, 수정은 Edit/Write만).
+- 외부 실호출 금지: runner·콘솔에서 솔라피·포트원·메일을 호출하지 않는다. 아래 지정 명령어만 실행한다(전체 테스트·`bin/ci`·`bin/rails test` 무인자 실행 금지).
+- `PRD.md` 전문 읽기 금지 — 필요하면 505행(Q42)만 부분 읽기.
+- 같은 실패가 2회 연속이면 `BLOCKED`(에러 핵심·시도 2건·파일 경로)를 반환한다.
 
-## 소유권 화이트리스트(이것만 수정·생성)
-- `db/migrate/` 신규 2개(UTC 접두 자동 생성명 — `bin/rails generate migration` 사용), `db/schema.rb`(마이그레이션 반영으로 갱신)
-- `config/routes.rb`
-- `app/models/payment_pass.rb`(연관 1줄), `app/models/card_registration_token.rb`(신규)
-- `app/javascript/controllers/index.js`, `app/javascript/controllers/viewer_beacon_controller.js`(신규 스텁), `app/javascript/controllers/card_registration_poll_controller.js`(신규 스텁)
-- 테스트: `test/models/card_registration_token_test.rb`(신규)
+## 소유권 화이트리스트
+- `db/migrate/20261207030000_add_recurring_invoice_id_to_message_logs.rb` (신규)
+- `db/schema.rb` (마이그레이션 결과물만 — 수동 편집 금지)
 
-그 밖의 파일(PRD.md·AGENTS.md·LAUNCH_TEST_CHECKLIST.md·`.zcode/progress.json`·다른 app/ 파일)는 수정하지 않는다.
+## 배경
+- NOTI-3·Q42: 직전 발행 청구가 없는 반복 청구 보류(첫 발행 보류)도 회원에게 알림톡을 보내야 한다. 이 발송 이력(P4 — 모든 발신은 기록)은 청구서가 없어 `message_logs`에 **반복 청구 스케줄을 가리키는 nullable 컬럼**이 필요하다. 티켓 알림이 `ticket_id`를 추가한 것과 같은 확장이다.
+- `invoice_id` 관례(외래 키 제약 없는 정수 + 인덱스)를 따른다 — 스케줄이 삭제돼도 발송 이력은 남고(P4), 대상이 없어진 이력은 이후 태스크(T2)의 서비스가 처리한다.
 
-## 작업 항목
-1. **마이그레이션 ①** `payment_passes`에 `order_id`(integer, `null: true` — 기존 행은 연결 없음) 컬럼 + 인덱스. 외래 키 제약은 걸지 않는다(주문은 회원 삭제 때 연쇄 삭제되고 패스도 함께 삭제되므로 모델 연관으로만 잇는다 — Q35 구현 메모). `PaymentPass`에 `belongs_to :order, optional: true` 추가.
-2. **마이그레이션 ②** `card_registration_tokens` 테이블(Q40): `user_id`(integer, null: false)·`token_digest`(string, null: false — 유니크 인덱스)·`expires_at`(datetime, null: false)·`used_at`(datetime, null: true)·timestamps. 외래 키 없음(기존 표 관례대로 모델 연관).
-3. **모델** `CardRegistrationToken`(Q40): `belongs_to :user`. 토큰은 평문을 저장하지 않는다 — 원문 `SecureRandom.urlsafe_base64(32)`, 저장은 `Digest::SHA256.hexdigest`. 클래스 메서드 `issue_for!(user, ttl: 24.hours)`(원문을 반환), `lookup(plain_token)`(digest로 찾고 `used_at`이 없고 `expires_at`이 미래인 행만 — 만료·사용 완료는 nil), 인스턴스 `usable?`, `consume!`(used_at 기록, 멱등). 검증: user·token_digest·expires_at 존재. 주석으로 "비로그인 카드 등록 전용 페이지(PLAN-5·Q40) — 24시간·1회용"을 적는다.
-4. **라우트**(`config/routes.rb`):
-   - 뷰어 블록(`scope "/b"`) 안에 `post "view", to: "viewer#record_view", as: :viewer_view` — 열람 기록 JS 비콘(Q36). 컨트롤러 액션 구현은 T2가 한다(라우트만 먼저).
-   - `/app` 네임스페이스 안(로그인 필요)에 `POST /app/subscription/card_registration_tokens` → `app/subscriptions#create_card_registration_token`(커스텀 액션은 `resource :subscription`의 member/collection 블록으로 정의 — URL에 동사 금지 규칙에 맞춰 자원명으로).
-   - 최상위(비로그인)에 `GET /card_registrations/:token` → `app/card_registrations#show`(as `card_registration`), `GET /card_registrations/:token/callback` → `app/card_registrations#callback`(as `card_registration_callback`). 두 컨트롤러 액션 구현은 T9가 한다.
-5. **Stimulus 스텁**: `viewer_beacon_controller.js` — `import { Controller } from "@hotwired/stimulus"`; `connect()`에서 요소의 `data-viewer-beacon-url-value`·`data-viewer-beacon-token-value`를 읽어 `fetch(url, { method: "POST", headers: { "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content, "Accept": "application/json" }, credentials: "same-origin" })`를 한 번만 보내는 최소 구현(T2가 다듬는다). `card_registration_poll_controller.js` — `connect()`만 있는 빈 스텁(T9가 채운다). `index.js`에 두 컨트롤러를 `controllers/…` importmap 이름으로 등록(상대 경로 금지 — 기존 줄 관례 그대로).
-6. **검증**: `bin/rails db:migrate` → `bin/rails zeitwerk:check` → `bin/rubocop`(변경 파일) → `bin/rails routes | grep -E "viewer_view|card_registration"` 로 4개 라우트 확인 → `bin/rails test test/models/card_registration_token_test.rb`(정상 발급·조회, 만료·사용 완료 조회 nil, consume! 멱동 — 고정 미래 날짜 대신 `travel_to` 사용) → `test/integration/javascript_importmap_test.rb`(importmap 등록 정합 가드).
+## 할 일
+1. 아래 내용으로 마이그레이션 파일을 **새로 작성**한다(파일명의 접두는 UTC 기준).
 
-## 공통 제약(모든 서브에이전트 공통)
-- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git show HEAD:`·`git checkout`·`git restore`·`git stash` 금지). 원본 확인은 `git diff`·`git status` 읽기만. 파일 수정은 Edit/Write 도구만.
-- 소유권 화이트리스트 밖 파일은 수정·생성하지 않는다.
-- 전체 테스트(`bin/rails test`·`bin/ci`)·서버 부트는 실행하지 않는다 — 자기 파일 범위 테스트만.
-- 테스트에서 솔라피·포트원·바로빌·메일 API를 실제 호출하지 않는다(stub/래퍼 주입). 이 Mac의 test 환경은 운영 credentials를 로드한다(실호출 시 TEST_GUARD로 실패).
-- 테스트 픽스처에 고정 미래 날짜를 넣지 않는다. `travel_to` 바깥에서 "오늘 기준"으로 초기화되는 레코드를 만들지 않는다.
-- 들여쓰기 2칸·RuboCop(omakase) 0 에러. JS import는 importmap 이름만. 컨트롤러 액션 10줄 이내·뷰에서 쿼리 금지·사용자 입력은 `<%= %>` 이스케이프(`raw`·`html_safe` 금지).
-- 커밋·푸시·배포를 하지 않는다.
-- 완료 뒤 `_workspace/parallel/T0/03_implementation.md`에 변경 파일 목록·요약·검증 결과를 적는다. 막히면 추측으로 넘기지 말고 그 상태를 그대로 적는다.
+```ruby
+# NOTI-3(Q42 — 2026-12-07) — 첫 발행 보류(직전 발행 청구 없음)의 회원 알림톡은 청구서 없이
+# 반복 청구 스케줄을 대상으로 발송된다. 그 발송 이력(P4)의 대상을 연결하는 nullable 컬럼.
+# invoice_id 관례(외래 키 제약 없는 정수 + 인덱스)를 따른다 — 스케줄이 삭제돼도 발송 이력
+# 자체는 남고(P4), 대상이 없어진 이력은 서비스가 SCHEDULE_REMOVED로 처리한다.
+class AddRecurringInvoiceIdToMessageLogs < ActiveRecord::Migration[8.1]
+  def change
+    add_reference :message_logs, :recurring_invoice, index: true, foreign_key: false
+  end
+end
+```
+
+2. 개발 DB 마이그레이션 + 테스트 DB 스키마 반영(병렬 fan-out 전에 미리 끝내 둔다 — 다른 태스크의 테스트 실행 중 스키마가 바뀌지 않게).
+
+```bash
+bin/rails db:migrate
+bin/rails db:test:prepare
+```
+
+## 검증(이 명령어만)
+```bash
+git diff --stat db/schema.rb
+git diff db/schema.rb
+bin/rubocop db/migrate/20261207030000_add_recurring_invoice_id_to_message_logs.rb
+bin/rails runner 'puts MessageLog.column_names.include?("recurring_invoice_id")'
+```
+- `db/schema.rb` diff에는 **버전 줄(`version: 2026_12_07_030000`)·`t.integer "recurring_invoice_id"`·`t.index ["recurring_invoice_id"]` 3가지만** 나와야 한다(순서는 Rails가 정하는 대로). 다른 변경이 보이면 보고한다.
+- runner 결과는 `true`.
+
+## 반환
+아래를 압축 보고하고 같은 내용을 `_workspace/parallel/T0/03_implementation.md`에 기록한다.
+- 생성·변경 파일 경로 / 스키마 diff 요약(3줄 해당 여부) / 검증 명령별 결과(통과·실패 건수, 실패 시 핵심 스택 30줄 이내) / 우려 사항

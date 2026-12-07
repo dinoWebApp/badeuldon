@@ -1,62 +1,126 @@
-# T2 — 뷰어·열람·청구 상세 (절약 Developer 지시서)
+# T2 spec — §7 81 첫 발행이 보류된 반복 청구의 회원 「보류」 알림톡 (NOTI-3·Q42)
 
-배치: 런칭 테스트 결함 일괄 수정(병렬·절약). 계획 `_workspace/01_plan.md`, 결정 기록 `PRD.md` **Q36**(필독). 관련 Rule: SHARE-3·SHARE-4·INV-4·INV-5·PROMISE-3·VIEW-7·DASH-2·PLAN-1.
-목적: **BLOCKER(수신 거부 청구 상세 500)**를 비롯해, 솔라피 링크 스캐너가 만든 **거짓 "열었습니다" 알림**, 첫 열람 알림 누락, 미열람 카드 누락, 뷰어·상세 화면 결함을 고친다.
+## 공통 제약(필수)
+- 파이프라인: **Parallel**. **테스트 파일 작성·수정 금지**(신규·기존 모두 — Tester 전담). 임시 테스트 파일도 금지.
+- 소유권 화이트리스트의 파일만 수정한다. 그 밖의 파일(특히 `app/services/reminders/*`·`app/jobs/reminders/*`·헬퍼·뷰·다른 마이그레이션)·문서(PRD·AGENTS·ALIMTALK_TEMPLATES·docs)·라우트는 손대지 않는다.
+- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git show HEAD:`·`checkout`·`restore`·`stash` 금지 — 원본 확인은 `git diff` 읽기만, 수정은 Edit/Write만).
+- 외부 실호출 금지: runner·콘솔에서 솔라피를 호출하지 않는다. 검증은 **아래 지정한 기존 테스트 파일만** 실행한다. 전체 테스트·`bin/ci`·`bin/rails test` 무인자 실행 금지.
+- `PRD.md` 전문 읽기 금지 — 137행(INV-7)·235행(NOTI-3)·505행(Q42)만 부분 읽기.
+- 같은 실패가 2회 연속이면 `BLOCKED`(에러 핵심·시도 2건·파일 경로)를 반환한다.
 
-## 소유권 화이트리스트(이것만 수정)
-`app/models/view_event.rb`, `app/models/invoice.rb`, `app/services/view_events/*`, `app/controllers/viewer_controller.rb`, `app/views/viewer/*`, `app/views/layouts/viewer.html.erb`, `app/javascript/controllers/viewer_beacon_controller.js`(T0 스텁을 채운다), `app/controllers/app/invoices_controller.rb`, `app/views/app/invoices/*`(**`_form.html.erb`·`_item_fields.html.erb`는 T4 소유 — 수정 금지**), `app/helpers/app/promises_helper.rb`·`invoices_helper.rb`, `app/queries/dashboards/unviewed_idle_query.rb`, 관련 테스트(`test/services/view_events/*`, `test/controllers/viewer_controller_test.rb`, `test/controllers/app/invoices_*`, `test/queries/*unviewed*`, `test/helpers/*`).
-**건드리면 안 되는 것**: `app/services/reminders/*`(T1), `config/routes.rb`(T0 — `POST /b/:token/view → viewer#record_view` 라우트·`viewer_beacon` 스텁은 이미 반영돼 있다), 문서 3종.
+## 전제(T0 완료)
+`message_logs.recurring_invoice_id`(nullable 정수 + 인덱스) 컬럼이 이미 있다(`db/schema.rb`).
 
-## 현황(읽고 시작할 파일)
-- `ViewerController#show`가 `ViewEvents::TrackService.new(invoice:, user_agent: request.user_agent, ip: viewer_client_ip).call`을 **서버 GET에서 바로** 실행한다. `allow_unauthenticated_access only: %i[show create promise_thanks refusal_thanks]`.
-- `ViewEvent::BOT_UA_PATTERN`은 Googlebot·Yeti·curl 등 12종 — 솔라피 스캐너 `Mozilla/5.0 (compatible; XrayLinkScanner/1.0; +https://solapi.com)`는 포함되지 않는다.
-- `TrackService#call`: `first = view_events.none?` → 이벤트 생성 → `first_viewed = first && @invoice.mark_viewed!` → `first_viewed`면 `noti_opened` 발송. `mark_viewed!`는 `issued→viewed`만 성공 → 부분입금·연체 청구의 첫 열람은 알림이 안 나간다(§7 24).
-- `Dashboards::UnviewedIdleQuery`: `user.invoices.unsettled.where(status: :issued).where(issued_at: ...threshold)` — 07:00에 `overdue`로 바뀌면 카드에서 빠진다(§7 36).
-- `App::PromisesHelper#promise_kind_label`은 4종만 라벨로 가짐(`this_week/date_selected/paid_report/inquiry`) — `refusal`이 없어 `show.html.erb:171`에서 `KeyError` → **500**(§7 67).
-- `App::InvoicesController#issue`: `return render_issue_failure unless @invoice.issue!` — 한도로 실패한 뒤 초안 상세에 청구번호·"대기 중"이 보이고 「발행하기」 버튼이 사라진다(§7 45).
+## 소유권 화이트리스트
+- `app/services/recurring_invoices/issue_service.rb`
+- `app/services/recurring_invoices/held_notify_service.rb` (신규)
+- `app/jobs/recurring_invoices/held_notify_job.rb` (신규)
+- `app/models/message_log.rb`
 
-## 변경 항목
-### 1. 열람 기록 JS 비콘 + 봇 UA 보강 (Q36 — §7 75)
-- `ViewEvent::BOT_UA_PATTERN`에 `XrayLinkScanner|scanner|preview|linkpreview|link-preview|fetch|monitor|headless|bot|crawl|spider|slurp` 계열 추가(`HeadlessChrome`은 지금처럼 제외 — Capybara). 테스트에 스캐너 UA 케이스 추가.
-- `show`에서는 TrackService를 부르지 않는다. 대신 뷰에 `data-controller="viewer-beacon"`·`data-viewer-beacon-url-value="<%= viewer_view_path(invoice.token) %>"`를 싣고, `viewer_beacon_controller.js`가 페이지 로드 뒤 **한 번만** `fetch(url, { method: "POST", credentials: "same-origin", headers: { "X-CSRF-Token": <meta csrf-token>, "Accept": "application/json" } })`를 보낸다(응답은 무시, 오류도 조용히 무시). 레이아웃의 `<body>` 또는 show 최상단 요소에 붙인다. 만료 화면(`expired`)에는 붙이지 않는다.
-- `record_view` 액션(라우트 완료): `allow_unauthenticated_access`에 `:record_view` 추가, `before_action :set_invoice` 대상에 추가, TrackService를 `request.user_agent`·`viewer_client_ip`로 호출한 뒤 `head :ok`. POST가 아닌 요청은 404/406.
-- 서버 쪽 UA 제외(TrackService `bot?`)는 이중 방어로 그대로 둔다. CSRF: 뷰어 레이아웃에 `csrf_meta_tags`가 있는지 확인(없으면 `layouts/head`에 이미 있음).
-- **자동 테스트 영향**: 지금까지 컨트롤러 테스트가 `get viewer_path`만으로 열람을 단언했을 것이다 → 테스트들을 `post viewer_view_path(token)`(또는 두 단계)로 바꾼다. 시스템 테스트(`test/system/*`)가 GET만으로 "열람" 상태를 단언하면 알려준다(수정은 통합 단계).
+## 결함(운영 실측 2026-12-05 06:30)
+한 번도 발행한 적 없는 반복 청구가 월 한도로 보류됐을 때 회원 알림톡이 나가지 않았다. `IssueService#enqueue_notifications`가 `:held`일 때 `schedule.last_invoice_id`가 있어야만 `Reminders::DeliverJob(청구서 id, "noti_recurring_held", "user")`를 인큐하기 때문이다(알림 잡이 청구서 id를 받는 구조). 회원이 `/app/recurring`을 열기 전까지 보류를 모른다 — NOTI-3("발행 보류 발생 시 사유 통보")·Q16과 어긋난다.
 
-### 2. 첫 열람 판정을 이력 기준으로 (§7 24)
-- `TrackService`: `first_viewed = first`(이벤트 0건이던 청구의 첫 이벤트)로 알림 조건을 바꾼다. `mark_viewed!`는 `issued`일 때만 부르고 결과는 무시(상태 전이는 별도). 마감·무효 청구는 링크가 막혀 있어 들어오지 않는다(`link_accessible?`).
+## 변경 지시
 
-### 3. 미열람 카드에 연체 포함 (§7 36)
-- `UnviewedIdleQuery`: 대상을 `user.invoices.unsettled.where(status: %i[issued overdue])` + **열람 이력 0건**(`where.not(id: ViewEvent.select(:invoice_id))`)으로 바꾼다(부분입금·약속 대기는 기존대로 제외). `idle_days` 계산 그대로.
+### 1. `app/models/message_log.rb`
+- 연관 추가(`belongs_to :ticket …` 바로 아래):
+```ruby
+  # INV-7·NOTI-3(Q42) — 첫 발행 보류 통보의 대상(청구서 없음). 발행 이력이 아니라 발송 이력의
+  # 대상이므로 스케줄이 삭제돼도 이력은 남는다(P4).
+  belongs_to :recurring_invoice, optional: true
+```
+- `single_subject`을 "셋 중 정확히 하나"로 확장한다(digest 예외 유지).
+```ruby
+    # §7 81(Q42) — 반복 청구 보류 통보(invoice·ticket 없음, recurring_invoice 있음)까지 확장.
+    # Run C — 티켓 알림(invoice nil·ticket 있음)과 청구 발송(invoice 있음)·반복 청구 통보는 배타적이다.
+    # 셋을 다 채우거나 다 비운 기록은 우회 경로의 오기록으로 차단한다(P4 기록의 정합성).
+    # 예외 — NOTI-2 주간 다이제스트(digest=true)만 모두 null을 허용한다(사용자 향 요약 발송).
+    def single_subject
+      return if digest?
 
-### 4. BLOCKER — refusal 라벨 (§7 67)
-- `promise_kind_label`에 `"refusal" => "추가 안내 수신 거부"` 추가. 뷰(약속 이력 목록)에서 refusal 행은 "접수" 대신 "거부 접수 · 시각"로 자연스럽게 보이게 하고, 라벨 해시에 없는 종류는 `Hash#fetch(…, kind.humanize)`로 500이 나지 않게 방어한다. 수신 거부된 청구(`client.refused_at` 있음·최신 약속 refusal)의 상세가 200으로 열리는 컨트롤러 테스트를 추가한다(현재 500).
+      subjects = [ invoice_id, ticket_id, recurring_invoice_id ].compact.size
+      errors.add(:ticket_id, "청구서·티켓·반복 청구 중 정확히 하나만 지정해야 합니다") unless subjects == 1
+    end
+```
+- 클래스 주석의 "invoice는 optional로 완화…" 부분에 반복 청구 대상도 한 줄 추가.
 
-### 5. 뷰어 화면 (§7 33·34·68·30)
-- 33: 뷰어 레이아웃 CSS에 `input[type="date"], input[type="datetime-local"] { -webkit-appearance: none; appearance: none; min-width: 0; }` — iOS 인앱에서 날짜 입력란이 카드 밖으로 튀어나오는 결함.
-- 34: 청구 내역 표가 `min-w-[420px]` 고정 + `overflow-x-auto`라 폰에서 "금액" 열이 화면 밖 → 폰 폭에서는 `min-w`를 빼고(또는 `sm:` 이상에서만) 수량·단가를 좁게/숨기고 금액 열이 항상 보이게. 데스크톱은 지금 모양 유지.
-- 68: 거래처가 이미 수신 거부한 상태(`client.refused_at.present?`)면 「추가 안내 수신 거부」 버튼 대신 "이미 추가 안내 수신을 거부하셨습니다. 청구서 확인과 입금은 그대로 가능합니다." 안내만 보인다(요청도 서버가 거부 — 기존).
-- 30: "추가 안내 수신 거부" 펼침 요약·버튼 터치 영역을 44px 이상으로.
+### 2. `app/services/recurring_invoices/issue_service.rb`
+**(a) 모듈 주석**의 "held 통보는 … last_invoice_id가 있을 때만 인큐한다 — 없으면 스케줄 last_skip_reason·show 배너가 기록을 대신한다."를 Q42 동작(첫 보류는 전용 잡)으로 고친다.
 
-### 6. 회원 청구 상세 (§7 27·25·44·45)
-- 27: 발송 이력에서 같은 번호 반복 거부(HTTP_400 + "동일 수신번호" 메시지) 실패 행에 솔라피 원문 대신 "같은 번호로 간 안내가 많아 잠시 거부되었습니다. 잠시 뒤 다시 보내 주세요." + 채무자 향 단계일 때 「다시 보내기」(기존 `remind` 액션 경로 재사용 — 컨트롤러의 `remind`는 수정 없이). 라벨은 헬퍼(`invoices_helper`)로.
-- 25: 「자동 안내 현황」에 최신 약속이 있으면 "다음 안내: 약속일 전날 안내(약속일−1) · 약속일 다음 날 재요청(약속일+1)"을 날짜와 함께 보여준다(표현 로직은 헬퍼, 뷰에서 쿼리 금지). 종결·보류 상태 문구는 유지.
-- 44: 무효 청구에는 "정기 안내를 마무리했습니다 … 「안내 다시 보내기」" 배너 대신 "무효 처리된 청구서입니다 — 자동 안내가 중단되었습니다."(다시 보내기 버튼 없음).
-- 45: `issue!`가 한도 등으로 false를 돌려줄 때 `render_issue_failure`가 그리는 화면이 **발행 전 상태**로 보이게 한다(실패 뒤 `@invoice.reload` 또는 상태를 다시 읽어 렌더 — 청구번호·"대기 중"이 보이지 않게) + 오류 안내 옆에 「요금제 보기」 링크. 오류 문구는 모델 검증 메시지(`Free 플랜은 매월 3건까지…`)를 그대로.
+**(b) private `hold!(schedule, reason)`** 를 다음으로 바꾼다 — 직전 발행 청구가 없는 보류는 **보류와 같은 트랜잭션 안에서** 발송 이력(pending)을 먼저 만든다(P4 — 커밋 뒤 잡이 이 행을 발송한다).
+```ruby
+    # skip 기록 — 사유만 남기고 발행일 커서를 이동(월 1회 불변식). 상태는 active 유지.
+    # §7 81(Q42) — 직전 발행 청구가 없는 보류(첫 발행 보류)는 청구서 문맥의 알림 경로를 쓸 수
+    # 없다. 발송 이력(P4)을 보류와 같은 트랜잭션에 만들어 두고(대상: 이 스케줄), 커밋 뒤
+    # 스케줄 기준 전용 잡(HeldNotifyJob)으로 발송한다.
+    def hold!(schedule, reason)
+      result = { result: :held, reason: reason, invoice: schedule.last_invoice }
+      unless schedule.last_invoice_id
+        result[:held_log_id] = MessageLog.create!(
+          user_id: schedule.user_id, recurring_invoice_id: schedule.id,
+          recipient_role: :user, origin: :auto, template_key: "noti_recurring_held",
+          status: :pending, variables: { "보류사유" => reason }
+        ).id
+      end
+      schedule.hold!(reason)
+      result
+    end
+```
 
-## 테스트(실행: 해당 파일만)
-- 스캐너 UA가 봇으로 판정되는지(`ViewEvent.bot?`), `record_view` POST로 이벤트가 남고 GET show에서는 남지 않는지, 봇 UA의 POST는 남지 않는지.
-- 부분입금 청구 첫 열람에 `noti_opened`가 enqueue되는지(`assert_enqueued_with`), issued 청구는 상태가 viewed로 바뀌는지.
-- 미열람 카드: 발행 3일째 미열람 연체 청구가 포함, 열람된 청구는 제외.
-- 수신 거부 청구 상세 200 + refusal 라벨.
-- 무효 청구 배너 분기, 한도 발행 실패 렌더(청구번호·"대기 중" 없음·요금제 링크), 발송 이력 라벨.
-- 깨지는 기존 테스트(GET 기반 열람 단언 등)는 새 동작에 맞게 고친다. 시스템 테스트는 수정하지 말고 영향 목록을 산출물에 적는다.
+**(c) `enqueue_notifications`** 의 `when :held` 분기:
+```ruby
+      when :held
+        if result[:held_log_id]
+          # §7 81(Q42) — 첫 발행 보류(청구서 없음): 보류 트랜잭션에서 만든 이력을 스케줄 기준 잡으로 발송
+          RecurringInvoices::HeldNotifyJob.perform_later(result[:held_log_id])
+        elsif schedule.last_invoice_id
+          Reminders::DeliverJob.perform_later(schedule.last_invoice_id, "noti_recurring_held", "user")
+        end
+```
+- 기존 경로(직전 청구가 있는 보류)는 그대로 둔다. 주석(NOTI-3(Q15·W-2))에 Q42 분기를 한 줄 추가.
 
-## 검증·산출물
-- `bin/rubocop`(변경 파일) 0 에러, `bin/rails test <소유 테스트 파일들>`, `bin/rails zeitwerk:check`.
-- `_workspace/parallel/T2/03_implementation.md`: 변경 파일·항목별 요약·테스트 결과·시스템 테스트 영향·확인 필요 사항.
+### 3. 신규 `app/jobs/recurring_invoices/held_notify_job.rb`
+```ruby
+# 반복 청구 발행 보류 통보(NOTI-3·Q42) — 첫 발행 보류(직전 발행 청구 없음)의 회원 알림톡 발송.
+# 인자는 발송 이력 id(스칼라)만 — 이력은 보류 트랜잭션 안에서 미리 만들어진다(P4).
+# 같은 번호 거부(RateLimit)는 70초 뒤 재시도하고(Q38 준용) 재실행은 같은 이력 행을 갱신한다.
+# 잡은 서비스만 호출한다(§4 의존 방향).
+class RecurringInvoices::HeldNotifyJob < ApplicationJob
+  queue_as :default
 
-## 공통 제약
-- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git show HEAD:`·`git checkout`·`git restore`·`git stash` 금지). 수정은 Edit/Write 도구만.
-- 화이트리스트 밖 수정 금지. 전체 테스트·서버 부트 금지. 외부 API 실호출 금지(`with_solapi_client` 등 stub). 픽스처 수정 금지·고정 미래 날짜 금지.
-- 들여쓰기 2칸·RuboCop 0 에러·JS import는 importmap 이름만·뷰에서 쿼리 금지·`<%= %>` 이스케이프(`raw` 금지). 커밋·푸시 금지.
+  retry_on Solapi::ApiError::RateLimit, wait: 70.seconds, attempts: 4
+  discard_on ActiveRecord::RecordNotFound
+
+  def perform(message_log_id)
+    RecurringInvoices::HeldNotifyService.new(message_log_id: message_log_id).call
+  end
+end
+```
+
+### 4. 신규 `app/services/recurring_invoices/held_notify_service.rb`
+`app/services/noti/weekly_digest_service.rb`(SendService를 재사용하지 않는 전용 경로 선례)를 **참고만** 하고 아래 요구를 만족하게 작성한다.
+- `TEMPLATE_KEY = "noti_recurring_held"`, `initialize(message_log_id:, client: nil)`, `call` 반환은 `:sent / :failed / :skipped / :duplicate`.
+- 흐름:
+  1. `log = MessageLog.find(@message_log_id)` → `log.sent?`면 `:duplicate`.
+  2. `schedule = log.recurring_invoice` → 없으면(스케줄 삭제됨) `log`를 `skipped`+`error_code: "SCHEDULE_REMOVED"`로 기록하고 `:skipped`.
+  3. `schedule.user.phone.blank?`면 `skipped`+`"NO_PHONE"`(기존 SendService의 U1 향 가드와 같은 값).
+  4. 변수 조립 → `client.send_alimtalk(template_key: TEMPLATE_KEY, to: schedule.user.phone, variables: variables)` → `log.update!(status: :sent, sent_at: Time.current, phone: …, variables: …, provider_message_id: …, error_code: nil, error_message: nil)` → `:sent`.
+  5. `rescue Solapi::ApiError => e`: `e.code == "MISSING_TEMPLATE"`면 `skipped`+`"NO_TEMPLATE"`(Q15 선례). 그 밖에는 `failed`+`error_code`·`error_message`를 기록하고, `e.rate_limited?`면 **RateLimit 서브클래스로 승격해 재상승**(잡의 70초 재시도), 아니면 `:failed`. 승격 코드는 `app/services/reminders/send_service.rb`의 `deliver!` rescue에 있는 것과 같은 형식이다(`Solapi::ApiError::RateLimit.new(status: e.status, code: e.code, message: e.message)`).
+- 변수(솔라피 등록본 `noti_recurring_held`의 키와 정확히 일치 — ALIMTALK_TEMPLATES.md 21번을 **읽지 않고** 아래 그대로):
+  - `"거래처명"` → `schedule.client.name`
+  - `"보류사유"` → `log.variables&.dig("보류사유").to_s.presence || schedule.last_skip_reason.to_s`
+  - `"url"` → `"#{Reminders::SendService::LINK_HOST}#{Rails.application.routes.url_helpers.app_recurring_invoice_path(schedule)}"` (버튼 "설정 확인하기" = 스케줄 상세)
+- `skip!`/`skip_no_template!`는 `error_message: nil`로 비운 채 기록한다(NO_TEMPLATE은 `error_message: e.message`).
+- 스페이스 2칸 들여쓰기, `Time.current`(KST 고정), 서비스가 params/Current를 읽지 않는다.
+
+## 검증(이 명령어만)
+```bash
+bin/rubocop app/services/recurring_invoices/ app/jobs/recurring_invoices/ app/models/message_log.rb
+bin/rails zeitwerk:check
+bin/rails test test/services/recurring_invoices/issue_service_test.rb test/models/message_log_test.rb test/models/message_log_digest_index_test.rb test/models/recurring_invoice_test.rb
+```
+- 전부 통과해야 한다. 기존 테스트 중 "직전 청구가 없는 보류"가 이제 `HeldNotifyJob`을 인큐하는 것 때문에 실패하는 것이 있으면 **고치지 말고 "예상 실패(동작 변화)"로 보고**한다. 그 밖의 실패는 구현 문제이므로 원인을 찾아 고친다.
+
+## 반환
+압축 보고(같은 내용을 `_workspace/parallel/T2/03_implementation.md`에 기록):
+- 변경·생성 파일 / 검증 명령별 결과(통과·실패 건수, 예상 실패 여부, 실패 스택 30줄 이내) / 우려 사항

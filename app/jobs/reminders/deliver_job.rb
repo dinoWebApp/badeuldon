@@ -3,7 +3,8 @@
 # (B-2 — SendService의 창 밖 재예약이 접수 시점의 origin을 유지한다. Free 수동 재예약이
 # origin=auto로 실행돼 INELIGIBLE_PLAN skip되던 경로 해소). 미지정 시 기존 호출점(모두 자동
 # 계열 이벤트·재시도)과의 호환을 위해 auto로 채운다. REM-3 창 밖에 접수된 채무자 향 발송은
-# SendService가 다음 평일 09시로 재예약한다(:rescheduled — 확정 해석 3·4).
+# SendService가 다음 평일 09시로 재예약한다(:rescheduled — 확정 해석 3·4). follow_up_at(선택)은
+# 뒤따르는 회원 알림 슬롯(스캔이 예약한 절대 시각, ISO8601 문자열 — §7 78·Q41)이다.
 # 솔라피 래퍼(W-7) — 잡 인자는 스칼라만이라 래퍼 객체를 직접 전달할 수 없고, 이 잡은
 # SendService(생성자 client: 주입·기본 지연 생성)를 감싸기만 한다. 잡 계층 검증의 실호출
 # 방지는 SolapiStubbing.with_solapi_client(test/test_helpers — PortOneStubbing 준용)으로
@@ -23,12 +24,16 @@ module Reminders
     retry_on Solapi::ApiError::RateLimit, wait: 70.seconds, attempts: 4
     discard_on ActiveRecord::RecordNotFound
 
-    def perform(invoice_id, template_key, recipient_role, origin = "auto", scheduled_at = nil)
+    def perform(invoice_id, template_key, recipient_role, origin = "auto", scheduled_at = nil,
+                follow_up_at = nil)
       invoice = Invoice.find(invoice_id)
       parsed_scheduled_at = scheduled_at.is_a?(String) ? Time.zone.parse(scheduled_at) : scheduled_at
+      # §7 78(Q41) — 뒤따르는 회원 알림 슬롯(스캔이 예약한 절대 시각, ISO8601 문자열)
+      parsed_follow_up_at = follow_up_at.is_a?(String) ? Time.zone.parse(follow_up_at) : follow_up_at
       Reminders::SendService.new(invoice: invoice, template_key: template_key,
                                  recipient_role: recipient_role, origin: origin,
-                                 scheduled_at: parsed_scheduled_at).call
+                                 scheduled_at: parsed_scheduled_at,
+                                 follow_up_at: parsed_follow_up_at).call
     end
   end
 end

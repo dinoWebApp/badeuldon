@@ -1,29 +1,164 @@
 {
-  "domain": "부팅 경고 처리 — Active Storage variant_processor(ruby-vips 경고) — Fast",
-  "currentPhase": "8-deploy",
-  "pipelineType": "Fast",
-  "parallelTasks": [],
+  "domain": "런칭 테스트 §7 78·81(중요)·79·82·37(개선·정책) 수정 + §7 60 운영 실측 — 병렬 배치(절약)",
+  "currentPhase": "9-commit/deploy — 사용자 승인(권장안대로): 커밋·푸시·Kamal 배포 → §7 60 재개",
+  "pipelineType": "parallel",
+  "parallelTasks": [
+    {
+      "id": "T0",
+      "title": "마이그레이션 message_logs.recurring_invoice_id (직렬 선행)",
+      "status": "done",
+      "items": [
+        "§7 81 전제"
+      ]
+    },
+    {
+      "id": "T1",
+      "title": "§7 78 발송 성공 이력 보호·후속 회원 알림 별도 잡·간격 예약·skip 오류 필드 정리",
+      "status": "tested-pass(CI green)",
+      "items": [
+        "§7 78"
+      ]
+    },
+    {
+      "id": "T2",
+      "title": "§7 81 첫 발행 보류 회원 알림톡(스케줄 기준 전용 잡)",
+      "status": "tested-pass(CI green) — retry_on 선언 순서 결함 수정",
+      "items": [
+        "§7 81"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "§7 79 문의 폼 서버 오류 문구(속성명·연관 오류 줄) + 반복 청구 폼(거래처 문구 포함)",
+      "status": "tested-pass(CI green)",
+      "items": [
+        "§7 79"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "§7 82 만기 임박 알림 묶기 — 등록 전 청구별 유지(멱등 판정 청구 한정 누락 결함 1건 수정 완료)",
+      "status": "tested-pass(CI green) — retry_on 선언 순서 결함 수정",
+      "items": [
+        "§7 82"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "§7 37 주간 수금 요약 — 청구 건수+완전한 지난주·월 09:30·거부 재시도·청구 없는 회원 제외",
+      "status": "tested-pass(CI green)",
+      "items": [
+        "§7 37"
+      ]
+    },
+    {
+      "id": "L60",
+      "title": "§7 60 운영 실측 — 로그인 화면 handOff(id 4)·사용자 로그인 통보 대기",
+      "status": "blocked — 수금 패스 구매 단계에서 신규 결함 §7 83(다른 품목 대기 주문 재사용)으로 결제 전 중단",
+      "items": [
+        "§7 60"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "§7 83 수금 패스 구매가 다른 품목의 대기 주문을 재사용 (결제·중요) — Order.pass_orders 스코프 + 두 컨트롤러 조회",
+      "status": "reviewed-APPROVED·tested-pass(CI green) — 미커밋·배포 대기",
+      "items": [
+        "§7 83"
+      ]
+    }
+  ],
   "phaseHistory": [
+    {
+      "phase": "0-1P",
+      "status": "done",
+      "note": "2026-12-07 컨텍스트·코드 조사·태스크 분해. 기준 ae8e85b, 미커밋은 문서 2개뿐. 직전 산출물은 _workspace_prev/_20261202_fix_batch/로 보존. 플랜 _workspace/01_plan.md"
+    },
     {
       "phase": "1-gate",
       "status": "done",
-      "note": "2026-12-04 플랜 보고. 선택 질의 무응답 → 텍스트 승인 요청 → 사용자가 '부팅 경고를 처리해주세요'를 반복해 권장안(variant 비활성화 + image_processing 제거)으로 진행"
+      "note": "AskUserQuestion multiSelect — 전 항목 선택(T1·T2·T3·T4·T5·§7 60). 정책: §7 82 묶기(등록 뒤 자동 전환) / §7 37 청구 건수+완전한 지난주+청구 없는 회원 제외"
     },
     {
-      "phase": "3-edit",
+      "phase": "2-docs",
       "status": "done",
-      "note": "config/application.rb variant_processor = :disabled · Gemfile/Gemfile.lock image_processing 제거(lock 3줄) · 운영 노트 1줄. 확인: 이미지 가로·세로 분석도 이 설정에 묶여 있다(앱 사용처 0건 — 첨부 3종은 원본 표시)"
+      "note": "PRD v0.55 — Q41~Q44 신설, REM-6·INV-7·NOTI-1/2/3 보강. ALIMTALK_TEMPLATES B-9 초안(noti_due_soon_group). AGENTS.md REM/NOTI 하이라이트. 기록 _workspace/02_prd_update.md"
     },
     {
-      "phase": "4-verify",
+      "phase": "3-P-prepare",
       "status": "done",
-      "note": "개발·테스트 부팅 경고 0건(runner 출력·development.log·test.log 74,103줄)·NullTransformer 원본 반환·첨부 업로드 스모크 PASS(leftover 0)·bundle audit update 뒤 bin/ci 2회 통과(rubocop 0·취약점 0·Brakeman 0·2073 runs 0F)·시스템 테스트 24 runs 0F"
+      "note": "지시서 6종(_workspace/parallel/T0~T5/spec.md)·기준 bin/ci 통과(2073 runs 0F, 1m8s)·워크트리 백업 tmp/backups/worktree_before_batch_20261207.tgz"
     },
     {
-      "phase": "8-deploy",
-      "status": "pending",
-      "note": "커밋·푸시 뒤 bin/kamal deploy → 운영 부팅 로그·컨테이너 설정·kamal-proxy Host·응답·CI 확인 → 서버 ~/server-ops/DEPLOY_CONVENTION.md §10·§12 갱신"
+      "phase": "3-P-T0",
+      "status": "done",
+      "note": "developer-lite — 마이그레이션 20261207030000·schema 3줄(버전·recurring_invoice_id·인덱스)·db:migrate·db:test:prepare 완료. 소유권 대조 통과"
+    },
+    {
+      "phase": "3-P-W1",
+      "status": "done",
+      "note": "T1∥T2∥T3 developer-lite 완료. T1 예상 실패 1건(send_service_test:985), T2·T3 전부 통과. T3 후속: 반복 청구 거래처 미선택 문구 추가. 소유권 위반 0"
+    },
+    {
+      "phase": "3-P-W2",
+      "status": "done",
+      "note": "T4∥T5 developer-lite 완료. T5 예상 실패(weekly_digest_test 4F+1E — 청구 단위·청구 없는 사용자 조기 반환). T4는 오케스트레이터 직접 판독에서 멱등 판정(already_sent?)에 청구·회원 한정이 빠져 다른 회원의 sent 이력이 이 회원 발송을 막는 치명 결함 1건을 발견·즉시 수정(invoice_id·user_id 한정 + claim 행 sent면 duplicate). 기존 사전통보 테스트 24건 통과"
+    },
+    {
+      "phase": "3-S",
+      "status": "done",
+      "note": "변경 Ruby 16파일 rubocop 0건·zeitwerk OK·마이그레이션 dev/test up·recurring.yml 구문 OK(양쪽 30 9 * * 1 Asia/Seoul). 범위 테스트 238 runs 4F 2E — 전부 예상 실패(send_service_test 1, weekly_digest_test 5)"
+    },
+    {
+      "phase": "L60-precheck",
+      "status": "done",
+      "note": "운영 읽기 전용: U1-C(회원 3 '토스 테스트') 구독 free/expired·12월 발행 4(미수 3=한도 소진)·패스 없음·order_refund_blocked 감사 0건. ego-browser 작업 공간 id 4에 로그인 화면을 열고 사용자에게 handOff(U1-C 로그인 대기)"
+    },
+    {
+      "phase": "5-review",
+      "status": "done",
+      "note": "reviewer-lite 정적 리뷰 5건 — T1·T3·T5 APPROVED / T2 CHANGES(WARNING 1: 실패 기록 phone·variables 누락) / T4 CHANGES(CRITICAL 1: 모호 실패 재시도 계층 부재·WARNING 1: log 가드 불일치). 기록 _workspace/05_review.md"
+    },
+    {
+      "phase": "6-fix",
+      "status": "done",
+      "note": "T2: 실패 기록 phone·variables·TEMPLATE_KEY 상수화·모호 실패 raise if retryable? + 잡 retry_on 30초(T4 리뷰와 통일). T4: raise if e.retryable? + 잡 retry_on Solapi::ApiError 30초·가드 통일. T5: 청구 없는 회원 판정을 발행 이력(issued_at) 기준으로·주석 정합. 지시서 3종(T3 ERB 스니펫·T4 재시도 요구·T5 제외 기준) 정정"
+    },
+    {
+      "phase": "7-P",
+      "status": "in_progress",
+      "note": "tester-lite 3명 병렬 — A(T1·T4 reminders)·B(T2 recurring+model)·C(T3·T5 tickets·digest). 지시서 _workspace/parallel/TA~TC/test_brief.md"
+    },
+    {
+      "phase": "3-P",
+      "status": "done",
+      "note": "W1(T1·T2·T3)·W2(T4·T5) 구현 — 소유권 위반 0, 3-S 통합(rubocop 0·zeitwerk OK·마이그레이션 up)"
+    },
+    {
+      "phase": "7-S",
+      "status": "done",
+      "note": "bin/ci 통과 — rubocop 0·취약점 0·Brakeman 0·테스트 2,135건(기준 2,073) 0실패·0오류 (tmp/ci_20261207_batch.log)"
+    },
+    {
+      "phase": "8-docs",
+      "status": "done",
+      "note": "체크리스트 §7 78·79·81·82·37 갱신 + 신규 83(결제·중요)·84(금요일 문구) + 항목 5건 주석. docs/OPERATIONS_LOG.md·_workspace/07·08 보고서"
+    },
+    {
+      "phase": "L60",
+      "status": "blocked",
+      "note": "U1-C 로그인 완료(작업 공간 4) → 「수금 패스 구매」 → 결제창에 내용증명 대기 주문 #4(5,000원) — §7 83. 결제 실행 안 함, 탭은 /app/billing"
+    },
+    {
+      "phase": "T6",
+      "status": "done",
+      "note": "§7 83 수정(사용자 승인 '권장안대로') — Order.pass_orders 스코프 + 두 컨트롤러 조회. 리뷰 APPROVED(다른 경로 전수 확인)·Tester 5건(86 runs 0F)·bin/ci 2,140건 0실패"
+    },
+    {
+      "phase": "7-S-T6",
+      "status": "done",
+      "note": "bin/ci 통과(최종) — 2,140 runs / 13,937 assertions / 0 failures (tmp/ci_20261207_t6.log)"
     }
   ],
-  "lastUpdated": "2026-12-04T13:46:07+09:00"
+  "lastUpdated": "2026-12-07T13:05:00+09:00"
 }

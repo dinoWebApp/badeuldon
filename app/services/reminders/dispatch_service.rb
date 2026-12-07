@@ -28,6 +28,8 @@ module Reminders
     DATE_BOUND_KEYS = %w[ invoice_notice promise_d1 confirm_d1 confirm_d1_opened ].freeze
     # Q38(2026-12-02) — 같은 수신번호로 나가는 발송의 간격(1분 3통 제한 회피).
     PHONE_INTERVAL_SECONDS = 20
+    # §7 78(Q41) — 발송 뒤 회원 향 약속 미이행 알림(noti_promise_unkept)이 따라나오는 단계.
+    FOLLOW_UP_NOTICE_STEP = "promise_overdue".freeze
     # 기본 트랙의 연체 단계(REM-2) — D+1 분기 후보 템플릿
     CONFIRM_KEYS = %w[ confirm_d1 confirm_d1_opened ].freeze
     # REM-11 사전통보 대상 = 연체·도과 단계(D+1·D+7·D+14 상당). 만기 예정 안내(invoice_notice)
@@ -145,7 +147,7 @@ module Reminders
     # 가드의 상류 필터(Invoice.reminders_dispatchable) — 미수·링크 유효·보류/수신거부/종결 아님.
     # 마감 경합·자격·상한·발송 창은 SendService가 발송 직전 재확인한다(REM-11 취소 창 흡수).
     def dispatchable_invoices
-      Invoice.reminders_dispatchable.includes(:client, :view_events)
+      Invoice.reminders_dispatchable.includes(:client, :user, :view_events)
     end
 
     def dispatch(invoice, phone_counts)
@@ -177,7 +179,21 @@ module Reminders
     # Q38(2026-12-02) — 같은 채무자 번호로 나가는 발송을 20초 간격(0·20·40초…)으로 분산 enqueue.
     def enqueue_send(invoice, template_key, phone_counts)
       delay = next_delay_for(invoice.client.phone, phone_counts)
-      Reminders::DeliverJob.set(wait: delay).perform_later(invoice.id, template_key, "debtor")
+      follow_up_at = reserve_follow_up_slot(invoice, template_key, phone_counts)
+      Reminders::DeliverJob.set(wait: delay).perform_later(
+        invoice.id, template_key, "debtor", "auto", nil, follow_up_at&.iso8601
+      )
+    end
+
+    # §7 78(Q41) — promise_overdue은 발송 뒤 회원 향 약속 미이행 알림이 따라나므로, 그 알림이 쓸
+    # 회원 번호의 간격 슬롯을 스캔 시점에 함께 예약한다(Q38 — 거래처 번호만 세면 뒤따르는 회원
+    # 알림이 간격 산정 밖에서 같은 번호 한도에 걸린다). 예약한 절대 시각을 잡 인자로 넘기고
+    # SendService가 그 시각까지 기다려 enqueue한다. 대상 단계가 아니면 nil.
+    def reserve_follow_up_slot(invoice, template_key, phone_counts)
+      return nil unless template_key == FOLLOW_UP_NOTICE_STEP
+
+      delay = next_delay_for(invoice.user.phone, phone_counts)
+      delay.from_now if delay.positive?
     end
 
     def next_delay_for(phone, phone_counts)

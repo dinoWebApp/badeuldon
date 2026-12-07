@@ -4,7 +4,7 @@ require "test_helper"
 # pending 슬롯 부분 유니크 인덱스(origin 무관 — C-1 회귀 방지). 시나리오 기준:
 # _workspace/03_implementation.md Rule ID 매핑표, _workspace/05_review.md §Tester 6·7.
 class MessageLogTest < ActiveSupport::TestCase
-  fixtures :invoices
+  fixtures :invoices, :users, :clients
 
   # ── enum·기본값 ──
 
@@ -148,5 +148,48 @@ class MessageLogTest < ActiveSupport::TestCase
                              status: :sent, variables: { "금액" => "220,000" })
 
     assert_equal({ "금액" => "220,000" }, log.reload.variables)
+  end
+
+  # ── §7 81(Q42) — single_subject의 반복 청구 대상 확장 ──
+
+  def recurring_schedule(user = users(:gamma))
+    RecurringInvoice.new(
+      user: user, client: clients(:gamma_main), day_of_month: 10,
+      tax_mode: :separate, withholding_enabled: true
+    ).tap do |schedule|
+      schedule.items.build(name: "월정액", quantity: 1, unit_price: 100_000)
+      schedule.save!
+    end
+  end
+
+  test "반복 청구만 지정한 이력은 유효하다 (Q42 — 첫 발행 보류 통보)" do
+    log = MessageLog.new(user: users(:gamma), recurring_invoice: recurring_schedule,
+                         recipient_role: :user, template_key: "noti_recurring_held")
+
+    assert_predicate log, :valid?
+  end
+
+  test "청구서·반복 청구를 둘 이상 지정한 이력은 무효다 (single_subject)" do
+    schedule = recurring_schedule
+    log = MessageLog.new(user: users(:gamma), invoice: invoices(:delta_issued),
+                         recurring_invoice: schedule, template_key: "noti_recurring_held")
+
+    assert_not_predicate log, :valid?
+    assert log.errors[:ticket_id].any?
+  end
+
+  test "대상을 하나도 지정하지 않은 이력은 무효다 (digest 제외 — single_subject)" do
+    log = MessageLog.new(user: users(:gamma), recipient_role: :user,
+                         template_key: "noti_recurring_held")
+
+    assert_not_predicate log, :valid?
+    assert log.errors[:ticket_id].any?
+  end
+
+  test "digest=true는 대상 없이도 유효하다 (NOTI-2 예외 유지)" do
+    log = MessageLog.new(user: users(:gamma), digest: true, recipient_role: :user,
+                         template_key: "noti2_weekly_digest", scheduled_at: Time.current)
+
+    assert_predicate log, :valid?
   end
 end

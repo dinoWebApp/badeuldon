@@ -280,6 +280,69 @@ class RecurringInvoices::IssueServiceTest < ActiveSupport::TestCase
       held = ActiveJob::Base.queue_adapter.enqueued_jobs
               .select { |j| j[:job] == Reminders::DeliverJob }.last
       assert_equal [ last.id, "noti_recurring_held", "user" ], held[:args]
+      # 기존 경로 — 청구서 문맥 잡이 나가므로 스케줄 대상 이력은 만들지 않는다(Q42는 첫 보류 전용)
+      assert_equal 0, MessageLog.where(recurring_invoice_id: schedule.id).count
+    end
+  end
+
+  # ── §7 81(Q42) — 첫 발행 보류(직전 발행 청구 없음)의 스케줄 대상 발송 이력·전용 잡 ──
+
+  test "Q42 — 첫 발행 보류(월 한도·last_invoice 없음)는 스케줄 대상 pending 이력 1행과 HeldNotifyJob을 남긴다" do
+    schedule = create_schedule
+    travel_to(Time.zone.parse("2026-11-10 06:30")) do
+      3.times { issue_invoice }                                   # Free 월 한도(3건) 채움 — issued_at이 보류 월과 같아야 한다
+
+      # 커밋 후 — 전용 잡이 그 이력 id 1개로만 인큐되고, 청구서 문맥 held 잡은 나가지 않는다
+      assert_enqueued_with job: RecurringInvoices::HeldNotifyJob do
+        assert_equal :held, RecurringInvoices::IssueService.new.call(schedule)[:result]
+      end
+
+      log = MessageLog.where(recurring_invoice_id: schedule.id).sole
+      assert_equal @user.id, log.user_id
+      assert_predicate log, :user?                                # recipient_role — U1 향
+      assert_equal "noti_recurring_held", log.template_key
+      assert_predicate log, :pending?
+      assert log.variables["보류사유"].to_s.include?("한도")
+
+      held_jobs = ActiveJob::Base.queue_adapter.enqueued_jobs
+                  .select { |j| j[:job] == RecurringInvoices::HeldNotifyJob }
+      assert_equal 1, held_jobs.count
+      assert_equal [ log.id ], held_jobs.sole[:args]
+      noti_held = ActiveJob::Base.queue_adapter.enqueued_jobs
+                  .select { |j| j[:job] == Reminders::DeliverJob &&
+                                j[:args][1] == "noti_recurring_held" }
+      assert_empty noti_held
+    end
+  end
+
+  test "Q42 — 보류가 아닌 경우(정상 발행·발행일 전 skip)는 스케줄 대상 이력이 없다" do
+    schedule = create_schedule
+    travel_to(Time.zone.parse("2026-11-10 06:30")) do
+      result = RecurringInvoices::IssueService.new.call(schedule)
+      assert_equal :issued, result[:result]
+      assert_equal 0, MessageLog.where(recurring_invoice_id: schedule.id).count
+
+      early = create_schedule(day: 20)
+      early.update!(next_issue_on: Date.new(2026, 11, 20)) # 발행일 전 — create_schedule 헬퍼는 시나리오일로 고정하므로 재지정
+      result = RecurringInvoices::IssueService.new.call(early)
+      assert_equal :skipped, result[:result]
+      assert_equal 0, MessageLog.where(recurring_invoice_id: early.id).count
+    end
+  end
+
+  test "Q42 — 보류 트랜잭션이 롤백되면 스케줄 대상 이력도 남지 않는다(원자성)" do
+    schedule = create_schedule
+    travel_to(Time.zone.parse("2026-11-10 06:30")) do
+      3.times { issue_invoice }
+      schedule.define_singleton_method(:hold!) do |*_|
+        raise ActiveRecord::RecordInvalid, self
+      end
+
+      assert_raises(ActiveRecord::RecordInvalid) do
+        RecurringInvoices::IssueService.new.call(schedule)
+      end
+      assert_equal 0, MessageLog.where(recurring_invoice_id: schedule.id).count
+      assert_equal 0, ActiveJob::Base.queue_adapter.enqueued_jobs.count
     end
   end
 end

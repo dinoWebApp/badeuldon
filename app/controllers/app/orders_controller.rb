@@ -5,13 +5,14 @@
 class App::OrdersController < App::BaseController
   # PLAN-4 — 수금 패스 10건 4,000원 단건 결제. 해결되지 않은 검증 실패 주문이 있는 회원의
   # 재구매는 막는다(F-1 — 마감 리뷰 2026-11-25: 상세 화면 밖의 결제창 진입 차단 — 잘못 걸러진
-  # 정상 결제라면 이중 결제). 대기 주문이 이미 있으면 재사용해 버튼 연타에도 주문이 누적되지
-  # 않는다(멱등).
+  # 정상 결제라면 이중 결제). 수금 패스 대기 주문이 이미 있으면 재사용해 버튼 연타에도 주문이
+  # 누적되지 않는다(멱등). 내용증명·세금계산서 대기 주문은 품목이 다르므로 재사용하지 않는다
+  # (§7 83 — `Order.pass_orders`).
   def create
     blocked_order = Order.verification_failed_for(Current.user, item_type: :pass)
     return redirect_pass_verification_failed if blocked_order
 
-    @order = Current.user.orders.pending.collection_pass.first ||
+    @order = Current.user.orders.pending.pass_orders.first ||
              Current.user.orders.create!(product: :collection_pass,
                                          amount: Order.amount_for(:collection_pass),
                                          pg_order_id: SecureRandom.uuid)

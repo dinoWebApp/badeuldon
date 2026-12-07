@@ -17,7 +17,8 @@
 # credentials에 없으면 SendService가 MISSING_TEMPLATE을 skipped(NO_TEMPLATE) MessageLog로
 # 기록하고 정상 종료한다(발행 무영향) — 솔라피 등록 후 별도 코드 변경 없이 자동 활성화.
 # held 통보는 MessageLog·변수의 invoice 문맥이 필요해 직전 발행 청구(last_invoice_id)가 있을
-# 때만 인큐한다 — 없으면 스케줄 last_skip_reason·show 배너가 기록을 대신한다.
+# 때만 인큐한다. §7 81(Q42) — 직전 청구가 없는 보류(첫 발행 보류)는 보류 트랜잭션 안에서
+# 스케줄 대상 발송 이력(pending)을 만들고 커밋 뒤 전용 잡(HeldNotifyJob)으로 발송한다.
 module RecurringInvoices
   class IssueService
     # INV-3 — 반복 청구 만기도 기존 기본값 준용(발행일+30일).
@@ -87,9 +88,21 @@ module RecurringInvoices
     end
 
     # skip 기록 — 사유만 남기고 발행일 커서를 이동(월 1회 불변식). 상태는 active 유지.
+    # §7 81(Q42) — 직전 발행 청구가 없는 보류(첫 발행 보류)는 청구서 문맥의 알림 경로를 쓸 수
+    # 없다. 발송 이력(P4)을 보류와 같은 트랜잭션에 만들어 두고(대상: 이 스케줄), 커밋 뒤
+    # 스케줄 기준 전용 잡(HeldNotifyJob)으로 발송한다.
     def hold!(schedule, reason)
+      result = { result: :held, reason: reason, invoice: schedule.last_invoice }
+      unless schedule.last_invoice_id
+        result[:held_log_id] = MessageLog.create!(
+          user_id: schedule.user_id, recurring_invoice_id: schedule.id,
+          recipient_role: :user, origin: :auto,
+          template_key: RecurringInvoices::HeldNotifyService::TEMPLATE_KEY,
+          status: :pending, variables: { "보류사유" => reason }
+        ).id
+      end
       schedule.hold!(reason)
-      { result: :held, reason: reason }
+      result
     end
 
     # 오늘(또는 이전)이 발행일이 아닌 중복 호출 — 기록 없이 무시(멱등). with_lock 재판정이
@@ -110,14 +123,17 @@ module RecurringInvoices
     # VIEW-7(Q30·리뷰 W-1) — 수신 거부(상속 포함) 거래처의 발행은 첫 안내를 예약하지 않는다
     # (컨트롤러 issue와 동일 판정 — U1 recurring 통보는 거부와 무관하게 그대로 인큐).
     # NOTI-3(Q15·W-2) — U1 통보 2종. 템플릿 미등록은 SendService가 skipped(NO_TEMPLATE)로
-    # 기록·정상 종료한다 — 등록 후 자동 활성화.
+    # 기록·정상 종료한다 — 등록 후 자동 활성화. §7 81(Q42) — 첫 발행 보류(청구서 없음)는
+    # 보류 트랜잭션에서 만든 이력을 스케줄 기준 전용 잡으로 발송한다.
     def enqueue_notifications(schedule, result)
       case result[:result]
       when :issued
         enqueue_issue_notice(result[:invoice]) unless result[:invoice].client.refused?
         Reminders::DeliverJob.perform_later(result[:invoice].id, "noti_recurring_issued", "user")
       when :held
-        if schedule.last_invoice_id
+        if result[:held_log_id]
+          RecurringInvoices::HeldNotifyJob.perform_later(result[:held_log_id])
+        elsif schedule.last_invoice_id
           Reminders::DeliverJob.perform_later(schedule.last_invoice_id, "noti_recurring_held", "user")
         end
       end

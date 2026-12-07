@@ -22,7 +22,8 @@ module App
       "noti_refusal" => "수신 거부 접수 알림",
       "noti_prenotice" => "발송 예정 사전 통보",
       "noti_promise_unkept" => "약속 미이행 알림",
-      "noti_due_soon" => "만기 임박 알림"
+      "noti_due_soon" => "만기 임박 알림",
+      "noti_due_soon_group" => "만기 임박 알림(묶음)"
     }.freeze
 
     # REM-6 — 스킵 사유(error_code — Reminders::SendService·DispatchService)의 U1용 문구.

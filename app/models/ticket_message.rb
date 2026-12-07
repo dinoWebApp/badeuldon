@@ -22,10 +22,10 @@ class TicketMessage < ApplicationRecord
     return unless image.attached?
 
     unless image.blob.content_type.in?(%w[image/jpeg image/png image/webp])
-      errors.add(:image, "는 JPG·PNG·WEBP 형식만 첨부할 수 있습니다")
+      errors.add(:image, "이미지는 JPG·PNG·WEBP 형식만 첨부할 수 있습니다")
     end
     return if image.blob.byte_size <= 5.megabytes
 
-    errors.add(:image, "는 5MB 이하만 첨부할 수 있습니다")
+    errors.add(:image, "이미지는 5MB 이하만 첨부할 수 있습니다")
   end
 end

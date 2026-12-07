@@ -11,10 +11,14 @@
   </header>
 
   <%= form_with model: [:app, @schedule], class: "mt-8 space-y-6" do |form| %>
+    <%# §7 79 — 연관(items) 자체의 :invalid 줄("올바르지 않은 값입니다")은 품목별 실제 오류로 대체해
+        보여 준다(rails-i18n ko의 errors.format이 %{message}라 속성명이 없다). %>
+    <% error_messages = (@schedule.errors.reject { |error| error.attribute == :items }.map(&:full_message) +
+                         @schedule.items.flat_map { |item| item.errors.map(&:full_message) }).uniq %>
     <% if @schedule.errors.any? %>
       <div class="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600" role="alert">
         <ul class="list-disc space-y-1 pl-5">
-          <% @schedule.errors.full_messages.each do |message| %>
+          <% error_messages.each do |message| %>
             <li><%= message %></li>
           <% end %>
         </ul>

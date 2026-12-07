@@ -17,8 +17,9 @@ class App::BillingsController < App::BaseController
     @usable_passes = Current.user.payment_passes.usable.order(expires_at: :asc)
     # ADMIN-4 쿠폰(Q12) — "Plus 첫 결제" 여부(성공한 Plus 결제 존재)를 뷰에 넘긴다(쿼리 호출 뷰 금지).
     @has_paid_plus_order = Current.user.orders.paid.plus_monthly.exists?
-    # 수금 패스 결제 대기 주문(구매 버튼 → 위젯 체크아웃 전환) — 위변조 방지로 본인 pending만
-    @checkout_order = Current.user.orders.pending.collection_pass
+    # 수금 패스 결제 대기 주문(구매 버튼 → 위젯 체크아웃 전환) — 위변조 방지로 본인 pending만.
+    # 품목이 다른 대기 주문(내용증명·세금계산서)은 결제창으로 열리지 않는다(§7 83)
+    @checkout_order = Current.user.orders.pending.pass_orders
                                 .find_by(pg_order_id: params[:checkout]) if params[:checkout].present?
     @portone_store_id = Rails.application.credentials.dig(:portone, :store_id)
     # 채널 키는 환경 선택기로만 고른다(PLAN-5 — 운영 라이브 키·그 외 테스트 키).

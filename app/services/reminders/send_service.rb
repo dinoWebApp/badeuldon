@@ -23,13 +23,14 @@ module Reminders
     # Subscriptions::UpgradeService와 같은 생성자 키워드 주입). 미주입 시 첫 발송 시점에
     # 기본 래퍼를 지연 생성한다(lazy — credentials 접근은 실제 발송 시점으로 이연).
     def initialize(invoice:, template_key:, recipient_role:, origin: :auto, scheduled_at: nil,
-                   client: nil)
+                   client: nil, follow_up_at: nil)
       @invoice = invoice
       @template_key = template_key
       @recipient_role = recipient_role.to_s
       @origin = origin.to_s
       @scheduled_at = scheduled_at
       @client = client
+      @follow_up_at = follow_up_at
     end
 
     # 반환: :sent / :failed / :skipped / :rescheduled(창 밖 — 다음 평일 09시로 재예약) /
@@ -56,7 +57,9 @@ module Reminders
       return skip!(log, failure) if failure
       return skip_date_bound!(log) if date_bound_passed?
 
-      deliver!(log)
+      result = deliver!(log)
+      after_send_hook if result == :sent
+      result
     end
 
     private
@@ -276,11 +279,13 @@ module Reminders
     # 발송이 수동 재시도의 「직접 발송」으로 남는 왜곡을 막는다. 발송 사실·시점·상한 집계는
     # 불변).
     def skip!(log, reason)
-      log.update!(status: :skipped, origin: @origin, error_code: reason)
+      log.update!(status: :skipped, origin: @origin, error_code: reason, error_message: nil)
       :skipped
     end
 
     # ── 발송·기록 ────────────────────────────────────────────────────────────
+    # 후속 처리(after_send_hook)는 call에서 실행한다 — 이 rescue가 후속 실패를 잡아 sent 기록을
+    # 되돌리던 결함(§7 78).
     def deliver!(log)
       variables = build_variables
       response = client.send_alimtalk(template_key: @template_key, to: recipient_phone,
@@ -290,7 +295,6 @@ module Reminders
                   phone: recipient_phone, variables: variables,
                   provider_message_id: provider_message_id(response),
                   error_code: nil, error_message: nil)
-      after_send_hook
       :sent
     rescue Solapi::ApiError => e
       # Q15·NOTI-3(W-2 방침 (b)) — credentials에 템플릿 코드가 없는 키(noti_recurring_issued/
@@ -322,7 +326,7 @@ module Reminders
 
     # 발송 성공 후속 — 자동 채무자 발송 한정. 시퀀스 종결(REM-12·13)과 약속 도과 U1 통보
     # (NOTI-1)는 발송이 실제로 성공한 이 실행에서만 확정된다. 스캔 경로와 DeliverJob 재시도
-    # 경로가 같은 판정점을 공유한다.
+    # 경로가 같은 판정점을 공유한다. call에서 발송·기록 뒤 실행(§7 78).
     def after_send_hook
       return unless @origin == "auto" && debtor?
 
@@ -331,10 +335,19 @@ module Reminders
         @invoice.finish_sequence!
       when "promise_overdue"
         @invoice.finish_sequence!
+        # §7 78(Q41) — 회원 알림은 채무자 발송과 다른 잡으로 보낸다(같은 번호 거부 시 이 잡만 70초 재시도).
         Reminders::NotifyUserService.new(invoice: @invoice,
                                          template_key: "noti_promise_unkept",
-                                         client: @client).call
+                                         wait: follow_up_wait).call
       end
+    end
+
+    # 뒤따르는 회원 알림의 지연 — 스캔이 예약한 회원 번호 슬롯(follow_up_at)까지 기다린다(Q38·Q41).
+    # 예약이 없거나 이미 지났으면 즉시(0초) enqueue한다.
+    def follow_up_wait
+      return 0.seconds if @follow_up_at.nil?
+
+      [ (@follow_up_at - Time.current).ceil, 0 ].max.seconds
     end
 
     # ── REM-3 발송 창(2026-11-16 확정 — 사용자별 허용 요일·시간대 설정) ──────

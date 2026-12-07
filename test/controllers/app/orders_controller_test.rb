@@ -44,6 +44,81 @@ class App::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_equal first_uuid, users(:gamma).orders.sole.pg_order_id
   end
 
+  # ── §7 83 — 다른 품목(내용증명·세금계산서) 대기 주문은 수금 패스 주문으로 재사용되지 않는다 ──
+  # 운영 실측 결함: 내용증명 대기 주문(5,000원)이 수금 패스 결제창(4,000원)으로 열렸다.
+  # `Order.pass_orders`(product collection_pass + item_type pass) 스코프로 조회를 좁힌 회귀 테스트.
+
+  test "내용증명 대기 주문이 있어도 수금 패스 구매는 새 주문(4,000원)을 만든다 (§7 83)" do
+    user = users(:gamma)
+    sign_in_as user
+    legal_pending = user.orders.create!(product: :collection_pass, item_type: :legal_doc,
+                                        amount: Order::LEGAL_DOC_PRICE,
+                                        pg_order_id: "order-legal-pending-1")
+
+    assert_difference -> { user.orders.count }, 1 do
+      post app_orders_path
+    end
+
+    new_order = user.orders.pending.pass_orders.sole
+    assert_predicate new_order, :pass?                        # 품목 pass
+    assert_equal 4_000, new_order.amount                      # 수금 패스 정가 — 5,000 아님
+    assert_not_equal legal_pending.pg_order_id, new_order.pg_order_id
+    assert_redirected_to app_billing_path(checkout: new_order.pg_order_id)
+    # 내용증명 대기 주문은 그대로 대기 중(상태·금액 불변)
+    assert_predicate legal_pending.reload, :pending?
+    assert_equal Order::LEGAL_DOC_PRICE, legal_pending.amount
+  end
+
+  test "세금계산서 대기 주문이 있어도 수금 패스 구매는 새 주문(4,000원)을 만든다 (§7 83)" do
+    user = users(:gamma)
+    sign_in_as user
+    tax_pending = user.orders.create!(product: :collection_pass, item_type: :tax_invoice,
+                                      amount: 300,
+                                      pg_order_id: "order-tax-pending-1")
+
+    assert_difference -> { user.orders.count }, 1 do
+      post app_orders_path
+    end
+
+    new_order = user.orders.pending.pass_orders.sole
+    assert_predicate new_order, :pass?
+    assert_equal 4_000, new_order.amount                      # 300원 세금계산서 금액 아님
+    assert_redirected_to app_billing_path(checkout: new_order.pg_order_id)
+    assert_predicate tax_pending.reload, :pending?
+    assert_equal 300, tax_pending.amount
+  end
+
+  test "수금 패스 대기 주문은 계속 재사용된다 — 멱등 유지 (§7 83)" do
+    user = users(:gamma)
+    sign_in_as user
+    pass_pending = user.orders.create!(product: :collection_pass,
+                                       amount: Order.amount_for(:collection_pass),
+                                       pg_order_id: "order-pass-pending-1")
+
+    assert_no_difference -> { user.orders.count } do
+      post app_orders_path
+    end
+
+    assert_redirected_to app_billing_path(checkout: pass_pending.pg_order_id)
+    assert_equal "order-pass-pending-1", user.orders.pending.pass_orders.sole.pg_order_id
+  end
+
+  test "결제 완료된 내용증명 주문만 있는 회원의 패스 구매는 영향 없이 새 주문을 만든다 (§7 83 방어)" do
+    user = users(:gamma)
+    sign_in_as user
+    user.orders.create!(product: :collection_pass, item_type: :legal_doc,
+                        amount: Order::LEGAL_DOC_PRICE, status: :paid,
+                        pg_order_id: "order-legal-paid-1")
+
+    assert_difference -> { user.orders.count }, 1 do
+      post app_orders_path
+    end
+
+    new_order = user.orders.pending.pass_orders.sole
+    assert_equal 4_000, new_order.amount
+    assert_redirected_to app_billing_path(checkout: new_order.pg_order_id)
+  end
+
   test "F-1: 해결되지 않은 검증 실패 주문이 있는 회원의 패스 구매는 주문 없이 요금제로 되돌려진다" do
     user = users(:gamma)
     sign_in_as user

@@ -21,8 +21,13 @@ class MessageLog < ApplicationRecord
   # invoice는 optional로 완화(F-ADMIN Run C — 티켓 답변 알림 noti_ticket_reply는 invoice가
   # 없다). invoice_id가 채워지는 기존 발송 경로(Reminders::SendService)는 변경 없음 —
   # nil 허용만 추가됐다. invoice·ticket 동시 지정은 오기록이므로 검증으로 막는다(아래).
+  # recurring_invoice도 optional로 완화(§7 81 Q42 — 첫 발행 보류 통보 noti_recurring_held는
+  # invoice 없이 스케줄이 대상). 세 대상 동시 지정은 오기록이므로 검증으로 막는다(아래).
   belongs_to :invoice, optional: true
   belongs_to :ticket, optional: true # ADMIN-8 티켓 답변 알림의 대상
+  # INV-7·NOTI-3(Q42) — 첫 발행 보류 통보의 대상(청구서 없음). 발행 이력이 아니라 발송 이력의
+  # 대상이므로 스케줄이 삭제돼도 이력은 남는다(P4).
+  belongs_to :recurring_invoice, optional: true
   belongs_to :user  # 소유 U1 — REM-6 이력의 소유자. invoice.user와 일치를 검증한다.
 
   enum :recipient_role, { debtor: 0, user: 1 }, default: :debtor
@@ -61,14 +66,14 @@ class MessageLog < ApplicationRecord
   private
 
   # Run C — 티켓 알림(invoice nil·ticket 있음)과 청구 발송(invoice 있음)은 배타적이다.
-  # 양쪽 모두 비거나 양쪽 다 채워진 기록은 우회 경로의 오기록으로 차단한다(P4 기록의 정합성).
-  # 예외 — NOTI-2 주간 다이제스트(digest=true)만 양쪽 null을 허용한다(사용자 향 요약 발송).
+  # §7 81(Q42) — 반복 청구 보류 통보(invoice·ticket 없음, recurring_invoice 있음)까지 확장.
+  # 셋을 다 채우거나 다 비운 기록은 우회 경로의 오기록으로 차단한다(P4 기록의 정합성).
+  # 예외 — NOTI-2 주간 다이제스트(digest=true)만 모두 null을 허용한다(사용자 향 요약 발송).
   def single_subject
     return if digest?
 
-    if invoice_id.present? == ticket_id.present?
-      errors.add(:ticket_id, "청구서와 티켓 중 정확히 하나만 지정해야 합니다")
-    end
+    subjects = [ invoice_id, ticket_id, recurring_invoice_id ].compact.size
+    errors.add(:ticket_id, "청구서·티켓·반복 청구 중 정확히 하나만 지정해야 합니다") unless subjects == 1
   end
 
   # 데이터 무결성 — 이력의 소유자는 청구서 소유자(U1)와 일치해야 한다. 발송 계층(SendService)이

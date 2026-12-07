@@ -1,8 +1,10 @@
 # 사전통보 스캔(F-REM — REM-11·NOTI-1) — 평일 09:00(Reminders::PrenoticeJob). 오늘(소급 창
 # 포함) 발송 예정인 연체·도과 단계 스텝을 보유한 청구의 U1에게 noti_prenotice를 먼저 보내
 # 14시 발송 전 취소 창(REM-11 — 원클릭 마감·보류로 오발송 차단)을 제공하고, 다음 실행일까지
-# 만기 도래하는 청구의 U1에게 noti_due_soon을 청구서별 1통씩 보낸다(NOTI-1 — 카카오 템플릿
-# 가변 반복 불가로 건수만큼 개별 발송).
+# 만기 도래하는 청구의 U1에게 만기 임박 알림을 보낸다(NOTI-1) — 같은 회원·같은 만기일 2건
+# 이상은 묶음 템플릿 noti_due_soon_group 1통(Q43 — 묶음 템플릿이 credentials에 등록돼 있을
+# 때만. DueSoonGroupService.registered?), 1건은 noti_due_soon 청구서별 1통. 카카오 템플릿
+# 가변 반복 불가로 묶음 전 개별 발송이었던 것의 운영 실측 개선(2026-12-07).
 # 발송 예정 판정은 Reminders::DispatchService.steps_due_today(발송 스캔과 동일 소급 창·
 # 미발송 판정)의 단일 진입점을 쓴다(C-2 — 주말 nominal의 월요일 소급분도 09시 통보가
 # 커버하고, 14시 발송과 같은 모집단을 안다). 대상 모집합은 발송 스캔과 동일한
@@ -66,9 +68,25 @@ module Reminders
     # 까지 만기 도래 건 전부를 커버한다(W-3 — 금요일 아침이 토·일·월 만기분을 묶어 선행
     # 통보한다. 통보 잡 공백(주말)으로 만기가 흘러도 통보 없이 지나가지 않는다).
     def notify_due_soon_targets(phone_counts, failures)
-      dispatchable.where(due_on: due_soon_range).find_each do |invoice|
-        deliver_notice(invoice, "noti_due_soon", phone_counts, failures)
+      dispatchable.where(due_on: due_soon_range).group_by { |invoice| [ invoice.user_id, invoice.due_on ] }
+                  .each_value do |invoices|
+        if invoices.size >= 2 && Reminders::DueSoonGroupService.registered?
+          deliver_grouped_notice(invoices, phone_counts)
+        else
+          invoices.each { |invoice| deliver_notice(invoice, "noti_due_soon", phone_counts, failures) }
+        end
       end
+    end
+
+    # §7 82(Q43) — 같은 회원·같은 만기일 묶음 1통. 당일 멱등은 기준 청구(id가 가장 작은 청구)·
+    # noti_due_soon_group·당일 09시 키로 본다(청구별 경로의 already_sent_today?와 같은 규칙).
+    # 간격은 청구별 경로와 같은 번호 카운터를 쓴다(Q38).
+    def deliver_grouped_notice(invoices, phone_counts)
+      lead = invoices.min_by(&:id)
+      return if already_sent_today?(lead, Reminders::DueSoonGroupService::TEMPLATE_KEY)
+
+      delay = next_delay_for(lead.user.phone, phone_counts)
+      Reminders::DueSoonGroupJob.set(wait: delay).perform_later(invoices.map(&:id), today_at_9.iso8601)
     end
 
     def deliver_notice(invoice, template_key, phone_counts, failures)

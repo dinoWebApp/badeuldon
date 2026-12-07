@@ -3,6 +3,26 @@ require_relative "../../test_helpers/fake_solapi_client"
 require_relative "../../test_helpers/reminder_factories"
 require_relative "../../test_helpers/solapi_stubbing"
 
+# §7 78(Q41) — 첫 호출에만 지정 템플릿에서 예외를 던지는 대역. 이후 호출(잡 재시도)은
+# FakeSolapiClient와 같이 성공한다 — "거부 뒤 재시도 성공" 시나리오 전용.
+class OnceFailingFakeSolapiClient < FakeSolapiClient
+  def initialize(raise_on_first:)
+    super()
+    @raise_on_first = raise_on_first
+    @raised_keys = {}
+  end
+
+  def send_alimtalk(template_key:, to:, variables: {})
+    error = @raise_on_first[template_key.to_s]
+    if error && !@raised_keys[template_key.to_s]
+      @raised_keys[template_key.to_s] = true
+      @calls << { template_key: template_key.to_s, to: to.to_s, variables: variables }
+      raise error
+    end
+    super
+  end
+end
+
 module Reminders
   # 단일 발송 실행기(F-REM) — 가드 매트릭스 7종·REM-3 발송 창·멱등(SEC-5·C-1)·재예약
   # (B-2·W-4)·발송 후속 훅(REM-12/13)·실패 기록·변수 조립의 전 경로.
@@ -982,22 +1002,110 @@ module Reminders
       assert_not other.reload.sequence_finished?                     # 수동은 훅 대상 아님
     end
 
-    test "auto promise_overdue 성공은 종결과 약속 미이행 U1 통보를 동반한다 (REM-13·NOTI-1)" do
+    test "auto promise_overdue 성공은 종결과 약속 미이행 U1 통보 잡 enqueue를 동반한다 (REM-13·NOTI-1·Q41)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9))
 
-      # 성공 훅의 U1 통보는 서비스 내부에서 NotifyUserService를 생성해 client: 주입이 닿지
-      # 않으므로(W-7 잔여 gap — 보고서 참조) 클래스 생성 경로 방어선으로 가로챈다.
+      # §7 78(Q41) — 회원 알림은 같은 자리에서 동기 발송되지 않고 별도 잡(DeliverJob)으로
+      # enqueue된다. 채무자 발송 자체는 주입한 client로 나가므로 enqueue 인자까지 검증한다.
       travel_to(TUESDAY_10AM) do
-        with_solapi_client(@fake) do
+        assert_enqueued_with job: Reminders::DeliverJob,
+                             args: [ invoice.id, "noti_promise_unkept", "user", "auto", nil ] do
           assert_equal :sent, send_debtor(invoice, "promise_overdue")
         end
       end
 
       assert invoice.reload.sequence_finished?
-      u1_log = MessageLog.where(invoice_id: invoice.id, recipient_role: :user).sole
+
+      debtor_log = MessageLog.find_by!(invoice_id: invoice.id, template_key: "promise_overdue",
+                                       recipient_role: :debtor)
+      assert_predicate debtor_log, :sent?
+      assert_equal TUESDAY_10AM, debtor_log.sent_at
+      assert_equal "msg_fake_1", debtor_log.provider_message_id
+      assert_empty MessageLog.where(invoice_id: invoice.id, recipient_role: :user)  # 이 시점엔 이력 없음
+    end
+
+    test "뒤따르는 회원 알림 거부에도 채무자 sent 이력은 유지되고 거부 잡 재수행 시 회원 이력은 sent로 갱신된다 (§7 78·Q41)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))
+      flaky = OnceFailingFakeSolapiClient.new(
+        raise_on_first: { "noti_promise_unkept" => Solapi::ApiError.new(
+          status: 400, code: "HTTP_400", message: "동일 수신번호로 1분 내 3통 초과"
+        ) }
+      )
+
+      travel_to(TUESDAY_10AM) do
+        with_solapi_client(flaky) do
+          assert_enqueued_with job: Reminders::DeliverJob,
+                               args: [ invoice.id, "noti_promise_unkept", "user", "auto", nil ] do
+            assert_equal :sent, send_debtor(invoice, "promise_overdue", client: flaky)
+          end
+
+          # enqueue된 회원 알림 잡 수행 — 같은 번호(회원 번호 = 거래처 번호) 한도로 거부된다.
+          error = assert_raises(Solapi::ApiError::RateLimit) do
+            Reminders::DeliverJob.new.perform(invoice.id, "noti_promise_unkept", "user", "auto", nil)
+          end
+          assert_predicate error, :rate_limited?
+        end
+      end
+
+      # ① 채무자 이력은 sent로 남는다(REM-6 — 발송 성공 기록 불변)
+      debtor_log = MessageLog.find_by!(invoice_id: invoice.id, template_key: "promise_overdue",
+                                       recipient_role: :debtor)
+      assert_predicate debtor_log, :sent?
+      assert_equal TUESDAY_10AM, debtor_log.sent_at
+      assert_equal "msg_fake_1", debtor_log.provider_message_id
+      # ② 시퀀스 종결(REM-13)도 유지된다
+      assert invoice.reload.sequence_finished?
+      # ③ 회원 알림 이력은 failed+오류 코드로 남는다(P4)
+      u1_log = MessageLog.find_by!(invoice_id: invoice.id, recipient_role: :user)
       assert_equal "noti_promise_unkept", u1_log.template_key
-      assert_predicate u1_log, :sent?
+      assert_predicate u1_log, :failed?
+      assert_equal "HTTP_400", u1_log.error_code
+
+      # ④ 거부된 회원 알림 잡을 다시 수행하면(대역 성공) 같은 키의 sent 행이 추가된다 —
+      # U1 이벤트 알림은 이벤트마다 새 이력이 정상이므로(claim_log 설계) 앞선 failed 행은
+      # 시도 기록(P4)으로 남고, 새 sent 행의 오류 필드는 비어 있다(§7 65).
+      debtor_log_id = debtor_log.id
+      travel_to(TUESDAY_10AM + 70.seconds) do
+        with_solapi_client(@fake) do
+          assert_equal :sent,
+                       Reminders::DeliverJob.new.perform(invoice.id, "noti_promise_unkept",
+                                                         "user", "auto", nil)
+        end
+      end
+      u1_logs = MessageLog.where(invoice_id: invoice.id, recipient_role: :user,
+                                 template_key: "noti_promise_unkept").order(:id)
+      assert_equal 2, u1_logs.count                                   # failed(시도 기록) + sent
+      assert_predicate u1_logs.first.reload, :failed?
+      assert_predicate u1_logs.last, :sent?
+      assert_nil u1_logs.last.error_code
+      assert_nil u1_logs.last.error_message
+      assert_equal 1, @fake.calls.size                                # 성공 발송 1회(noti_promise_unkept)
+      # 채무자 이력은 처음부터 끝까지 불변(§7 78 핵심) — 재전송 없음
+      assert_equal debtor_log_id, MessageLog.find_by!(
+        invoice_id: invoice.id, template_key: "promise_overdue", recipient_role: :debtor
+      ).id
+      assert_equal 1, flaky.calls.count { |call| call[:template_key] == "promise_overdue" }
+    end
+
+    test "가드 skip은 앞서 남은 error_message를 비운다 (Q41)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))
+      MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "promise_overdue",
+                         recipient_role: :debtor, status: :failed, error_code: "HTTP_400",
+                         error_message: "동일 수신번호로 1분 내 3통 초과")
+
+      travel_to(TUESDAY_10AM) do
+        invoice.finish_sequence!                                      # 종결 상태 — FINISHED skip 경로
+        assert_equal :skipped, send_debtor(invoice, "promise_overdue")
+      end
+
+      log = debtor_logs(invoice).where(template_key: "promise_overdue").sole
+      assert_predicate log, :skipped?
+      assert_equal "FINISHED", log.error_code
+      assert_nil log.error_message                                    # 앞서 남은 오류 메시지 비움(Q41)
+      assert_empty @fake.calls
     end
 
     # ── 실패 기록(P4 — 모든 시도는 기록) ──

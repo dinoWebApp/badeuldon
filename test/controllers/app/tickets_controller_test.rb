@@ -27,6 +27,18 @@ class App::TicketsControllerTest < ActionDispatch::IntegrationTest
     assert_match "자주 묻는 질문", response.body
   end
 
+  test "제목 오류의 alert은 제목 안내 문구만 보이고 연관·본문 문구가 섞이지 않는다 (§7 79)" do
+    assert_no_difference -> { Ticket.count } do
+      post app_tickets_path, params: { ticket: { category: "bug", title: "", body: "본문은 있다" } }
+    end
+    assert_response :unprocessable_entity
+
+    alert = assert_select "[role='alert']"
+    assert_includes response.body, "제목을 입력해 주세요."
+    assert_not_includes response.body, "올바르지 않은 값입니다"
+    assert_not_includes response.body, "내용을 입력해 주세요"
+  end
+
   test "검증 실패 — 422 재렌더·오류 문구 노출·티켓 생성 안 됨 (응답 전략)" do
     assert_no_difference -> { Ticket.count } do
       post app_tickets_path, params: { ticket: { category: "bug", title: "", body: "" } }

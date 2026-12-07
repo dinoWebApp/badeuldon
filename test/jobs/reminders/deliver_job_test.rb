@@ -184,5 +184,49 @@ module Reminders
       assert_equal Time.zone.local(2026, 11, 10, 9, 0), log.scheduled_at
       assert_equal 1, @fake.calls.size
     end
+
+    test "6번째 follow_up_at 문자열 인자는 파싱돼 회원 알림 잡의 대기로 전달된다 (Q41)" do
+      invoice = create_target
+      follow_up_iso = Time.zone.parse("2026-11-10 10:00:20").iso8601
+
+      travel_to(Time.zone.parse("2026-11-10 10:00:00")) do
+        with_solapi_client(@fake) do
+          DeliverJob.perform_now(invoice.id, "promise_overdue", "debtor", "auto", nil, follow_up_iso)
+        end
+
+        follow_up = enqueued_jobs.find do |entry|
+          entry["job_class"] == "Reminders::DeliverJob" &&
+            entry["arguments"][1] == "noti_promise_unkept"
+        end
+        assert_not_nil follow_up                                     # 발송 성공 훅이 회원 알림 잡을 enqueue(Q41)
+        delay = follow_up[:at] - Time.current.to_f
+        assert_in_delta 20, delay, 2                                 # 예약한 슬롯(20초 뒤)까지 대기
+      end
+
+      debtor_log = MessageLog.find_by!(invoice_id: invoice.id, template_key: "promise_overdue",
+                                       recipient_role: :debtor)
+      assert_predicate debtor_log, :sent?
+    end
+
+    test "6번째 follow_up_at 인자는 Time 객체·nil을 받아도 깨지지 않는다 (Q41)" do
+      invoice = create_target
+
+      travel_to(Time.zone.parse("2026-11-10 10:00:00")) do
+        with_solapi_client(@fake) do
+          assert_nothing_raised do
+            DeliverJob.perform_now(invoice.id, "confirm_d1", "debtor", "auto", nil, nil)
+            # promise_overdue 성공은 시퀀스 종결(REM-13)을 동반하므로 confirm_d1보다 먼저 돌리면 안 된다.
+            DeliverJob.perform_now(invoice.id, "promise_overdue", "debtor", "auto", nil,
+                                   Time.zone.parse("2026-11-10 10:00:20"))
+          end
+        end
+      end
+
+      assert_equal 2, MessageLog.where(invoice_id: invoice.id, recipient_role: :debtor).count
+      assert_predicate MessageLog.find_by!(invoice_id: invoice.id, template_key: "promise_overdue",
+                                           recipient_role: :debtor), :sent?
+      assert_predicate MessageLog.find_by!(invoice_id: invoice.id, template_key: "confirm_d1",
+                                           recipient_role: :debtor), :sent?
+    end
   end
 end

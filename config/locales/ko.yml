@@ -91,3 +91,39 @@ ko:
               not_an_integer: "단가는 0원 이상의 정수로 입력해 주세요."
               greater_than_or_equal_to: "단가는 0원 이상의 정수로 입력해 주세요."
               less_than_or_equal_to: "단가는 1,000,000,000원 이하로 입력해 주세요."
+        # §7 79 — rails-i18n ko의 errors.format이 %{message}(속성명 생략)이고 blank가 "내용을 입력해 주세요"라,
+        # 폼에 보이는 모델은 칸 이름이 들어간 문구를 직접 둔다.
+        ticket:
+          attributes:
+            title:
+              blank: "제목을 입력해 주세요."
+        ticket_message:
+          attributes:
+            body:
+              blank: "문의 내용을 입력해 주세요."
+        recurring_invoice:
+          attributes:
+            client:
+              # belongs_to 검증 오류 속성은 client(연관)이며 required 키를 사용한다
+              required: "거래처를 선택해 주세요."
+            client_id:
+              blank: "거래처를 선택해 주세요."
+            day_of_month:
+              blank: "발행일을 선택해 주세요."
+              inclusion: "발행일은 1~28일 중에서 선택해 주세요."
+        recurring_invoice_item:
+          attributes:
+            name:
+              blank: "품목명을 입력해 주세요."
+            quantity:
+              blank: "수량을 입력해 주세요."
+              not_a_number: "수량은 1 이상의 정수로 입력해 주세요."
+              not_an_integer: "수량은 1 이상의 정수로 입력해 주세요."
+              greater_than_or_equal_to: "수량은 1 이상의 정수로 입력해 주세요."
+              less_than_or_equal_to: "수량은 10,000 이하로 입력해 주세요."
+            unit_price:
+              blank: "단가를 입력해 주세요."
+              not_a_number: "단가는 0원 이상의 정수로 입력해 주세요."
+              not_an_integer: "단가는 0원 이상의 정수로 입력해 주세요."
+              greater_than_or_equal_to: "단가는 0원 이상의 정수로 입력해 주세요."
+              less_than_or_equal_to: "단가는 1,000,000,000원 이하로 입력해 주세요."

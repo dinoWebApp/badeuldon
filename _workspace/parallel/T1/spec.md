@@ -1,56 +1,124 @@
-# T1 — 알림 엔진 (절약 Developer 지시서)
+# T1 spec — §7 78 발송 성공 이력 보호·후속 회원 알림 별도 잡·회원 번호 슬롯 예약 (Q41)
 
-배치: 런칭 테스트 결함 일괄 수정(병렬·절약). 계획 `_workspace/01_plan.md`, 결정 기록 `PRD.md` **Q37·Q38**(필독). 관련 Rule: REM-3·REM-4·REM-11·REM-12·REM-13·NOTI-1·SEC-5.
-목적: 런칭 테스트에서 3일 연속 재현된 **같은 번호 알림 유실**과 **하루 늦은 안내의 거짓 문구**, **09:00 잡 중단**, **재약속 뒤 재개 불가**를 고친다.
+## 공통 제약(필수)
+- 파이프라인: **Parallel**. **테스트 파일 작성·수정 금지**(신규·기존 모두 — Tester 전담). 임시 테스트 파일도 금지.
+- 소유권 화이트리스트의 파일만 수정한다. 그 밖의 파일(특히 `notify_user_service.rb`·`prenotice_service.rb`·헬퍼·뷰)·문서(PRD·AGENTS·ALIMTALK_TEMPLATES·docs)·라우트·마이그레이션은 손대지 않는다.
+- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git show HEAD:`·`checkout`·`restore`·`stash` 금지 — 원본 확인은 `git diff` 읽기만, 수정은 Edit/Write만).
+- 외부 실호출 금지: runner·콘솔에서 솔라피를 호출하지 않는다. 검증은 **아래 지정한 기존 테스트 파일만** 실행한다(가드·stub 내장). 전체 테스트·`bin/ci`·`bin/rails test` 무인자 실행 금지.
+- `PRD.md` 전문 읽기 금지 — 167행(REM-6)·504행(Q41)만 부분 읽기.
+- 같은 실패가 2회 연속이면 `BLOCKED`(에러 핵심·시도 2건·파일 경로)를 반환한다.
 
-## 소유권 화이트리스트(이것만 수정)
-`app/services/reminders/*`, `app/jobs/reminders/*`, `app/services/solapi/api_error.rb`·`client_service.rb`, `app/models/message_log.rb`(메서드 추가만), `test/services/reminders/*`, `test/jobs/reminders*`(해당 잡 테스트 파일), 신규 테스트 파일.
-**건드리면 안 되는 것**: `app/models/invoice.rb`·`app/controllers/**`·`app/views/**`(T2 소유), `config/routes.rb`·`db/**`(T0 소유), 문서 3종.
+## 소유권 화이트리스트
+- `app/services/reminders/send_service.rb`
+- `app/services/reminders/dispatch_service.rb`
+- `app/jobs/reminders/deliver_job.rb`
 
-## 현황(읽고 시작할 파일)
-- `Reminders::DispatchService#scan`(161행 `DeliverJob.perform_later(invoice.id, template_key, "debtor")`)이 청구별로 같은 초에 발송 잡을 넣는다. `Reminders::PrenoticeService`도 `NotifyUserService`를 대상별로 바로 부른다.
-- `Reminders::SendService#deliver!`(249~270행)는 `Solapi::ApiError`를 failed+error_code로 기록 후 `raise if e.retryable?`. `Solapi::ApiError::RETRYABLE_CODES = %w[TIMEOUT CONNECTION]`.
-- `Reminders::DeliverJob`: `retry_on Solapi::ApiError, wait: 30.seconds, attempts: 3`.
-- `Reminders::PrenoticeJob`: `retry_on` 없음.
-- `DispatchService#steps_for`·`promise_steps`·`window_end(nominal_on) = nominal_on + 1일(주말 건너뜀)`·`step_sent?(invoice, key)`(청구+템플릿 키로 발송 이력 판정)·`restartable?`.
+## 결함(운영 실측 2026-12-04 14:00)
+`Reminders::SendService#deliver!`의 `rescue Solapi::ApiError`가 `after_send_hook`(회원 알림 `noti_promise_unkept`를 **동기** 호출)까지 감싸고 있다. 채무자 안내(`promise_overdue`)가 실제로 발송된 뒤 회원 알림이 같은 번호 1분 3통 한도로 거부되면, 그 예외가 이 rescue에 잡혀 **보낸 채무자 이력이 `failed`로 덮이고** → 잡 재시도에서 청구가 종결 상태라 `skip!`가 그 행을 `skipped/FINISHED`로 바꾼다(회원 화면은 "발송하지 않았습니다 — 제외"인데 채무자에게는 나감 — P4 불일치). 거부된 회원 알림은 재시도되지 않는다.
 
-## 변경 항목
-### 1. 같은 번호 발송 유실 (Q38 — §7 38·12·65)
-- `Solapi::ApiError`에 `rate_limited?` 추가: HTTP_400이면서 메시지가 "동일 수신번호"(대소문자 무관 "rate"/"too many" 포함)로 **같은 번호 반복 거부**일 때 참. `RETRYABLE_CODES`는 그대로.
-- `SendService#deliver!`: `raise if e.retryable? || e.rate_limited?` — 같은 번호 거부는 잡 계층에서 재시도한다(멱등은 이미 `claim_log`·pending 슬롯 유니크로 보장됨 — SEC-5).
-- `DeliverJob`: 재시도 대기 `wait: ->(exec) { exec.error.respond_to?(:rate_limited?) && exec.error.rate_limited? ? 70.seconds : 30.seconds }`, `attempts: 4`.
-- **발송 간격**: `DispatchService` 스캔과 `PrenoticeService`의 대상 루프에서 **받는 번호별로 묶어 n번째는 `wait: n * 20.seconds`**로 enqueue/실행한다(같은 번호 3통이 1분을 넘지 않게). 번호는 `invoice.client.phone`(채무자)·`invoice.user.phone`(회원 향) 기준. `NotifyUserService`에 `wait:` 키워드를 받게 하거나 루프에서 `Reminders::DeliverJob.set(wait:).perform_later`로 넘긴다(NotifyUserService가 내부에서 지금 바로 발송한다면 `perform_later` 경로로 바꾼다). 예약 시각 기반 멱등(`scheduled_at`)이 깨지지 않게 `SendService#find_existing_log` 동작을 확인한다.
-- 성공 시 `error_code`·`error_message`를 nil로 지운다(`deliver!`의 sent 갱신에 포함 — §7 65).
+## 변경 지시
 
-### 2. 하루 늦은 D-1·D+1 문구 미발송 (Q37 — §7 77·9)
-- 상수 `DATE_BOUND_KEYS = %w[invoice_notice promise_d1 confirm_d1 confirm_d1_opened]`(승인본 문구에 "(내일)"·"어제가"가 박힌 단계).
-- `DispatchService`: 이 키들은 **nominal_on == 오늘일 때만** 발송 대상. `nominal_on < 오늘`인 채 소급 창 안에 있으면 보내지 않고 그 단계에 `skipped` + `error_code: "DATE_BOUND_PASSED"`를 **단계당 1회** 기록한다(PAST_WINDOW 기록 방식과 같은 "이력당 1회" 규칙 재사용). `scheduled_today_keys`·`steps_due_today`에서도 빠지게 한다(대시보드 카드·재개 판정 정합). 나머지 단계(requeue_d7·final_d14·promise_overdue)의 소급 창은 그대로.
-- 같은 기준을 수동 발송 선택 로직(`manual_step_key` — 이미 D-1 문구는 전날만 선택하는 Q11 규칙)과 충돌하지 않게 확인만 한다.
+### 1. `app/services/reminders/send_service.rb`
+**(a) 생성자** — 키워드 인자 `follow_up_at: nil`을 추가하고 `@follow_up_at = follow_up_at`을 저장한다.
 
-### 3. 09:00 사전통보 잡 중단 (§7 64 — Q38)
-- `PrenoticeService#call`: 각 대상의 `NotifyUserService` 호출을 `rescue Solapi::ApiError => e`로 감싸 실패를 로그(`Rails.logger.warn("[PrenoticeService] invoice=#{id} #{e.code}")`)하고 **다음 대상으로 계속** 진행. 끝까지 돈 뒤 실패가 1건이라도 있으면 `RuntimeError`(전용 오류 클래스)를 던져 잡이 재시도하게 한다 — 재실행은 `scheduled_at`(당일 09시) 기준으로 멱등 흡수된다.
-- `PrenoticeJob`: `retry_on Solapi::ApiError, wait: 5.minutes, attempts: 3` + 위 전용 오류도 `retry_on`.
+**(b) `call`** — 마지막 줄 `deliver!(log)`을 다음으로 바꾼다(후속 처리를 발송·기록의 rescue **바깥**에서 실행 — Q41).
+```ruby
+      result = deliver!(log)
+      after_send_hook if result == :sent
+      result
+```
 
-### 4. 재약속 뒤 재개 불가 (§7 58)
-- 원인: `step_sent?`가 천구+템플릿 키만 본다 → 약속 트랙 단계(`promise_d1`·`promise_overdue`)가 **이전 약속 때 발송된 적이 있으면** 새 약속에서도 "보낸 단계"로 판정된다.
-- 수정: 약속 트랙 키는 **최신 약속(`latest_promise`)의 `created_at` 이후**에 만들어진 발송 이력만 인정한다(`step_sent?(invoice, key, since: promise.created_at)`). `restartable?`은 `sequence_finished_at`가 최신 약속보다 **이전**이면 무시한다(종결 뒤 재약속 = 새 트랙). 발송 이력이 없는 새 트랙의 다음 단계가 오늘 창 안에 있으면 재개 가능해야 한다.
-- `Invoice` 모델은 수정하지 않는다(T2 소유). 판정은 DispatchService 안에서만.
+**(c) `deliver!`** — `log.update!(status: :sent …)` 바로 뒤의 `after_send_hook` 호출 줄을 **삭제**한다(`:sent` 반환만 남긴다). 메서드 주석에 "후속 처리(after_send_hook)는 call에서 실행한다 — 이 rescue가 후속 실패를 잡아 sent 기록을 되돌리던 결함(§7 78)"을 한 줄 추가.
 
-## 테스트(소유 테스트 파일에 추가·갱신, 실행: 해당 파일만)
-1. `rate_limited?` 참/거짓(HTTP_400+동일 수신번호 메시지 / HTTP_400 다른 메시지 / TIMEOUT).
-2. 같은 번호 3통이 `wait:` 0·20·40초로 나뉘어 enqueue되는지(`assert_enqueued_with(job: Reminders::DeliverJob, at:)` 또는 인자 확인) — 채무자·회원 향 각 1건.
-3. DATE_BOUND 키: 기준일 당일 발송 O / 하루 늦으면 skipped `DATE_BOUND_PASSED` 1회 · 재실행 시 재기록 안 함 / requeue_d7는 소급 창 발송 유지.
-4. PrenoticeService: 가운데 대상이 `Solapi::ApiError`를 던져도 나머지가 발송되고 잡이 재시도 오류를 던지는지.
-5. 재약속: 이전 약속의 `promise_d1` 기록이 있어도 새 약속 뒤 `step_sent?` false·`restartable?` true; 최신 약속 이전에 종결된 청구의 재개 가능.
-6. `SendService`: 같은 번호 거부 예외가 재상승하고, 재시도에서 성공하면 `error_code`가 nil.
-- 기존 테스트 중 위 동작 변경으로 깨지는 것(소급 창으로 D-1을 하루 뒤에 보내는 단언 등)은 새 규칙에 맞게 고친다 — 단 억지로 `skip`하지 않는다. 날짜는 `travel_to` 안에서만.
+**(d) `skip!`** — 앞서 남은 오류 메시지를 비운다(§7 65와 같은 성격 — 실패 뒤 스킵으로 바뀐 행에 오류 문구가 남지 않게).
+```ruby
+      log.update!(status: :skipped, origin: @origin, error_code: reason, error_message: nil)
+```
 
-## 검증·산출물
-- `bin/rubocop`(변경 파일) 0 에러, `bin/rails test <소유 테스트 파일들>`.
-- `_workspace/parallel/T1/03_implementation.md`: 변경 파일·항목별 요약·테스트 결과·기존 테스트 중 고친 것·확인 필요 사항(예: T2가 맞춰야 하는 인터페이스).
+**(e) `after_send_hook`** — `when "promise_overdue"` 분기의 회원 알림을 **동기 호출에서 잡 enqueue로** 바꾼다(`Reminders::NotifyUserService`는 `wait:`가 주어지면 `DeliverJob.set(wait:)`로 enqueue한다 — 거부 시 **그 잡만** DeliverJob의 RateLimit 70초 재시도를 탄다).
+```ruby
+      when "promise_overdue"
+        @invoice.finish_sequence!
+        # §7 78(Q41) — 회원 알림은 채무자 발송과 다른 잡으로 보낸다(같은 번호 거부 시 이 잡만 70초 재시도).
+        Reminders::NotifyUserService.new(invoice: @invoice,
+                                         template_key: "noti_promise_unkept",
+                                         wait: follow_up_wait).call
+```
+- 기존의 `client: @client` 인자는 제거한다(잡으로 넘어가면 주입되지 않는다). `final_d14` 분기는 그대로.
+- private 메서드 추가:
+```ruby
+    # 뒤따르는 회원 알림의 지연 — 스캔이 예약한 회원 번호 슬롯(follow_up_at)까지 기다린다(Q38·Q41).
+    # 예약이 없거나 이미 지났으면 즉시(0초) enqueue한다.
+    def follow_up_wait
+      return 0.seconds if @follow_up_at.nil?
 
-## 공통 제약
-- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git show HEAD:`·`git checkout`·`git restore`·`git stash` 금지). 수정은 Edit/Write 도구만. `git diff` 읽기만 허용.
-- 화이트리스트 밖 파일 수정 금지. 전체 테스트(`bin/rails test`·`bin/ci`)·서버 부트 금지.
-- 테스트에서 솔라피·포트원·바로빌·메일 실호출 금지(stub — `SolapiStubbing.with_solapi_client`). 픽스처 수정 금지·고정 미래 날짜 금지.
-- 들여쓰기 2칸·RuboCop 0 에러. 커밋·푸시 금지.
+      [ (@follow_up_at - Time.current).ceil, 0 ].max.seconds
+    end
+```
+- `after_send_hook`의 주석("발송 성공 후속 — …")에 "call에서 발송·기록 뒤 실행(§7 78)"을 반영한다.
+
+### 2. `app/jobs/reminders/deliver_job.rb`
+`perform`에 여섯 번째 위치 인자 `follow_up_at = nil`을 추가한다(스캔이 예약한 회원 알림 슬롯의 절대 시각 — ISO8601 문자열).
+```ruby
+    def perform(invoice_id, template_key, recipient_role, origin = "auto", scheduled_at = nil,
+                follow_up_at = nil)
+      invoice = Invoice.find(invoice_id)
+      parsed_scheduled_at = scheduled_at.is_a?(String) ? Time.zone.parse(scheduled_at) : scheduled_at
+      # §7 78(Q41) — 뒤따르는 회원 알림 슬롯(스캔이 예약한 절대 시각, ISO8601 문자열)
+      parsed_follow_up_at = follow_up_at.is_a?(String) ? Time.zone.parse(follow_up_at) : follow_up_at
+      Reminders::SendService.new(invoice: invoice, template_key: template_key,
+                                 recipient_role: recipient_role, origin: origin,
+                                 scheduled_at: parsed_scheduled_at,
+                                 follow_up_at: parsed_follow_up_at).call
+    end
+```
+클래스 주석의 인자 설명에 `follow_up_at`(선택)을 추가한다. 기존 호출부(4~5개 인자)는 그대로 동작해야 한다.
+
+### 3. `app/services/reminders/dispatch_service.rb`
+**(a) 상수 추가**(`PHONE_INTERVAL_SECONDS` 정의 바로 아래).
+```ruby
+    # §7 78(Q41) — 발송 뒤 회원 향 약속 미이행 알림(noti_promise_unkept)이 따라나오는 단계.
+    FOLLOW_UP_NOTICE_STEP = "promise_overdue".freeze
+```
+
+**(b) `dispatchable_invoices`** — `.includes(:client, :view_events)` → `.includes(:client, :user, :view_events)`(회원 번호 슬롯 예약에 `invoice.user.phone`이 필요 — N+1 방지).
+
+**(c) `enqueue_send`** 를 다음으로 바꾸고 private 메서드 `reserve_follow_up_slot`을 추가한다.
+```ruby
+    def enqueue_send(invoice, template_key, phone_counts)
+      delay = next_delay_for(invoice.client.phone, phone_counts)
+      follow_up_at = reserve_follow_up_slot(invoice, template_key, phone_counts)
+      Reminders::DeliverJob.set(wait: delay).perform_later(
+        invoice.id, template_key, "debtor", "auto", nil, follow_up_at&.iso8601
+      )
+    end
+
+    # §7 78(Q41) — promise_overdue는 발송 뒤 회원 향 약속 미이행 알림이 따라나므로, 그 알림이 쓸
+    # 회원 번호의 간격 슬롯을 스캔 시점에 함께 예약한다(Q38 — 거래처 번호만 세면 뒤따르는 회원
+    # 알림이 간격 산정 밖에서 같은 번호 한도에 걸린다). 예약한 절대 시각을 잡 인자로 넘기고
+    # SendService가 그 시각까지 기다려 enqueue한다. 대상 단계가 아니면 nil.
+    def reserve_follow_up_slot(invoice, template_key, phone_counts)
+      return nil unless template_key == FOLLOW_UP_NOTICE_STEP
+
+      delay = next_delay_for(invoice.user.phone, phone_counts)
+      delay.from_now if delay.positive?
+    end
+```
+- 기존 `enqueue_send`의 Q38 주석은 유지·보강한다. `next_delay_for`는 건드리지 않는다(같은 번호 카운터를 그대로 공유 — 회원 번호와 채무자 번호가 같으면 같은 순서에 끼어든다).
+
+## 검증(이 명령어만)
+```bash
+bin/rubocop app/services/reminders/send_service.rb app/services/reminders/dispatch_service.rb app/jobs/reminders/deliver_job.rb
+bin/rails zeitwerk:check
+bin/rails test test/services/reminders/send_service_test.rb test/services/reminders/dispatch_service_test.rb test/jobs/reminders/deliver_job_test.rb test/services/reminders/notify_user_service_test.rb test/services/reminders/no_template_skip_test.rb
+```
+### 실패가 **예상되는 기존 테스트**(동작 변화 — 고치지 말고 보고만)
+회원 알림이 동기 발송에서 잡 enqueue로 바뀌어, `recipient_role: :user` 이력이 같은 자리에서 바로 생기지 않는다.
+- `test/services/reminders/dispatch_service_test.rb` — "약속 도과 재요청 발송 성공 시 종결과 U1 통보가 동반된다 (REM-13·NOTI-1)"
+- `test/services/reminders/send_service_test.rb` — "auto promise_overdue 성공은 종결과 약속 미이행 U1 통보를 동반한다 (REM-13·NOTI-1)"
+
+이 2개 외에 실패하면 **설명서대로 구현이 되지 않은 것**이므로 원인을 찾아 고친다(테스트 파일은 손대지 않는다). 위 2개는 "예상 실패"로 결과에 적는다.
+
+## 반환
+압축 보고(같은 내용을 `_workspace/parallel/T1/03_implementation.md`에 기록):
+- 변경 파일·각 변경 요지(a~e) / 검증 명령별 결과: 통과·실패 건수와 **예상 실패 2건 해당 여부** / 그 밖 실패는 핵심 스택 30줄 이내 / 우려 사항

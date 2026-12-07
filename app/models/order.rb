@@ -25,6 +25,10 @@ class Order < ApplicationRecord
   scope :failed, -> { where(status: :failed) }
   scope :refunded, -> { where.not(refunded_at: nil) }
   scope :not_refunded, -> { where(refunded_at: nil) }
+  # 수금 패스 주문(단건 결제·품목 pass). product만으로는 내용증명·세금계산서 주문과 구분되지
+  # 않고(전부 collection_pass — 위 주석), item_type만으로는 구독 월 주문(pass 기본값)과 섞이므로
+  # 두 조건을 함께 건다. 수금 패스 대기 주문 재사용·체크아웃 조회는 반드시 이 스코프를 쓴다(§7 83).
+  scope :pass_orders, -> { where(product: :collection_pass, item_type: :pass) }
   # LEGAL-2 — 내용증명 양식 주문 목록(App::LegalDocumentsController#index)
   scope :legal_docs, -> { where(item_type: :legal_doc) }
   # TAX-1(Q21) — 전자세금계산서 발행 수수료 주문 목록(App::TaxInvoicesController)

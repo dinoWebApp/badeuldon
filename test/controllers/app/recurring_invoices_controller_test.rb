@@ -51,6 +51,66 @@ class App::RecurringInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_entity
   end
 
+  # ── §7 79 — 반복 청구 폼 서버 오류 문구 회귀 ──
+
+  test "거래처 미선택은 422로 거래처 안내 문구를 role=alert에 보인다 (§7 79)" do
+    params = valid_params
+    params[:recurring_invoice].delete(:client_id)
+
+    assert_no_difference "RecurringInvoice.count" do
+      post app_recurring_invoices_path, params: params
+    end
+    assert_response :unprocessable_entity
+
+    assert_select "[role=alert]" do |alert|
+      assert_includes alert.to_html, "거래처를 선택해 주세요."
+    end
+    assert_not_includes response.body, "올바르지 않은 값입니다"
+  end
+
+  test "발행일 29일은 422로 1~28일 안내 문구를 role=alert에 보인다 (§7 79)" do
+    assert_no_difference "RecurringInvoice.count" do
+      post app_recurring_invoices_path, params: valid_params(day: 29)
+    end
+    assert_response :unprocessable_entity
+
+    assert_select "[role=alert]" do |alert|
+      assert_includes alert.to_html, "발행일은 1~28일 중에서 선택해 주세요."
+    end
+    assert_not_includes response.body, "올바르지 않은 값입니다"
+  end
+
+  test "품목명을 비운 행은 품목 오류 1줄로 보이고 연관 :invalid 문구가 없다 (§7 79)" do
+    params = valid_params
+    params[:recurring_invoice][:items_attributes]["0"][:name] = ""
+
+    assert_no_difference "RecurringInvoice.count" do
+      post app_recurring_invoices_path, params: params
+    end
+    assert_response :unprocessable_entity
+
+    alert = assert_select "[role=alert]"
+    assert_includes response.body, "품목명을 입력해 주세요."
+    assert_not_includes response.body, "올바르지 않은 값입니다"
+    # 품목 오류는 1줄 — name blank 1건만 목록에 노출된다
+    assert_equal 1, response.body.scan("품목명을 입력해 주세요.").size
+  end
+
+  test "품목명 비움·수량 0 행은 수량 안내 문구로 보인다 (§7 79 — all_blank 거부 회피 경로)" do
+    params = valid_params
+    params[:recurring_invoice][:items_attributes]["0"] = { name: "", quantity: "0", unit_price: "100000" }
+
+    assert_no_difference "RecurringInvoice.count" do
+      post app_recurring_invoices_path, params: params
+    end
+    assert_response :unprocessable_entity
+
+    assert_select "[role=alert]" do |alert|
+      assert_includes alert.to_html, "수량은 1 이상의 정수로 입력해 주세요."
+    end
+    assert_not_includes response.body, "올바르지 않은 값입니다"
+  end
+
   test "타인 소유 스케줄 조회는 404로 격리된다" do
     other_user = users(:delta)
     other_client = other_user.clients.first || other_user.clients.create!(name: "타인거래처", contact_name: "이담당", phone: "010-5555-6666")

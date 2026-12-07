@@ -49,12 +49,12 @@ class Tickets::FollowUpServiceTest < ActiveSupport::TestCase
     end
   end
 
-  test "본문 blank는 검증 실패 — Result errors" do
+  test "본문 blank는 검증 실패 — 본문 안내 문구 1줄을 반환한다 (§7 79 문구 확인)" do
     ticket = make_ticket
 
     result = Tickets::FollowUpService.call(user: users(:gamma), ticket_id: ticket.id, body: "")
     assert_not result.success
-    assert_predicate result.errors, :present?
+    assert_equal [ "문의 내용을 입력해 주세요." ], result.errors
   end
 
   test "본문 2,001자는 검증 실패 (ADMIN-8 상한)" do

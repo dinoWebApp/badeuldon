@@ -86,7 +86,8 @@ class ParallelBatch3sRegressionTest < ActionDispatch::IntegrationTest
       entry = recurring.dig(env, "noti2_weekly_digest") || recurring["noti2_weekly_digest"]
       assert_not_nil entry, "recurring.yml #{env}에 noti2_weekly_digest 없음"
       assert_equal "Noti::WeeklyDigestJob", entry["class"]
-      assert_match(/0 9 \* \* 1/, entry["schedule"])
+      # Q44 — 09:00 사전통보·만기 임박 알림과 같은 분 겹침 회피 → 월요일 09:30 KST 고정
+      assert_equal "30 9 * * 1 Asia/Seoul", entry["schedule"]
     end
   end
 
