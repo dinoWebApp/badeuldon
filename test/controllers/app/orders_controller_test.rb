@@ -276,4 +276,128 @@ class App::OrdersControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :not_found
   end
+
+  # ── §7 85 — 웹훅이 콜백보다 먼저 확정한 주문의 콜백은 오류가 아니라 멱등한 성공으로 합류한다 ──
+  # 운영 실측(2026-12-07): 웹훅 13:10:56.22 확정 → 콜백 13:10:56.59로 모든 실결제에서
+  # "이미 처리된 결제입니다" 오류 안내가 노출됐다. 이미 paid인 주문의 콜백은 응답 코드와 무관하게
+  # 품목별 완료 안내로 리다이렉트해야 하고, 확정 경로(PurchaseService·포트원 API)에 들어가면 안 된다.
+
+  test "웹훅이 먼저 확정한 수금 패스 주문의 콜백(code 없음)은 완료 안내로 합류하고 확정 경로에 들어가지 않는다 (§7 85)" do
+    user = users(:gamma)
+    order = user.orders.create!(product: :collection_pass, amount: 4_000,
+                                pg_order_id: "order-paid-cb-pass")
+    order.update!(status: :paid, paid_at: Time.current)
+    before_uses = user.payment_passes.sum(:remaining_uses)
+    fake = FakePortOneClient.new(
+      get_payment: FakePortOneClient.paid_payment(id: "order-paid-cb-pass", amount: 4_000)
+    )
+    sign_in_as user
+
+    with_portone_client(fake) do
+      get callback_app_orders_path, params: { paymentId: order.pg_order_id }
+    end
+
+    assert_response :redirect
+    assert_redirected_to app_billing_path
+    assert_equal "수금 패스(10건)가 발급되었습니다.", flash[:notice]
+    assert_nil flash[:alert]
+    assert_empty fake.calls[:get_payment]               # 확정 경로 진입 없음 — 포트원 조회 0회
+    assert_empty fake.calls[:confirm_payment]
+    assert_predicate order.reload, :paid?
+    assert_equal before_uses, user.payment_passes.sum(:remaining_uses)  # 이중 발급 없음
+  end
+
+  test "웹훅이 먼저 확정한 내용증명 주문의 콜백은 주문 상세로 완료 안내를 내보낸다 (§7 85)" do
+    user = users(:gamma)
+    order = user.orders.create!(product: :collection_pass, item_type: :legal_doc,
+                                amount: Order::LEGAL_DOC_PRICE,
+                                pg_order_id: "order-paid-cb-legal")
+    order.update!(status: :paid, paid_at: Time.current)
+    fake = FakePortOneClient.new(
+      get_payment: FakePortOneClient.paid_payment(id: "order-paid-cb-legal", amount: Order::LEGAL_DOC_PRICE)
+    )
+    sign_in_as user
+
+    with_portone_client(fake) do
+      get callback_app_orders_path, params: { paymentId: order.pg_order_id }
+    end
+
+    assert_response :redirect
+    assert_redirected_to app_legal_document_path(order)
+    assert_equal "결제가 완료되었습니다. 내용증명 양식을 내려받을 수 있습니다.", flash[:notice]
+    assert_nil flash[:alert]
+    assert_empty fake.calls[:get_payment]
+    assert_predicate order.reload, :paid?
+  end
+
+  test "웹훅이 먼저 확정한 세금계산서 주문의 콜백은 발행 주문 show로 완료 안내를 내보낸다 (§7 85)" do
+    user = users(:gamma)
+    order = user.orders.create!(product: :collection_pass, item_type: :tax_invoice,
+                                amount: 300, pg_order_id: "order-paid-cb-tax")
+    order.update!(status: :paid, paid_at: Time.current)
+    fake = FakePortOneClient.new(
+      get_payment: FakePortOneClient.paid_payment(id: "order-paid-cb-tax", amount: 300)
+    )
+    sign_in_as user
+
+    with_portone_client(fake) do
+      get callback_app_orders_path, params: { paymentId: order.pg_order_id }
+    end
+
+    assert_response :redirect
+    assert_redirected_to app_tax_invoice_path(order)
+    assert_equal "전자세금계산서 발행 결제가 완료되었습니다. 발행 상태를 확인해 주세요.", flash[:notice]
+    assert_nil flash[:alert]
+    assert_empty fake.calls[:get_payment]
+    assert_predicate order.reload, :paid?
+  end
+
+  test "이미 결제 완료된 주문에 취소 코드가 섞여 온 콜백도 완료 안내로 합류한다 (§7 85)" do
+    user = users(:gamma)
+    order = user.orders.create!(product: :collection_pass, amount: 4_000,
+                                pg_order_id: "order-paid-cb-cancel-code")
+    order.update!(status: :paid, paid_at: Time.current)
+    fake = FakePortOneClient.new(
+      get_payment: FakePortOneClient.paid_payment(id: "order-paid-cb-cancel-code", amount: 4_000)
+    )
+    sign_in_as user
+
+    with_portone_client(fake) do
+      get callback_app_orders_path,
+          params: { paymentId: order.pg_order_id, code: "PAY_PROCESS_CANCELED",
+                    message: "사용자가 결제를 취소했습니다" }
+    end
+
+    assert_response :redirect
+    assert_redirected_to app_billing_path
+    assert_equal "수금 패스(10건)가 발급되었습니다.", flash[:notice]
+    assert_nil flash[:alert]
+    assert_empty fake.calls[:get_payment]
+    assert_predicate order.reload, :paid?
+  end
+
+  test "콜백 진입 뒤 PurchaseService 실행 전에 웹훅이 확정하는 경합도 완료 안내로 합류한다 (§7 85)" do
+    user = users(:gamma)
+    order = user.orders.create!(product: :collection_pass, amount: 4_000,
+                                pg_order_id: "order-race-cb-pass")
+    sign_in_as user
+
+    original = Orders::PurchaseService.instance_method(:call)
+    Orders::PurchaseService.define_method(:call) do
+      order.update!(status: :paid, paid_at: Time.current)   # 웹훅이 먼저 확정하는 경합 재현
+      raise Orders::PurchaseService::PurchaseError, "이미 처리된 결제입니다"
+    end
+    begin
+      get callback_app_orders_path, params: { paymentId: order.pg_order_id }
+    ensure
+      Orders::PurchaseService.remove_method(:call)
+      Orders::PurchaseService.define_method(:call, original)
+    end
+
+    assert_response :redirect
+    assert_redirected_to app_billing_path
+    assert_equal "수금 패스(10건)가 발급되었습니다.", flash[:notice]
+    assert_nil flash[:alert]
+    assert_predicate order.reload, :paid?
+  end
 end

@@ -22,6 +22,11 @@ class App::OrdersController < App::BaseController
   # 포트one 위젯 결과 수신 — 실패(code 존재)는 안내로 흡수하고, 성공만 승인 확정을 시도한다.
   # 성공 응답의 paymentToken은 수동 승인 채널에서만 온다(즉시 승인 채널은 조회로 확정).
   def callback
+    # §7 85 — 포트원은 결제 즉시 웹훅을 보내므로 웹훅이 이 콜백보다 먼저 주문을 확정하는 일이 흔하다
+    # (2026-12-07 실측 — 웹훅 13:10:56.22 확정, 콜백 13:10:56.59). 이미 결제 완료(paid)인 주문의 콜백은
+    # 응답 코드와 무관하게 정상 완료 안내로 합류한다(멱등 — paid는 검증을 거친 확정 상태다).
+    return redirect_paid_order if current_user_order.paid?
+
     if payment_cancelled?
       redirect_to post_payment_redirect_path(order: current_user_order, cancelled: true),
                   status: :see_other,
@@ -35,6 +40,9 @@ class App::OrdersController < App::BaseController
       redirect_to post_payment_redirect_path(order: order), status: :see_other, notice: payment_notice(order)
     end
   rescue Orders::PurchaseService::PurchaseError => e
+    # 입구 검사 뒤에 웹훅이 확정한 경합 — 같은 완료 안내로 합류한다.
+    return redirect_paid_order if current_user_order.paid?
+
     redirect_to post_payment_redirect_path(order: current_user_order, failed: true),
                 status: :see_other, alert: e.message
   end
@@ -78,6 +86,12 @@ class App::OrdersController < App::BaseController
     else
       "수금 패스(#{PaymentPass::TOTAL_USES}건)가 발급되었습니다."
     end
+  end
+
+  # §7 85 — 이미 결제 완료된 주문의 콜백 착지(품목별 완료 안내·착지 화면은 정상 경로와 같다).
+  def redirect_paid_order
+    order = current_user_order
+    redirect_to post_payment_redirect_path(order: order), status: :see_other, notice: payment_notice(order)
   end
 
   # 소유권 격리 — 본인 주문만 승인 대상이 된다(타인 paymentId 위조 콜백 차단).

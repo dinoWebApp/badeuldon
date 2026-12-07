@@ -1,6 +1,6 @@
 {
   "domain": "런칭 테스트 §7 78·81(중요)·79·82·37(개선·정책) 수정 + §7 60 운영 실측 — 병렬 배치(절약)",
-  "currentPhase": "§7 60 운영 실측 — 결제 창 handOff(사용자 카드 입력 대기)",
+  "currentPhase": "9-commit/deploy(T7 §7 85) → 운영 재확인(콜백 주소 재실행) → §7 60 마무리(owner 환불 차단)",
   "pipelineType": "parallel",
   "parallelTasks": [
     {
@@ -65,6 +65,14 @@
       "status": "deployed — 커밋 19a48e9·배포 c1b4cac(13:06) · 운영 재확인 통과(새 4,000원 패스 주문 #8)",
       "items": [
         "§7 83"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "§7 85 웹훅이 먼저 확정한 결제의 콜백을 완료 안내로 합류 (App::OrdersController#callback)",
+      "status": "reviewed-APPROVED·tested-pass(CI green) — 커밋·배포 진행",
+      "items": [
+        "§7 85"
       ]
     }
   ],
@@ -168,6 +176,21 @@
       "phase": "9-deploy",
       "status": "done",
       "note": "2026-12-07 13:04~13:06 Kamal 배포(129초, 종료 0) — 웹·잡 c1b4cac, 스키마 20261207030000, 공개 경로 정상, 로그 오류 0, §7 83 운영 재확인 통과(주문 #8 pass 4,000원 새로 생성·#4/#7 불변)"
+    },
+    {
+      "phase": "L60-pay",
+      "status": "done",
+      "note": "13:10:56 주문 #8 paid(4,000원)·패스 #2 10/10 — 사용자 카드 결제. 웹훅 선확정으로 §7 85 발견"
+    },
+    {
+      "phase": "L60-issue",
+      "status": "done",
+      "note": "13:18:51 청구 #40(BD-20261207-001) 발행 → 패스 9/10(1건 사용), 첫 안내 꺼서 발송 0건"
+    },
+    {
+      "phase": "T7",
+      "status": "done",
+      "note": "§7 85 수정(사용자 승인) — callback 입구·rescue paid 가드. 리뷰 APPROVED·Tester 5건·bin/ci 2,145건 0실패(시스템 부하로 5분)"
     }
   ],
   "lastUpdated": "2026-12-07T13:05:00+09:00"
