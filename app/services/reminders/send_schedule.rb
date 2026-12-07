@@ -35,5 +35,15 @@ module Reminders
       date += 1.day until Reminders::DispatchService::SCAN_WDAYS.include?(date.wday)
       Time.zone.local(date.year, date.month, date.day, Reminders::DispatchService::SCAN_HOUR)
     end
+
+    # DASH-2 — 시각 라벨 단일 출처("오전 9시"·"오후 2시"·"오전 9시 30분" — 0분은 생략).
+    # 대시보드 「오늘 발송 예정」 카드 문구가 위임해 쓴다(기존 헬퍼 산식과 동일 출력).
+    def self.hour_label(time)
+      meridiem = time.hour < 12 ? "오전" : "오후"
+      hour = time.hour % 12
+      hour = 12 if hour.zero?
+      minute = time.min.zero? ? "" : " #{time.min}분"
+      "#{meridiem} #{hour}시#{minute}"
+    end
   end
 end

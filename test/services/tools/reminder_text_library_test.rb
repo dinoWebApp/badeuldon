@@ -57,5 +57,48 @@ module Tools
       assert_equal ReminderTextLibrary.messages(tone: "soft"), messages
       messages.each { |message| assert_not_includes message, "not-a-date" }
     end
+
+    test "빈 입력 문장은 자연스럽다 — 담당자님·금액·앞서 안내드린으로 치환 (LP-11, §7 2)" do
+      all_joined = ReminderTextLibrary::TONES.keys.map do |tone|
+        messages = ReminderTextLibrary.messages(tone: tone)
+        joined = messages.join(" ")
+        assert_includes joined, "담당자님", "#{tone} 톤 빈 입력에 '담당자님' 폴백이 필요하다"
+        assert_includes joined, "청구 건", "#{tone} 톤 빈 입력에 '청구 건' 폴백이 필요하다"
+        messages.each do |message|
+          # 조사 어긋남 회귀 — 빈 금액 뒤 주격 조사 '가'와 옛 문구 '접어봅니다'는 없다
+          assert_not_includes message, "가 아직"
+          assert_not_includes message, "접어봅니다"
+        end
+        joined
+      end.join(" ")
+      # '앞서 안내드린'·'이번' 폴백은 만기일 문맥 토큰({due}·{due_m})의 빈 값 치환 — 전 톤 합산 확인
+      assert_includes all_joined, "앞서 안내드린"
+      assert_includes all_joined, "이번 청구 건"
+    end
+
+    test "토큰 8종이 모두 치환된다 — 치환 후 본문에 중괄호가 남지 않는다 (§7 2)" do
+      tokens = %w[client amount amount_j due due_m due_pass due_paren due_after]
+      assert_equal 8, tokens.size
+      # 각 토큰이 실제로 상수에 사용되는지(치환 누락 토큰 검출)
+      tokens.each do |token|
+        assert ReminderTextLibrary::TEXTS.values.flatten.any? { |template| template.include?("{#{token}}") },
+          "토큰 {#{token}}가 문구 상수에 사용되지 않는다"
+      end
+      ReminderTextLibrary::TONES.each_key do |tone|
+        ReminderTextLibrary.messages(tone: tone, client_name: "가나디자인", amount: "1000000", due_date: "2026-12-01").each do |message|
+          assert_not_includes message, "{", "#{tone} 톤 문구에 치환되지 않은 토큰이 남아 있다: #{message}"
+        end
+      end
+    end
+
+    test "입력값 문장은 거래처명·금액·만기일이 그대로 들어간다 (LP-11)" do
+      messages = ReminderTextLibrary.messages(
+        tone: "polite", client_name: "가나디자인", amount: "1000000", due_date: "2026-12-01"
+      )
+      joined = messages.join(" ")
+      assert_includes joined, "가나디자인 담당자님"
+      assert_includes joined, "1,000,000원"
+      assert_includes joined, "12월 1일 만기의"
+    end
   end
 end

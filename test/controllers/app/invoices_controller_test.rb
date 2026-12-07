@@ -578,14 +578,16 @@ class App::InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
 
     # 상태색 — 연체 주황(파생 1건 + enum 예약값 1건)·수금 완료 녹색·나머지 중립
-    assert_select "span.bg-orange-50", text: "연체", count: 2
-    assert_select "span", text: "대기 중", count: 1          # issued 잔여 1건 — delta_issued는 파생 연체로 주황
-    assert_select "span", text: "열람", count: 1             # viewed 뱃지 분리(SHARE-3 가시화 — delta_viewed)
-    assert_select "span", text: "약속 대기", count: 1
-    assert_select "span", text: "부분입금", count: 1
-    assert_select "span.bg-green-50", text: "수금 완료", count: 1
-    assert_select "span", text: "무효", count: 1
-    assert_select "span", text: "초안", count: 2
+    # DESIGN-6(§7 35) — 목록은 표(hidden md:block)와 카드 목록(md:hidden) 두 벌로 렌더되므로
+    # 표(table) 영역으로 셀렉터를 좁혀 표 기준 개수를 유지한다(카드 목록 단언은 시스템 테스트).
+    assert_select "table span.bg-orange-50", text: "연체", count: 2
+    assert_select "table span", text: "대기 중", count: 1    # issued 잔여 1건 — delta_issued는 파생 연체로 주황
+    assert_select "table span", text: "열람", count: 1       # viewed 뱃지 분리(SHARE-3 가시화 — delta_viewed)
+    assert_select "table span", text: "약속 대기", count: 1
+    assert_select "table span", text: "부분입금", count: 1
+    assert_select "table span.bg-green-50", text: "수금 완료", count: 1
+    assert_select "table span", text: "무효", count: 1
+    assert_select "table span", text: "초안", count: 2
     # 연체일 수치 — 2026-09-01 만기 41일·2026-10-01 만기 11일(주황 강조)
     assert_select "td span.text-orange-600", text: "41일", count: 1
     assert_select "td span.text-orange-600", text: "11일", count: 1

@@ -18,6 +18,8 @@ class ViewerController < ApplicationController
   rate_limit to: 10, within: 10.minutes, by: -> { params[:token] }, only: :create
 
   before_action :set_invoice, only: %i[ show record_view create promise_thanks refusal_thanks ]
+  # Q48 — 「이번 주 내에 입금할게요」의 라벨·기준일 안내(422 재렌더에서도 쓰이므로 create 포함).
+  before_action :set_this_week_context, only: %i[ show create ]
 
   # GET /b/:token — 청구서 뷰어 렌더. Q36(§7 75) — 서버 GET에서는 열람 이벤트를 기록하지
   # 않는다(링크 스캐너·미리보기 봇의 프리페치로 거짓 열람 알림이 나가는 것을 원천 차단).
@@ -91,6 +93,12 @@ class ViewerController < ApplicationController
   def link_accessible?
     @invoice.present? && !@invoice.voided? &&
       @invoice.token_expires_at.present? && @invoice.token_expires_at > Time.current
+  end
+
+  # PROMISE-1(Q48) — 「이번 주 내에 입금할게요」의 라벨·기준일 안내. 월~목은 이번 주 금요일, 금·토·일은 다음 주 금요일.
+  def set_this_week_context
+    @this_week_due_on = Promise.this_week_target_date
+    @this_week_next_week = @this_week_due_on > Date.current.end_of_week
   end
 
   def promise_params

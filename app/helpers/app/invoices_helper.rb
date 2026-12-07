@@ -76,14 +76,14 @@ module App
         [ "연체", "bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-200" ]
       else
         case invoice.status
-        when "draft"            then [ "초안", "bg-stone-100 text-stone-500 ring-1 ring-inset ring-stone-200" ]
-        when "issued"           then [ "대기 중", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
+        when "draft"            then [ Invoice.status_label(invoice.status), "bg-stone-100 text-stone-500 ring-1 ring-inset ring-stone-200" ]
+        when "issued"           then [ Invoice.status_label(invoice.status), "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
         # 열람(SHARE-3·INV-4) — 링크를 열람한 건. 뱃지 문구로만 대기 중과 구분한다(중립 톤 유지 — DESIGN-2 상태색 3종).
-        when "viewed"           then [ "열람", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
-        when "promised"         then [ "약속 대기", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
-        when "partially_paid"   then [ "부분입금", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
-        when "paid"             then [ "수금 완료", "bg-green-50 text-green-700 ring-1 ring-inset ring-green-200" ]
-        when "voided"           then [ "무효", "bg-stone-100 text-stone-400 ring-1 ring-inset ring-stone-200" ]
+        when "viewed"           then [ Invoice.status_label(invoice.status), "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
+        when "promised"         then [ Invoice.status_label(invoice.status), "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
+        when "partially_paid"   then [ Invoice.status_label(invoice.status), "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
+        when "paid"             then [ Invoice.status_label(invoice.status), "bg-green-50 text-green-700 ring-1 ring-inset ring-green-200" ]
+        when "voided"           then [ Invoice.status_label(invoice.status), "bg-stone-100 text-stone-400 ring-1 ring-inset ring-stone-200" ]
         else [ invoice.status, "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
         end
       end

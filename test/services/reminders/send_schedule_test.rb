@@ -148,5 +148,19 @@ module Reminders
         assert_equal Time.zone.parse("2026-11-09 14:00"), SendSchedule.next_scan_time
       end
     end
+
+    # ── T0 라벨(Q49·DASH-2) — hour_label 단일 출처 출력 ──
+
+    test "hour_label은 오전 9시·오후 2시·오전 9시 30분을 돌려준다 (T0·DASH-2)" do
+      assert_equal "오전 9시", SendSchedule.hour_label(Time.zone.parse("2026-11-10 09:00"))
+      assert_equal "오후 2시", SendSchedule.hour_label(Time.zone.parse("2026-11-10 14:00"))
+      assert_equal "오전 9시 30분", SendSchedule.hour_label(Time.zone.parse("2026-11-10 09:30"))
+    end
+
+    test "hour_label은 자정·정오 경계를 오전 12시·오후 12시로 돌려준다 (T0 경계)" do
+      assert_equal "오전 12시", SendSchedule.hour_label(Time.zone.parse("2026-11-10 00:00"))
+      assert_equal "오후 12시", SendSchedule.hour_label(Time.zone.parse("2026-11-10 12:00"))
+      assert_equal "오후 11시", SendSchedule.hour_label(Time.zone.parse("2026-11-10 23:00"))
+    end
   end
 end

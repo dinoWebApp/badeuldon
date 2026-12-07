@@ -31,7 +31,16 @@ class LandingControllerTest < ActionDispatch::IntegrationTest
     # 주 CTA — 가입 화면 실링크(AUTH-1 반전) + 보조 문구 + 보조 CTA
     assert_select "a[href=?]", new_registration_path, text: /무료로 시작하기/
     assert_select "p", text: /무료 · 카드등록 없음 · 3분/
-    assert_select "button[disabled][aria-disabled='true']", text: /작동 방식 보기/, count: 1
+    # §7 1 — 보조 CTA는 비활성 버튼에서 같은 페이지 작동 방식 섹션 앵커 링크로 교체(LP-1)
+    assert_select "a[href='#how-it-works']", text: /작동 방식 보기/, count: 1
+    assert_select "button[disabled]", text: /작동 방식 보기/, count: 0
+  end
+
+  test "작동 방식 섹션 #how-it-works가 랜딩에 존재한다 (LP-1 — 보조 CTA 앵커 착지 지점)" do
+    get root_url
+    assert_select "section#how-it-works", count: 1
+    # DESIGN — 스크롤 시 고정 헤더에 가려지지 않도록 scroll-mt 클래스 유지
+    assert_select "section#how-it-works.scroll-mt-20", count: 1
   end
 
   test "주 CTA는 히어로·all_features·LP-10 최종에서 가입 화면 실링크다 (SURF-4, AUTH-1 반전, LP-16)" do
@@ -59,8 +68,10 @@ class LandingControllerTest < ActionDispatch::IntegrationTest
     assert_select "header a[href=?]", new_session_path, text: "로그인", count: 1
     # 비밀번호 재설정 직접 진입 없음(인증 화면 상호 링크만 존재)
     assert_select "a[href=?]", new_password_path, count: 0
-    # 인페이지 앵커는 #all-features 1건뿐(LP-16 — features→all_features 이동)
-    assert_select "a[href^='#']", count: 1
+    # 인페이지 앵커 2건 — features→all_features 이동 + 히어로→작동 방식(LP-1, §7 1)
+    assert_select "a[href^='#']", count: 2
+    assert_select "a[href=?]", "#all-features", count: 1
+    assert_select "a[href=?]", "#how-it-works", count: 1
   end
 
   test "이전 카카오 CTA와 임시 안내문은 잔존하지 않는다 (AUTH-1 반전 회귀)" do
@@ -406,20 +417,18 @@ class LandingControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "all_features 배지는 예정 1종(데이터 내보내기)만 표기된다 (LP-16, LP-12)" do
+  test "all_features 배지는 0건이다 — 데이터 내보내기(SEC-4) 구현 완료로 '예정' 배지 제거 (LP-16, SEC-4)" do
     get root_url
-    # '예정'은 미구현(SEC-4) 1건뿐 — 구현 완료 기능의 현재형 서술과 구분(03 §4 판정 4)
-    # 2026-11-20 사용자 판정 — '신규' 등 홍보성 배지는 미사용
-    assert_select "section#all-features span", text: /\A예정\z/, count: 1
+    # §7 16 — SEC-4 구현 완료로 '예정' 배지는 더 이상 없다. 12카드 전부 배지 없음이 원칙
+    assert_select "section#all-features span", text: /\A예정\z/, count: 0
     css_select("section#all-features ul li").each do |card|
       title = card.at_css("h3")&.text
       badge = card.at_css("h3 + span")&.text
-      if title == "데이터 내보내기"
-        assert_equal "예정", badge, "'데이터 내보내기' 카드는 예정 배지여야 한다"
-      else
-        assert_nil badge, "'#{title}' 카드는 배지 없음이 원칙이다"
-      end
+      assert_nil badge, "'#{title}' 카드는 배지 없음이 원칙이다"
     end
+    # 데이터 내보내기 카드는 현재형 benefit과 내려받는 위치 안내 문구로 갱신(SEC-4 사실성)
+    assert_select "section#all-features p", text: /청구·입금·발송 이력을 CSV 파일로 내려받을 수 있습니다/
+    assert_select "section#all-features p", text: /프로필 설정 화면에서 내려받을 수 있습니다/
   end
 
   test "features의 더 많은 기능 보기 앵커가 all_features 섹션에 착지한다 (LP-16 — 끊어진 앵커 방지)" do

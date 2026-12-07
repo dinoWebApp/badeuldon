@@ -89,12 +89,9 @@ module App
 
     # DASH-2·C-1/C-2(2026-11-26 리뷰) — 「오늘 발송 예정」 카드의 실제 예정 시각 문구.
     # "오늘 오후 2시"·"오늘 오전 9시"·"오늘 오후 3시 30분" 형태(0분은 생략 — KST, TIME-1).
+    # 시각 표기 산식은 Reminders::SendSchedule.hour_label 단일 출처에 위임한다(출력 불변).
     def dash_action_send_time_label(send_at)
-      meridiem = send_at.hour < 12 ? "오전" : "오후"
-      hour = send_at.hour % 12
-      hour = 12 if hour.zero?
-      minute = send_at.min.zero? ? "" : " #{send_at.min}분"
-      "오늘 #{meridiem} #{hour}시#{minute}"
+      "오늘 #{Reminders::SendSchedule.hour_label(send_at)}"
     end
 
     # DASH-2 — 액션 유형별 인라인 SVG 아이콘 경로(장식용, aria-hidden으로 접근성 트리 제외).

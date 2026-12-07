@@ -128,13 +128,15 @@ module Payments
 
     # F-REM 훅 — 채무자 향 1회성 발송(PLAN-3 상한 집계 밖). REM-3 창 밖이면 SendService가
     # 다음 평일 09시로 예약한다(확정 해석 3·4). 마감 후 재입금(Q22)은 발화하지 않는다.
-    # - 전액 마감: paid_thanks(PAY-4 — 선택 옵션, 기본 켬)
+    # - 전액 마감: paid_thanks(PAY-4 — 선택 옵션, 기본 켬). 단, 과다입금(초과분 > 0) 마감은
+    #   감사 안내를 보내지 않는다(Q47·PAY-4 — 초과분 환불 협의 전에 "입금 확인·감사"가
+    #   나가면 마감 확정처럼 읽힌다. 정확히 맞는 입금은 기존대로 보낸다).
     # - 부분입금: partial_paid(REM-4·PAY-2 — Q23: 추가 입금 건마다 재발송, SendService 참조)
     def enqueue_reminder_notice
       return if post_paid_record?
 
       if @fully_paid
-        return unless @notify_thanks
+        return unless @notify_thanks && over_amount.zero?
 
         Reminders::DeliverJob.perform_later(@invoice.id, "paid_thanks", "debtor")
       else

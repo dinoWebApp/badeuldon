@@ -24,4 +24,53 @@ class ToolsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "head link[rel='canonical'][href='#{tax_calculator_tool_url}']", count: 1
   end
+
+  # ── LP-11 무료 도구 화면(§7 2·§7 5) — 가입 없이 사용·강조 값 실수령액 ──
+
+  test "3.3% 계산기 결과는 청구 총액·실수령액을 강조하고 보조 줄에 공급가액 기준 순액을 보인다 (§7 5)" do
+    get tax_calculator_tool_path(amount: "1000000")   # 부가세 미포함 → 총액 1,100,000·실수령 1,067,000
+    assert_response :success
+    assert_select "dt", text: "청구 총액"
+    assert_select "dt", text: "실수령액"
+    assert_select "dd[data-role='total']", text: "1,100,000원"
+    assert_select "dd[data-role='net']", text: "1,067,000원"
+    assert_select "[data-role='net-supply']", text: "967,000원"
+    assert_select "dd[data-role='supply']", text: "1,000,000원"
+    assert_select "dd[data-role='withholding']", text: "-33,000원"
+    assert_select "*", text: /부가세 제외 공급가액 기준 순액/
+  end
+
+  test "3.3% 계산기는 부가세 포함 입력 시 실수령액 970,000원(청구 총액 − 원천징수)을 강조한다" do
+    get tax_calculator_tool_path(amount: "1000000", vat_included: "true")
+    assert_response :success
+    assert_select "dd[data-role='total']", text: "1,000,000원"
+    assert_select "dd[data-role='net']", text: "970,000원"
+    assert_select "[data-role='net-supply']", text: "879,091원"
+  end
+
+  test "독촉 문구 생성기는 빈 입력에서도 자연스러운 문장을 렌더한다 (LP-11, §7 2)" do
+    get reminder_generator_tool_path
+    assert_response :success
+    assert_select "p", minimum: 3
+    assert_select "*", text: /담당자님/
+    assert_select "*", text: /금액/
+    assert_no_match(/가 아직/, response.body)
+    assert_no_match(/접어봅니다/, response.body)
+    # 결과 문단에는 치환 안 된 토큰 중괄호가 남지 않는다(레이아웃 JSON은 제외 — 결과 p 요소 한정)
+    assert_select "div.space-y-4 p" do |paragraphs|
+      paragraphs.each do |paragraph|
+        assert_not_includes paragraph.text, "{"
+      end
+    end
+  end
+
+  test "독촉 문구 생성기는 입력값을 문장에 반영한다 (LP-11)" do
+    get reminder_generator_tool_path(
+      tone: "polite", client_name: "가나디자인", amount: "1000000", due_date: "2026-12-01"
+    )
+    assert_response :success
+    assert_select "*", text: /가나디자인 담당자님/
+    assert_select "*", text: /1,000,000원/
+    assert_select "*", text: /12월 1일 만기의/
+  end
 end

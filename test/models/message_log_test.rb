@@ -192,4 +192,36 @@ class MessageLogTest < ActiveSupport::TestCase
 
     assert_predicate log, :valid?
   end
+
+  # ── T0 라벨 단일 출처(REM-6) — 화면·CSV 내보내기(SEC-4)·알림톡 변수가 모델 상수를 함께 쓴다 ──
+
+  test "TEMPLATE_LABELS 대표값 25종과 template_label 미지 키 원문 폴백 (T0·REM-6)" do
+    assert_equal 25, MessageLog::TEMPLATE_LABELS.size
+    assert_equal "만기 예정 안내", MessageLog.template_label("invoice_notice")
+    assert_equal "최종 안내(만기 14일 후)", MessageLog.template_label("final_d14")
+    assert_equal "주간 수금 요약", MessageLog.template_label("noti2_weekly_digest")
+    assert_equal "가입 인증번호", MessageLog.template_label("phone_verification")
+    assert_equal "unknown_key", MessageLog.template_label("unknown_key"), "미지 키는 원문 폴백이다"
+    assert_equal "future_key", MessageLog.template_label("future_key")
+  end
+
+  test "SKIP_REASON_LABELS 9종·skip_reason_label 폴백은 '안내' 어휘를 유지한다 (T0·REM-2)" do
+    assert_equal 9, MessageLog::SKIP_REASON_LABELS.size
+    assert_equal "거래처가 추가 안내 수신을 거부하여 발송하지 않았습니다",
+                 MessageLog.skip_reason_label("REFUSED")
+    assert_equal "청구 건당 발송 상한(5통)에 도달하여 발송하지 않았습니다",
+                 MessageLog.skip_reason_label("CAP_REACHED")
+    assert_equal "안내 예정일이 지나 더 이상 이 안내를 보내지 않습니다",
+                 MessageLog.skip_reason_label("DATE_BOUND_PASSED")
+    # 미지 사유 폴백 — 보수적 기본 문구 '발송하지 않았습니다'(모델 주석의 '안내' 어휘 유지 판정)
+    assert_equal "발송하지 않았습니다", MessageLog.skip_reason_label("UNKNOWN_CODE")
+    assert_equal "발송하지 않았습니다", MessageLog.skip_reason_label("NEW_CODE")
+  end
+
+  test "STATUS·RECIPIENT_ROLE·ORIGIN 라벨 상수는 CSV·배지가 쓰는 대표값을 갖는다 (T0)" do
+    assert_equal({ "pending" => "예정", "sent" => "발송됨", "failed" => "실패", "skipped" => "제외" },
+                 MessageLog::STATUS_LABELS)
+    assert_equal({ "debtor" => "거래처", "user" => "회원" }, MessageLog::RECIPIENT_ROLE_LABELS)
+    assert_equal({ "auto" => "자동", "manual" => "직접" }, MessageLog::ORIGIN_LABELS)
+  end
 end

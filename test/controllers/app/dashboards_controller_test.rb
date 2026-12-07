@@ -371,6 +371,34 @@ class App::DashboardsControllerTest < ActionDispatch::IntegrationTest
     end
   end
 
+  # ── Q45(2026-12-07) — 마감 대기는 최신 응답이 입금 완료 회신인 청구만 담는다 ──
+
+  test "마감 대기는 paid_report만 있는 청구는 담고 paid_report 뒤 날짜 약속이 온 청구는 담지 않는다 (Q45)" do
+    travel_to(Time.zone.parse("2026-10-12 09:00")) do
+      users(:delta).payment_passes.create!(total_uses: 10, remaining_uses: 10,
+                                           expires_at: Time.zone.parse("2026-12-30 23:59:59 +0900"))
+      waiting = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.current + 5)
+      waiting.promises.create!(kind: :paid_report)
+
+      replaced_client = users(:delta).clients.create!(name: "델타대체", contact_name: "덜대체",
+                                                      phone: "010-5555-0000")
+      replaced = create_reminder_invoice(user: users(:delta), client: replaced_client,
+                                         due_on: Date.current + 6)
+      replaced.promises.create!(kind: :paid_report)
+      replaced.promises.create!(kind: :date_selected, promised_on: Date.current + 10)
+
+      sign_in_as users(:delta)
+      get app_root_path
+      assert_response :success
+      # fixture(delta_partially_paid의 회신) 1건 + 회신만 있는 신규 청구 1건 — 약속으로 대체된
+      # 청구는 최신 응답이 date_selected라 목록에 없다(Q45).
+      assert_select "span", text: "마감 대기", count: 2
+      closure_names = css_select("article h3").map(&:text).select { |t| t.include?("델타대체") }
+      assert_empty closure_names, "약속으로 대체된 청구는 마감 대기 카드에 없어야 한다(Q45)"
+    end
+  end
+
   private
 
   # 집계 검증용 청구서 시드 — issue!를 쓰면 PLAN-1 월 3건 검증이 개입하므로 상태를 직접 세팅한다.

@@ -1,43 +1,49 @@
-# Tester A 지시서 — T1(§7 78·Q41) + T4(§7 82·Q43) 테스트
+# TA — 테스트 지시서(발송·약속·입금: T0 라벨·A1·A2) · tester-lite · 7-P
 
-## 공통 제약(필수)
-- **앱 코드(`app/`·`config/`·`db/`·`lib/`) 수정 금지** — 테스트 파일만 작성·수정한다. 앱 결함으로 보이면 고치지 말고 `BUG(파일:라인·현상)`으로 보고한다.
-- 소유권(이 테스트 파일만): `test/services/reminders/send_service_test.rb`, `test/services/reminders/dispatch_service_test.rb`, `test/jobs/reminders/deliver_job_test.rb`, `test/services/reminders/prenotice_service_test.rb`, `test/jobs/reminders/prenotice_job_test.rb`, 신규 `test/services/reminders/due_soon_group_service_test.rb`, 신규 `test/jobs/reminders/due_soon_group_job_test.rb`, 신규 `test/helpers/app/reminders_helper_test.rb`(헬퍼 테스트 디렉터리 관례가 없으면 `test/services/reminders/due_soon_group_service_test.rb` 안에서 `App::RemindersHelper::TEMPLATE_LABELS`를 직접 단언)
-- 다른 Tester 2명이 `test/services/recurring_invoices/*`·`test/jobs/recurring_invoices/*`·`test/models/message_log_test.rb`(B), `test/services/tickets/*`·`test/controllers/app/*tickets*`·`test/controllers/app/recurring_invoices_controller_test.rb`·`test/models/ticket*_test.rb`·`test/services/noti/*`·`test/jobs/noti/*`·`test/parallel_batch_3s_regression_test.rb`(C)을 동시에 작업 중 — 그 파일은 손대지 않는다.
-- **외부 API 실호출 금지**: 솔라피 호출은 반드시 기존 대역(`FakeSolapiClient` + `with_solapi_client(@fake)`)으로 감싼다. 이 Mac의 test 환경은 운영 credentials를 읽으므로 stub 없는 발송 경로 테스트는 절대 실행하지 않는다. 임시 `perform_now` 디버깅도 `with_solapi_client` 안에서만.
-- 테스트 안전 규칙: 전역 카운트 단언 금지(`MessageLog.count` 등 — 반드시 대상 청구·회원으로 한정), 픽스처에 고정 미래 날짜 금지(날짜는 `travel_to` 블록 안에서 상대로 만든다), 시각은 기존 상수(`TUESDAY_2PM` 등)·`travel_to` 사용, 스페이스 2칸.
-- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다(`git checkout`·`restore`·`stash` 금지). `git diff` 읽기만.
-- `PRD.md` 전문 읽기 금지 — 233행(NOTI-1)·501행(Q38)·504행(Q41)·506행(Q43)만 부분 읽기.
-- 구현 참고: `_workspace/parallel/T1/spec.md`·`03_implementation.md`, `_workspace/parallel/T4/spec.md`·`03_implementation.md`. 리뷰 노트: T1은 후속 회원 알림이 **별도 잡 enqueue**(`NotifyUserService(wait:)` → `DeliverJob.set(wait:)`)로 바뀌었다 — 같은 자리에서 `recipient_role: :user` 이력이 바로 생기지 않는다.
+## Pipeline: Parallel · 소유권(이 테스트 파일들만 생성·수정)
+`test/services/promises/register_service_test.rb`, `test/models/promise_test.rb`, `test/controllers/viewer_promises_test.rb`,
+`test/system/viewer_promise_test.rb`, `test/services/payments/*`, `test/controllers/app/payments_reminders_test.rb`,
+`test/controllers/app/dashboards_controller_test.rb`, `test/queries/dashboards/*`, `test/services/reminders/dispatch_service_test.rb`,
+`test/services/reminders/send_service_test.rb`, `test/services/reminders/prenotice_service_test.rb`,
+`test/controllers/app/invoices_reminders_test.rb`, `test/system/app_invoice_reminders_test.rb`,
+`test/helpers/app/invoices_helper_test.rb`, `test/services/reminders/send_schedule_test.rb`(신규 또는 기존)
 
-## 실행 명령어(이것만 — 전체 테스트·`bin/ci` 금지)
-```bash
-bin/rubocop test/services/reminders/ test/jobs/reminders/
-bin/rails test test/services/reminders/ test/jobs/reminders/
-```
+**앱 코드(app/**)는 수정하지 않는다** — 결함을 발견하면 앱 코드를 고치지 말고 `BUG` 항목으로 보고한다(오케스트레이터가 수정을 위임한다).
+**다른 Tester(TB·TC)와 테스트 파일이 겹치지 않는다** — 목록 밖 테스트 파일은 손대지 않는다(특히 `landing_controller_test.rb`·`tools`·`exports`·`billings`·`admin/orders`·`layouts`).
 
-## 작성·갱신할 테스트
+## 공통 제약
+- git 명령으로 워크트리 파일을 쓰거나 되돌리지 않는다. 문서·`.zcode/progress.json`·`config/credentials.yml.enc` 수정 금지.
+- **솔라피 실호출 금지**: 발송 경로 테스트는 반드시 기존 stub(`with_solapi_client(fake)`·`FakeSolapiClient` 등 `test/test_helpers/solapi_stubbing.rb`) 또는 인큐 단언(`assert_enqueued_with`)으로만 한다. 임의의 실 호출 테스트를 만들지 않는다.
+- 전역 카운트 단언 금지(동시 실행 커밋 행 혼입) — 자기가 만든 레코드 id 스코프로만 센다. 픽스처에 고정 미래 날짜 금지 — 날짜는 `travel_to`·ERB 상대값. 수신 거부 마킹은 `mark_refused` 헬퍼.
+- 자기 테스트 파일만 실행한다(전체 `bin/rails test` 금지). 로그는 통과/실패 건수와 실패 스택 30~50줄만. 같은 오류 2회 연속 실패 시 `BLOCKED`.
+- 보고: `_workspace/parallel/TA/07_test_report.md` — 추가·갱신·삭제한 테스트 수, 최종 실행 결과(파일별 runs/failures), 발견한 앱 결함(BUG 목록).
 
-### T1 — 발송 성공 이력 보호(Q41)
-1. **핵심 회귀(§7 78)**: 자동 `promise_overdue` 채무자 발송은 성공하고, 뒤따르는 회원 알림(`noti_promise_unkept`)이 같은 번호 한도로 거부(RateLimit `Solapi::ApiError`, `rate_limited?` true)되는 경우 → ① 채무자 이력(`promise_overdue`, recipient_role debtor)이 **`sent`로 남는다**(`sent_at`·`provider_message_id` 유지) ② 청구의 시퀀스 종결(`sequence_finished?`)은 유지 ③ 회원 알림 이력은 `failed`+오류 코드로 남고 ④ 거부된 회원 알림 잡을 다시 수행하면(대역이 성공 응답) 같은 키(청구·`noti_promise_unkept`·user)의 **`sent` 행이 1행 추가**된다(총 2행 — 앞선 `failed` 행은 시도 기록으로 그대로, 새 `sent` 행의 `error_code`·`error_message`는 nil). 회원 이벤트 알림은 `SendService#claim_log`·`NotifyUserService` 주석의 기존 규칙("이벤트마다 새 이력", PRD Q41)대로 시도마다 새 행이고, 행 재사용은 채무자 향 예정 슬롯 경로에만 적용된다 — 초안의 "같은 행이 sent로 바뀌고"는 오기였다(Tester A 지적으로 정정). ⑤ 그동안 채무자 이력(`promise_overdue`·debtor·`sent`)은 처음부터 끝까지 불변(`sent_at`·`provider_message_id`)이고 대역의 `promise_overdue` 호출은 정확히 1회.
-   - 방법: 대역을 템플릿 키별로 동작을 바꾸는 익명 클래스/오브젝트로 만들어 `with_solapi_client`에 넣는다(예: `noti_promise_unkept`만 첫 호출에 RateLimit을 던지고 이후엔 성공). 후속 잡은 `perform_enqueued_jobs`(인자 없이 — `wait: 0` 잡은 수행된다) 또는 `assert_enqueued_with(job: DeliverJob, args: [ invoice.id, "noti_promise_unkept", "user", "auto", nil ])` 뒤 직접 수행.
-   - 기존 실패 테스트 `send_service_test.rb` "auto promise_overdue 성공은 종결과 약속 미이행 U1 통보를 동반한다 (REM-13·NOTI-1)"(985행 부근)를 이 동작(잡 enqueue → 수행 뒤 이력)에 맞게 갱신한다. `dispatch_service_test.rb` "약속 도과 재요청 발송 성공 시 종결과 U1 통보가 동반된다"는 현재 통과하지만 우연히 통과하는지 확인해 의미 있는 단언(enqueue된 잡 인자까지)으로 다진다.
-2. `skip!`이 앞서 남은 `error_message`를 비운다: 같은 단계 이력을 `failed`+`error_message`로 만들어 둔 뒤 가드에 걸리는 실행(예: 상한 도달·종결 상태에서 `skip!` 경로) → `skipped`·`error_code`는 사유·`error_message`는 nil.
-3. 간격 예약(Q41 ③): `DispatchService.new.call`에서 같은 회원의 `promise_overdue` 청구 2건(회원 번호 = 거래처 번호 조건 1건, 다른 번호 조건 1건) → enqueue되는 `DeliverJob`의 6번째 인자(`follow_up_at`, ISO8601 문자열)가 `promise_overdue`에만 있고(다른 템플릿은 nil) 회원·채무자 번호가 같으면 [채무자 슬롯, 회원 슬롯] 순서로 20초 간격, 다르면 회원 번호 카운터 기준 0·20초.
-4. `DeliverJob`이 6번째 인자(ISO8601 문자열)를 파싱해 전달한다(문자열·Time·nil 3가지 모두 깨지지 않음).
+## 1. 기존 단언 갱신(동작이 바뀐 것 — 새 기준으로 재작성)
+- `test/models/promise_test.rb:28` 부근 금요일 당일 산정 → Q48 기준.
+- `test/services/reminders/send_service_test.rb` 3건: "이번 주 내" 치환(Q48 — 실제 날짜) / "auto final_d14만 종결"(Q46 — 수동도 종결) / "수동 상한 6통째"(Q46 — 수동 final_d14 뒤 종결).
+- 그 외 실행해 보고 새 동작과 어긋나는 단언은 같은 파일 안에서 새 기준으로 고친다(고친 이유를 보고서에 한 줄씩).
 
-### T4 — 만기 임박 묶음(Q43)
-대역 `FakeSolapiClient.new(template_ids: { "noti_due_soon_group" => "KA_TEST_GROUP" })`가 "등록됨"을 뜻한다(기본 `{}` = 미등록). `PrenoticeService.new(client: @fake)` + `with_solapi_client(@fake)`로 돌린다.
-1. **미등록**: 같은 회원·같은 만기일 청구 2건 → 기존처럼 `noti_due_soon` 청구별 2통(묶음 잡 없음).
-2. **등록 + 2건 이상**: 같은 회원·같은 만기일 2건 → `Reminders::DueSoonGroupJob`이 **1건만** enqueue되고(`perform_enqueued_jobs` 뒤) 묶음 서비스가 호출된다 — 청구별 `noti_due_soon`은 발송되지 않는다. 같은 회원의 다른 만기일 1건은 기존 청구별 1통.
-3. **서비스 변수·이력**: 변수가 정확히 `{"만기일" => "12월 8일(화)" 식(M월 D일(요)), "건수" => "2", "거래처수" => 거래처 수, "금액" => 두 청구 총액 합계(천단위 쉼표), "url" => "badeuldon.kr/app"}`이고, 이력이 **기준 청구(id가 가장 작은 청구)에 1행**(recipient_role user·template_key `noti_due_soon_group`·scheduled_at = 당일 09시·`sent`)으로 남는다.
-4. **회원 간 간섭 없음(치명 결함 회귀)**: 다른 회원·다른 청구에 같은 날짜 키의 `noti_due_soon_group` `sent` 이력을 미리 만들어 둔 뒤 이 회원의 묶음을 발송 → `:sent`(발송 호출 1회). 같은 묶음을 다시 실행하면 `:duplicate`(추가 발송 호출 없음).
-5. **거부 뒤 재시도**: RateLimit을 던지는 대역 → 같은 이력 행이 `failed`+오류로 기록되고 `Solapi::ApiError::RateLimit`이 재상승한다 → 대역을 성공으로 바꿔 다시 실행 → 같은 행이 `sent`로 바뀌고 오류 필드가 nil(행 수 불변).
-5b. **모호 실패 뒤 재시도(리뷰 반영)**: TIMEOUT 등 `retryable?`가 true인 `Solapi::ApiError`(`app/services/solapi/api_error.rb`의 조건을 읽고 기존 reminders 테스트의 TIMEOUT 만드는 방식을 따른다) → 같은 행이 `failed`로 기록된 뒤 예외가 재상승하고, 대역을 성공으로 바꿔 다시 실행 → 같은 행이 `sent`·오류 필드 nil(이중 발송 없음·행 수 불변). `retryable?` false인 확정 실패(HTTP_400 등)는 재상승 없이 `:failed`.
-6. `NO_PHONE`(번호 없는 회원) → `skipped`+`NO_PHONE`. 템플릿 키가 대역에서 사라진 채 실행 → `skipped`+`NO_TEMPLATE`.
-7. 잡: **동작으로** 확인한다 — RateLimit(`rate_limited?` true)을 던지는 대역으로 `perform_now` → 재시도가 `wait: 70.seconds`로 enqueue, TIMEOUT(`retryable?` true·`rate_limited?` false) → `wait: 30.seconds`로 enqueue(각 attempts 4). ActiveJob은 **나중(아래)에 선언된 `retry_on`이 먼저 매칭**되므로 선언은 일반 30초가 위·RateLimit 70초가 아래여야 한다(`Reminders::DeliverJob`과 같은 배치 — 초안 지시서의 순서 설명은 틀렸었고 정정됨). 서비스만 호출·`discard_on ActiveRecord::RecordNotFound`도 확인.
-8. 헬퍼: `message_template_label("noti_due_soon_group")` == "만기 임박 알림(묶음)".
-
-## 반환
-압축 보고(같은 내용을 `_workspace/parallel/T1/07_test_report.md`·`_workspace/parallel/T4/07_test_report.md`에 기록):
-- 작성·갱신 테스트 이름 목록 / 실행 결과(통과·실패 건수 — 실패 시 이름·핵심 스택 30줄 이내) / `BUG` 보고 / 테스트로 확정하지 못한 것
+## 2. 새로 추가할 테스트(Rule ID별 정상·경계·예외)
+### Q45 — 새 날짜 약속이 입금 완료 회신을 대체(`register_service_test`·`dashboards_controller_test`)
+1. `paid_report` 접수 → 보류됨 → 이어서 `date_selected` 약속 → `reminders_suspended_at` nil(해제)·`noti_promise` 인큐.
+2. 같은 흐름을 `this_week` 약속으로도(해제).
+3. 직전 응답이 paid_report가 아닌(약속·문의만 있던) 보류 중 청구에 새 약속 → 보류 유지. 단, 과거에 paid_report가 한 번이라도 있고 그 접수로 보류가 생긴 청구라면(이후 다른 응답이 더 왔어도) 해제된다 — 판정은 직전 응답이 아니라 **회신 이력 전체**를 상대로 보류 시각 창(회신 created_at −1초 ~ +5초)을 본다(리뷰 반영).
+3-1. paid_report를 두 번 연속 접수(예: `travel_to`로 10초 간격)한 뒤 날짜 약속 → 보류 해제(두 번째 회신은 보류 시각을 다시 새기지 않으므로 종전엔 풀리지 않던 경우).
+4. 회원이 직접 보류(`travel_to`로 10분 뒤 `touch(:reminders_suspended_at)`)한 청구에 새 약속 → 보류 유지(REM-7 보호). / 직접 보류 뒤 `paid_report`가 온 뒤(이미 보류라 시각 불변) 새 약속 → 보류 유지.
+5. 거래처 단위 보류가 겹친 청구 → 해제 안 함.
+6. 대시보드: paid_report만 있는 청구는 마감 대기 포함, paid_report 뒤 날짜 약속이 온 청구는 미포함.
+### Q47 — 과다입금 마감은 감사 안내 없음(`payments_reminders_test` 또는 `test/services/payments/*`)
+7. 잔액 초과 입금으로 마감 → `paid_thanks` 인큐 없음·플래시에 "감사 안내는 보내지 않습니다". / 정확히 맞는 전액 마감 → `paid_thanks` 인큐(기존 유지). / 부분입금 → `partial_paid`(기존 유지).
+### Q48 — "이번 주" 약속 산정·버튼(`promise_test`·`viewer_promises_test`·`viewer_promise_test`)
+8. `Promise.this_week_target_date`: 월~목 → 이본 주 금요일, 금·토·일 → 다음 주 금요일(`travel_to`로 요일별).
+9. 뷰어 화면: 월요일 → "이번 주 내에 입금할게요" + "금요일(M월 D일)까지 입금하기로 약속됩니다"; 금요일 → "다음 주까지 입금할게요" + "다음 주 금요일(…)까지 …". 422 재렌더(유효하지 않은 응답)에서도 라벨·안내가 빈값이 아니다.
+### Q46 — 마지막 단계 1회·발송 시 종결·수동 버튼 제외(`send_service_test`·`dispatch_service_test`·`invoices_reminders_test`)
+10. 수동 `final_d14` 발송 성공 → `sequence_finished?` true·`noti_promise_unkept` 인큐 없음. 자동 `final_d14` → 종결(기존). 수동 `promise_overdue` → 종결·회원 알림 없음. 자동 `promise_overdue` → 종결 + 회원 알림 인큐(기존 유지).
+11. `manual_step_key`: final_d14를 자동으로 보낸 청구 → nil / 수동으로 보낸 청구 → nil / 최신 약속의 promise_overdue를 보낸 청구 → nil / 미발송 청구 → 기존 키. 이전 약속에서 보낸 promise_overdue는 새 약속에 "보냄"이 아니다(§7 58 유지).
+12. `DispatchService#call`: final_d14 발송·미종결 청구 → 스캔 뒤 종결 마킹·새 발송 0건. 최신 약속의 promise_overdue 발송·미종결 → 종결. **역보호**: 재약속 청구(과거에 final_d14를 보냈고 새 약속의 promise_d1·promise_overdue는 미발송)는 스캔에서 종결되지 않는다.
+13. 컨트롤러: 마지막 단계를 보낸 청구의 상세 화면에 「지금 1통 보내기」 버튼 없음·"마지막 단계 안내까지 보냈습니다" 문구. 같은 청구에 `POST remind` 직접 요청 → 303 + 안내 문구 + 발송 0건. 미발송 청구는 버튼 있음(기존 유지).
+14. 재개 충돌 없음: 종결 청구에 새 약속 → 「안내 다시 보내기」로 재개 → 스캔이 약속 트랙 스텝을 정상 발송(종결 재마킹으로 막히지 않음).
+### Q49 — 사전 통보 변수(`send_service_test`·`prenotice_service_test`)
+15. `noti_prenotice` 발송 변수에 `발송시각`(예: "오후 2시" — 회원 창·`SendSchedule` 기준)·`안내종류`(예: "입금 확인 안내") 포함. 대상 단계가 없으면 둘 다 빈 문자열.
+### T0 라벨
+16. `SendSchedule.hour_label`: 오전 9시 / 오후 2시 / 오전 9시 30분 / 오전 12시·오후 12시 경계. 기존 헬퍼(`dash_action_send_time_label`) 출력 불변은 기존 테스트로 확인(없으면 `test/helpers`에 추가하지 말고 보고만).

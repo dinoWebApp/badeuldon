@@ -49,7 +49,10 @@ module App
           "월 청구 #{Invoice::FREE_MONTHLY_INVOICE_LIMIT}건 · 거래처 #{Client::FREE_CLIENT_LIMIT}개 한도로 이용 중입니다."
         end
       when :cancelled
-        "#{display_datetime(subscription.current_period_end)}까지 Plus로 이용할 수 있습니다. 이후 Free로 전환됩니다."
+        # PLAN-5(§7 80) — Free 전환은 매일 갱신 잡에서 처리되므로 "다음 날 오전"으로 안내한다.
+        # 시각을 문구에 박지 않는다(설정값이 바뀌어도 문구가 참이게).
+        "#{display_datetime(subscription.current_period_end)}까지 Plus로 이용할 수 있습니다. " \
+        "Free 전환은 그 다음 날 오전에 자동으로 처리됩니다."
       else
         "만료되었습니다. 카드를 등록하면 Plus를 다시 이용할 수 있습니다."
       end

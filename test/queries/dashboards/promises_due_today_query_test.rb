@@ -62,10 +62,13 @@ module Dashboards
       inquiry = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 17))
 
-      # this_week의 약속일은 서버가 접수일 기준 산정(결정 #1 — 평일 접수 = 그 주 금요일)이므로
-      # 금요일에 접수해 "약속일 = 오늘"을 만든다.
-      travel_to(Time.zone.parse("2026-11-13 10:00")) do  # 금요일
+      # Q48 — this_week의 약속일은 서버가 접수일 기준 산정(월~목 접수 = 이번 주 금요일)이므로
+      # 월요일에 접수해 "약속일 = 금요일"을 만들고, 금요일에 질의한다.
+      travel_to(Time.zone.parse("2026-11-09 10:00")) do  # 월요일
         create_promise(this_week, kind: :this_week)
+      end
+
+      travel_to(Time.zone.parse("2026-11-13 10:00")) do  # 금요일 — 약속일 당일
         create_promise(paid_report, kind: :paid_report)
         inquiry.promises.create!(kind: :inquiry, memo: "입금 계좌가 변경되었는지 확인 부탁드립니다.")
 
@@ -73,6 +76,18 @@ module Dashboards
         assert_equal 1, rows.size
         assert_equal this_week.id, rows.sole.invoice.id
         assert_equal Date.new(2026, 11, 13), rows.sole.promise.promised_on
+      end
+    end
+
+    test "금요일 접수 this_week는 약속일이 다음 주 금요일이라 당일 대상에서 제외된다 (Q48)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 15))
+
+      travel_to(Time.zone.parse("2026-11-13 10:00")) do  # 금요일
+        create_promise(invoice, kind: :this_week)
+
+        assert_equal Date.new(2026, 11, 20), invoice.promises.this_week.sole.promised_on
+        assert_empty PromisesDueTodayQuery.call(user: users(:delta))
       end
     end
 

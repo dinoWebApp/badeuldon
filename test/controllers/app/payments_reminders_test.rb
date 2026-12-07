@@ -67,4 +67,37 @@ class App::PaymentsRemindersTest < ActionDispatch::IntegrationTest
     assert invoice.reload.paid?
     assert_equal 1, invoice.payments.count
   end
+
+  # ── Q47(2026-12-07) — 과다입금(초과분 > 0) 마감은 감사 안내(paid_thanks)를 보내지 않는다 ──
+
+  test "잔액 초과 입금 마감은 paid_thanks를 인큐하지 않고 플래시에 감사 안내 미발송 문구를 낸다 (Q47)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_viewed)   # 총액 55,000
+
+    travel_to(Time.zone.parse("2026-10-12 09:00")) do
+      post app_invoice_payments_path(invoice),
+           params: { payment: { amount: "150000", paid_on: "2026-10-12" } }
+      assert_response :see_other
+    end
+
+    assert invoice.reload.paid?
+    assert_no_enqueued_jobs only: Reminders::DeliverJob
+    assert_match(/초과분이 있어 이번 마감에서는 감사 안내는 보내지 않습니다/, flash[:notice])
+  end
+
+  test "정확히 맞는 전액 마감은 기존대로 paid_thanks를 인큐한다 (Q47 — 정상 입금 유지)" do
+    sign_in_as users(:delta)
+    invoice = invoices(:delta_viewed)
+
+    travel_to(Time.zone.parse("2026-10-12 09:00")) do
+      assert_enqueued_with job: Reminders::DeliverJob,
+                           args: [ invoice.id, "paid_thanks", "debtor" ] do
+        post app_invoice_payments_path(invoice),
+             params: { payment: { amount: "55000", paid_on: "2026-10-12" } }
+        assert_response :see_other
+      end
+    end
+    assert invoice.reload.paid?
+    assert_not_includes flash[:notice].to_s, "감사 안내는 보내지 않습니다"
+  end
 end

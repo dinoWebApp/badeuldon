@@ -401,6 +401,8 @@ class App::SubscriptionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :redirect
     assert_redirected_to app_billing_path
     assert_match(/Plus 구독이 해지되었습니다/, flash[:notice])
+    # PLAN-5(§7 80) — Free 전환은 매일 06:05 갱신 잡 처리이므로 "다음 날 오전"으로 안내한다
+    assert_match(/결제 기간 종료 다음 날 오전에 Free로 전환됩니다/, flash[:notice])
     subscription = users(:epsilon).subscription.reload
     assert_predicate subscription, :cancelled?
     assert_predicate subscription, :plus?            # 기간 종료까지 Plus 유지

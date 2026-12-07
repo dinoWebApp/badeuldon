@@ -71,9 +71,10 @@
         실행하면 포트원 결제 취소(전액·즉시)를 요청하고 결제 상품을 되돌립니다(PLAN-9 — Q27).
       </p>
     <% end %>
-    <% if @refund_target_pass.present? && @refund_target_pass.remaining_uses < @refund_target_pass.total_uses %>
+    <% if @refund_blocked %>
+      <%# ADMIN-11·Q35(§7 86) — 차단 대상 주문: 기존 주황 경고에 실행 불가 안내를 덧붙이고 버튼 비활성 %>
       <p class="mt-2 rounded border border-orange-200 bg-orange-50 p-3 text-sm text-orange-800">
-        이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 <%= @refund_target_pass.remaining_uses %>건).
+        이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 <%= @refund_target_pass.remaining_uses %>건). 환불은 실행할 수 없습니다.
       </p>
     <% end %>
     <%= form_with scope: :order, url: refund_admin_order_path(@order), method: :patch, class: "mt-4 space-y-3" do |form| %>
@@ -88,7 +89,8 @@
         실행 기록은 감사 로그에 남습니다(ADMIN-2).
       </p>
       <%= form.submit "결제 취소(환불) 실행",
-            class: "rounded bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700",
+            disabled: @refund_blocked,
+            class: "rounded bg-orange-600 px-4 py-2 text-sm font-medium text-white hover:bg-orange-700 disabled:opacity-50 disabled:cursor-not-allowed",
             data: { turbo_confirm: @refund_confirm_message } %>
     <% end %>
   <% end %>

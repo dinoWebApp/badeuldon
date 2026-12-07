@@ -107,15 +107,28 @@ module Dashboards
 
     test "this_week kind 약속도 약속 트랙 후보가 된다 (DASH-2·Q31 — this_week·date_selected)" do
       create_gamma_pass
-      # this_week의 약속일은 서버 산정(접수일 기준 금요일) — 금요일에 접수하면 약속일=오늘이 되어
-      # 약속 트랙 창(오늘−4..오늘+1)에 들어간다(PROMISE-2·TIME-1).
-      travel_to(Time.zone.parse("2026-11-13 10:00")) do   # 금요일
+      # Q48 — this_week의 약속일은 서버 산정(월~목 접수 = 이번 주 금요일). 목요일에 접수해
+      # 약속일=내일(금요일)로 만들어 약속 트랙 창(오늘−4..오늘+1)에 들게 한다(PROMISE-2·TIME-1).
+      # 금·토·일 접수는 다음 주 금요일이라 금요일 당일 접수로는 당일 약속을 만들 수 없다.
+      travel_to(Time.zone.parse("2026-11-12 10:00")) do   # 목요일
         invoice = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
                                           due_on: Date.new(2026, 11, 27))   # 기본 트랙 창(오늘−17..오늘+1) 밖
         invoice.promises.create!(kind: :this_week)
 
-        assert_equal Date.current, invoice.promises.this_week.sole.promised_on
+        assert_equal Date.new(2026, 11, 13), invoice.promises.this_week.sole.promised_on  # 금요일(내일)
         assert_equal [ invoice.id ], TodaysSendsQuery.call(user: users(:gamma)).map(&:id)
+      end
+    end
+
+    test "금요일 접수 this_week는 약속일이 다음 주 금요일이라 후보에서 제외된다 (Q48)" do
+      create_gamma_pass
+      travel_to(Time.zone.parse("2026-11-13 10:00")) do   # 금요일
+        invoice = create_reminder_invoice(user: users(:gamma), client: clients(:gamma_main),
+                                          due_on: Date.new(2026, 11, 27))
+        invoice.promises.create!(kind: :this_week)
+
+        assert_equal Date.new(2026, 11, 20), invoice.promises.this_week.sole.promised_on  # 다음 주 금요일
+        assert_empty TodaysSendsQuery.call(user: users(:gamma))
       end
     end
 

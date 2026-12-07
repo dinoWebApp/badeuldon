@@ -655,5 +655,31 @@ module Orders
       assert result.success?
       assert_nil refund_audits("order_refund", order).order(:id).last.ip
     end
+
+    # ── §7 86 — pass_in_use? 판정(관리자 확인창·사전 가드의 단일 출처) ─────────────
+
+    test "pass_in_use?는 1건 이상 사용한 수금 패스 주문에서 true다 (Q35·§7 86)" do
+      order = paid_pass_order("order-rf-piu-used")
+      create_pass(remaining: 9, expires_at: Time.zone.parse("2027-01-14 23:59:59"), order: order)
+
+      assert Orders::RefundService.pass_in_use?(order)
+    end
+
+    test "pass_in_use?는 미사용 패스·패스 없는 패스 주문·다른 품목 주문에서 false다 (Q35·§7 86)" do
+      unused_order = paid_pass_order("order-rf-piu-unused")
+      create_pass(remaining: PaymentPass::TOTAL_USES,
+                  expires_at: Time.zone.parse("2027-01-14 23:59:59"), order: unused_order)
+      assert_not Orders::RefundService.pass_in_use?(unused_order), "미사용 패스 — 차단 대상 아님"
+
+      no_pass_order = paid_pass_order("order-rf-piu-nopass")
+      assert_not Orders::RefundService.pass_in_use?(no_pass_order), "연결·보유 패스 없음"
+
+      legal_order = @user.orders.create!(product: :collection_pass, item_type: :legal_doc,
+                                         amount: Order::LEGAL_DOC_PRICE, status: :paid,
+                                         pg_order_id: "order-rf-piu-legal",
+                                         pg_payment_id: "pay-order-rf-piu-legal",
+                                         paid_at: Time.zone.parse("2026-11-20 09:00"))
+      assert_not Orders::RefundService.pass_in_use?(legal_order), "패스 품목이 아닌 주문"
+    end
   end
 end

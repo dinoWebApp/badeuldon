@@ -54,6 +54,8 @@ class Admin::OrdersController < Admin::BaseController
     @can_refund = current_admin.owner?
     @refund_info = (@order.metadata || {})["refund"]
     @refund_target_pass = Orders::RefundService.target_pass_for(@order)
+    # ADMIN-11·Q35(§7 86) — 차단 대상 주문이면 확인창 첫 문장으로 알리고 실행 버튼을 비활성화한다.
+    @refund_blocked = Orders::RefundService.pass_in_use?(@order)
     @refund_effect_summary = build_refund_effect_summary(@order, @refund_target_pass)
     @refund_confirm_message = build_refund_confirm_message(@order, @refund_effect_summary)
     @formatted_metadata = format_order_metadata(@order.metadata)
@@ -90,6 +92,13 @@ class Admin::OrdersController < Admin::BaseController
   end
 
   def build_refund_confirm_message(order, effect_summary)
+    # ADMIN-11·Q35(§7 86) — 차단 대상이면 첫 문장부터 사실을 알린다(환불되는 것처럼 읽히지 않게).
+    if @refund_blocked
+      pass = @refund_target_pass
+      return "이 주문은 이미 사용한 수금 패스가 있어 환불할 수 없습니다(잔여 #{pass.remaining_uses}건). " \
+             "PG 취소 요청은 보내지 않습니다."
+    end
+
     "환불을 실행할까요? #{format_won(order.amount)}이 포트원으로 전액 즉시 환불되고 " \
     "#{effect_summary}. #{Orders::RefundService::REFUND_SETTLEMENT_NOTICE} 이 작업은 되돌릴 수 없습니다."
   end

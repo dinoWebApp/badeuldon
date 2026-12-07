@@ -6,6 +6,8 @@ require "test_helper"
 # 정확한 마감·부분입금·마감 후 재입금은 note가 없음(초과분 마감 개념이 성립하지 않는 경로)
 # — 리뷰 05_review.md §검증관찰 7의 반증 방어.
 class Payments::RecordServiceTest < ActiveSupport::TestCase
+  include ActiveJob::TestHelper
+
   fixtures :users, :clients, :invoices
 
   test "과다입금은 초과분을 note에 구조화 기록하고 감사 로그를 병행한다 (Q22·P4)" do
@@ -69,5 +71,35 @@ class Payments::RecordServiceTest < ActiveSupport::TestCase
 
     audit = AuditLog.find_by(action: "payment_over_recorded", target_type: "Invoice", target_id: invoice.id)
     assert_nil audit.ip
+  end
+
+  # ── Q47(2026-12-07) — 과다입금 마감은 paid_thanks를 발화하지 않는다(PAY-4 — Q47) ──
+
+  test "과다입금 마감은 paid_thanks를 인큐하지 않는다 (Q47)" do
+    invoice = invoices(:delta_issued) # 총액 220,000
+
+    assert_no_enqueued_jobs only: Reminders::DeliverJob do
+      Payments::RecordService.new(invoice:, amount: 250_000, paid_on: Date.current).call
+    end
+
+    assert invoice.reload.paid?
+  end
+
+  test "정확히 맞는 마감은 paid_thanks를 인큐하고 부분입금은 partial_paid를 인큐한다 (Q47·PAY-4·PAY-2)" do
+    full = invoices(:delta_issued)
+
+    assert_enqueued_with job: Reminders::DeliverJob,
+                         args: [ full.id, "paid_thanks", "debtor" ] do
+      Payments::RecordService.new(invoice: full, amount: 220_000, paid_on: Date.current).call
+    end
+    assert full.reload.paid?
+
+    partial = invoices(:delta_viewed)
+
+    assert_enqueued_with job: Reminders::DeliverJob,
+                         args: [ partial.id, "partial_paid", "debtor" ] do
+      Payments::RecordService.new(invoice: partial, amount: 20_000, paid_on: Date.current).call
+    end
+    assert partial.reload.partially_paid?
   end
 end

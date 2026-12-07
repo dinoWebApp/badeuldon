@@ -29,6 +29,7 @@ module RemindersContext
     @manual_template_key = manual_template_key
     @reminder_cap_reached = @invoice.reminder_cap_reached?
     @manual_cap_reached = @invoice.manual_reminder_cap_reached?
+    @last_step_sent = Reminders::DispatchService.new.last_step_sent?(@invoice)  # §7 50(Q46) — 직접 발송 버튼 숨김 판정
   end
 
   # REM-8 수동 발송 템플릿 산정("현재 상황에 맞는 다음 1통") — DispatchService의 공개 산정

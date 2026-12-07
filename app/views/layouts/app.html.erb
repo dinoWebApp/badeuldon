@@ -7,15 +7,23 @@
   <body class="min-h-dvh bg-cream">
     <%# 표면 ② 대시보드 전용 레이아웃 — 사이드바 + 헤더 골격(DESIGN-4 정보 밀도 중심, shadcn dashboard-01 참조).
         데스크톱 고정 사이드바, 모바일은 상단 해시버거 드로어(Stimulus sidebar — UI 토글만 담당). %>
-    <div class="min-h-dvh lg:pl-64" data-controller="sidebar">
+    <%# Escape 키로 모바일 드로어를 닫는다(DESIGN-6 접근성 — 닫기 버튼과 함께 키보드 경로 제공. Stimulus 키 필터는 `esc`, 포커스 위치와 무관하게 닫도록 문서 단위에 건다). %>
+    <div class="min-h-dvh lg:pl-64" data-controller="sidebar" data-action="keydown.esc@document->sidebar#close">
       <aside id="app-sidebar" data-sidebar-target="drawer"
             class="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-stone-200 bg-white lg:flex">
-        <div class="flex h-14 shrink-0 items-center border-b border-stone-200/80 px-5">
+        <div class="flex h-14 shrink-0 items-center justify-between border-b border-stone-200/80 px-5">
           <%# 워드마크 — 로고 클릭 시 대시보드 홈으로 이동(2026-11-18) %>
           <%= link_to app_root_path,
                 class: "inline-flex items-center rounded-lg transition hover:opacity-80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" do %>
             <%= image_tag "/icon.png", alt: "받을돈", class: "h-8 w-8", width: 32, height: 32 %>
           <% end %>
+          <%# 모바일 드로어 닫기 버튼(DESIGN-6 — 터치 타깃 44px, 데스크톱 고정 사이드바에서는 숨김) %>
+          <button type="button" data-action="sidebar#close" aria-label="메뉴 닫기"
+                class="inline-flex h-11 w-11 items-center justify-center rounded-lg text-stone-600 transition duration-150 hover:bg-stone-200/60 hover:text-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700 lg:hidden">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="h-6 w-6" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
 
         <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="대시보드 메뉴">

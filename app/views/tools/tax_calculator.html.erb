@@ -44,21 +44,29 @@
           <dd class="font-bold tabular-nums text-stone-900" data-role="supply"><%= tools_won(@result.supply_amount) %></dd>
         </div>
         <div class="flex items-center justify-between py-3">
-          <dt class="font-semibold text-stone-700">원천징수 (3.3%)</dt>
-          <dd class="font-bold tabular-nums text-orange-700" data-role="withholding">-<%= tools_won(@result.withholding_amount) %></dd>
-        </div>
-        <div class="flex items-center justify-between py-3">
           <dt class="font-semibold text-stone-700">부가세 (10%)</dt>
           <dd class="font-bold tabular-nums text-stone-900" data-role="tax"><%= tools_won(@result.tax_amount) %></dd>
         </div>
+        <div class="flex items-center justify-between py-3">
+          <dt class="font-semibold text-stone-700">청구 총액</dt>
+          <dd class="font-bold tabular-nums text-stone-900" data-role="total"><%= tools_won(@result.total_amount) %></dd>
+        </div>
+        <div class="flex items-center justify-between py-3">
+          <dt class="font-semibold text-stone-700">원천징수 (3.3%)</dt>
+          <dd class="font-bold tabular-nums text-orange-700" data-role="withholding">-<%= tools_won(@result.withholding_amount) %></dd>
+        </div>
         <div class="flex items-center justify-between rounded-b-xl bg-emerald-50 px-4 py-4">
           <dt class="font-extrabold text-emerald-900">실수령액</dt>
-          <dd class="text-lg font-extrabold tabular-nums text-emerald-900" data-role="net"><%= tools_won(@result.net_amount) %></dd>
+          <dd class="text-lg font-extrabold tabular-nums text-emerald-900" data-role="net"><%= tools_won(@result.received_amount) %></dd>
         </div>
       </dl>
+      <p class="mt-2 text-xs text-stone-500">
+        부가세 제외 공급가액 기준 순액: <span data-role="net-supply"><%= tools_won(@result.net_amount) %></span>
+        (실수령액 = 청구 총액 − 원천징수, 실제 입금 기준)
+      </p>
       <div class="mt-4 flex justify-end">
         <%= tools_copy_button(
-              "공급가액 #{tools_won(@result.supply_amount)} · 원천징수(3.3%) #{tools_won(@result.withholding_amount)} · 부가세 #{tools_won(@result.tax_amount)} · 실수령액 #{tools_won(@result.net_amount)}",
+              "공급가액 #{tools_won(@result.supply_amount)} · 부가세 #{tools_won(@result.tax_amount)} · 청구 총액 #{tools_won(@result.total_amount)} · 원천징수(3.3%) #{tools_won(@result.withholding_amount)} · 실수령액 #{tools_won(@result.received_amount)} · 부가세 제외 공급가액 기준 순액 #{tools_won(@result.net_amount)}",
               label: "결과 복사") %>
       </div>
     </div>
@@ -81,13 +89,15 @@
     var calc = function () {
       var raw = parseInt((amountInput.value || "").replace(/[^\d]/g, ""), 10) || 0;
       if (!raw) return;
-      var supply = vatIncluded.checked ? Math.floor(raw / 1.1) : raw;
+      var supply = vatIncluded.checked ? Math.round(raw / 1.1) : raw;
       var withholding = Math.floor(supply * 0.033);
       var tax = Math.floor(supply * 0.10);
       result.querySelector('[data-role="supply"]').textContent = won(supply);
-      result.querySelector('[data-role="withholding"]').textContent = "-" + won(withholding);
       result.querySelector('[data-role="tax"]').textContent = won(tax);
-      result.querySelector('[data-role="net"]').textContent = won(supply - withholding);
+      result.querySelector('[data-role="total"]').textContent = won(supply + tax);
+      result.querySelector('[data-role="withholding"]').textContent = "-" + won(withholding);
+      result.querySelector('[data-role="net"]').textContent = won(supply + tax - withholding);
+      result.querySelector('[data-role="net-supply"]').textContent = won(supply - withholding);
     };
     amountInput.addEventListener("input", calc);
     vatIncluded.addEventListener("change", calc);

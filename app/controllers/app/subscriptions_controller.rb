@@ -119,7 +119,7 @@ class App::SubscriptionsController < App::BaseController
   def cancel
     Subscriptions::UpgradeService.new(user: Current.user, action: :cancel).call
     redirect_to app_billing_path, status: :see_other,
-                notice: "Plus 구독이 해지되었습니다. 현재 결제 기간까지 이용할 수 있습니다."
+                notice: "Plus 구독이 해지되었습니다. 결제 기간 종료 다음 날 오전에 Free로 전환됩니다."
   rescue Subscriptions::UpgradeService::UpgradeError => e
     redirect_to app_billing_path, status: :see_other, alert: e.message
   end

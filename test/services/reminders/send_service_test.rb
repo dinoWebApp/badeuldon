@@ -820,7 +820,9 @@ module Reminders
 
       travel_to(TUESDAY_10AM) do
         # 다른 템플릿 조합으로 5통 도달 — 수동은 템플릿 무관 총량 집계(Q11)다.
-        %w[ issue_notice confirm_d1 requeue_d7 final_d14 promise_d1 ].each do |key|
+        # Q46 — 마지막 단계(final_d14)는 발송 시 종결을 동반하므로, 상한 경계 검증에서는
+        # 종결이 일어나지 않는 조합으로 5통을 채운다.
+        %w[ issue_notice issue_notice confirm_d1 requeue_d7 promise_d1 ].each do |key|
           assert_equal :sent, send_debtor(invoice, key, origin: :manual), key
         end
 
@@ -985,7 +987,8 @@ module Reminders
 
     # ── 발송 후속 훅(REM-12·13 — 발송 성공 시점에만 종결) ──
 
-    test "auto final_d14 성공 시에만 시퀀스가 종결된다 (REM-12)" do
+    # Q46(2026-12-07) — 종결은 발송 경로(자동·수동)와 무관하게 마지막 단계 발송 성공 시점에 확정된다.
+    test "final_d14 성공은 자동·수동 모두 시퀀스를 종결한다 (REM-12·Q46)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 10, 27))
 
@@ -999,7 +1002,7 @@ module Reminders
       travel_to(TUESDAY_10AM) do
         assert_equal :sent, send_debtor(other, "final_d14", origin: :manual)
       end
-      assert_not other.reload.sequence_finished?                     # 수동은 훅 대상 아님
+      assert other.reload.sequence_finished?                         # 수동도 같은 훅으로 종결(Q46)
     end
 
     test "auto promise_overdue 성공은 종결과 약속 미이행 U1 통보 잡 enqueue를 동반한다 (REM-13·NOTI-1·Q41)" do
@@ -1087,6 +1090,53 @@ module Reminders
         invoice_id: invoice.id, template_key: "promise_overdue", recipient_role: :debtor
       ).id
       assert_equal 1, flaky.calls.count { |call| call[:template_key] == "promise_overdue" }
+    end
+
+    # Q46(2026-12-07) — 수동 promise_overdue도 발송 성공 시점에 종결하며, 회원 알림
+    # (noti_promise_unkept)은 자동 발송에서만 나간다(수동은 회원이 직접 누른 경우라 중복).
+    test "수동 promise_overdue 성공은 종결하지만 회원 알림은 인큐하지 않는다 (Q46·NOTI-1)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))
+      travel_to(Time.zone.parse("2026-11-09 14:00")) do
+        create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 9))
+      end
+
+      travel_to(TUESDAY_10AM) do
+        assert_no_enqueued_jobs only: Reminders::DeliverJob do
+          assert_equal :sent, send_debtor(invoice, "promise_overdue", origin: :manual)
+        end
+      end
+
+      assert invoice.reload.sequence_finished?                       # 수동도 같은 훅으로 종결(Q46)
+      assert_empty MessageLog.where(invoice_id: invoice.id, recipient_role: :user)
+    end
+
+    # ── Q49(2026-12-07) — noti_prenotice 변수(발송시각·안내종류) ──
+
+    test "noti_prenotice 변수는 발송시각·안내종류를 실고 대상 단계가 없으면 빈 문자열이다 (Q49·REM-11)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9))   # D+1 = 오늘 — confirm_d1 도래
+
+      travel_to(TUESDAY_10AM) do
+        send_user(invoice, "noti_prenotice")
+      end
+
+      variables = @fake.calls.sole[:variables]
+      assert_equal "오후 2시", variables["발송시각"]                 # 14시 스캔·기본 창 — SendSchedule 산정
+      assert_equal MessageLog.template_label("confirm_d1"), variables["안내종류"]
+      assert_not_empty variables["안내종류"]
+
+      # 대상 단계가 없는 청구 — 두 변수 모두 빈 문자열(기존 승인본에 없는 키라 무시되므로 무해)
+      done = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                     due_on: Date.new(2026, 11, 9))
+      sequence_sent_log(done, "invoice_notice")
+      sequence_sent_log(done, "confirm_d1")
+      travel_to(TUESDAY_10AM) do
+        send_user(done, "noti_prenotice")
+      end
+      empty_variables = @fake.calls.last[:variables]
+      assert_equal "", empty_variables["발송시각"]
+      assert_equal "", empty_variables["안내종류"]
     end
 
     test "가드 skip은 앞서 남은 error_message를 비운다 (Q41)" do
@@ -1186,7 +1236,9 @@ module Reminders
       assert_equal "70,000", variables["잔액"]
     end
 
-    test "noti_promise의 this_week 약속은 이번 주 내로 치환하고 약속 트랙은 실제 날짜다 (PROMISE-4)" do
+    # Q48(2026-12-07) — 「이번 주 내」 치환은 폐기됐다. U1·채무자 향 모두 약속일을 항상
+    # 실제 날짜로 실는다.
+    test "noti_promise의 약속일은 this_week·date_selected 모두 실제 날짜다 (PROMISE-4·Q48)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9))
 
@@ -1200,7 +1252,7 @@ module Reminders
         assert_equal :skipped, send_debtor(invoice, "promise_d1")    # 기준일 경과 — Q37 차단
       end
 
-      assert_equal "이번 주 내", @fake.calls.first[:variables]["약속일"]   # U1 향 치환
+      assert_equal "11월 13일(금)", @fake.calls.first[:variables]["약속일"]  # U1 향도 실제 날짜(Q48)
       travel_to(Time.zone.parse("2026-11-10 10:00")) do              # 약속일=내일(date_selected)
         create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 11))
         send_debtor(invoice, "promise_d1")

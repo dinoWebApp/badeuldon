@@ -854,6 +854,56 @@ class App::InvoicesRemindersTest < ActionDispatch::IntegrationTest
     assert_no_match(/안내 다시 보내기/, response.body)
   end
 
+  # ── Q46(2026-12-07) — 마지막 단계를 보낸 청구는 수동 발송 버튼·경로가 막힌다 ──
+
+  test "마지막 단계(final_d14)를 보낸 청구 상세에는 지금 1통 보내기 버튼이 없고 종결 문구가 있다 (Q46)" do
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 10, 20))   # D+21 — final_d14 구간
+    MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "final_d14",
+                       recipient_role: :debtor, status: :sent, origin: :auto)
+
+    sign_in_as users(:delta)
+    users(:delta).payment_passes.create!(total_uses: 10, remaining_uses: 10,
+                                         expires_at: 30.days.from_now)
+    get app_invoice_path(invoice)
+    assert_response :success
+    assert_select "button", text: "지금 1통 보내기", count: 0
+    assert_select "*", text: /마지막 단계 안내까지 보냈습니다/
+  end
+
+  test "마지막 단계를 보낸 청구에 remind 직접 요청은 303·안내 문구로 수렴하고 발송이 0건이다 (Q46)" do
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 10, 20))
+    MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "final_d14",
+                       recipient_role: :debtor, status: :sent, origin: :manual)
+    logs_before = MessageLog.where(invoice_id: invoice.id).count
+
+    sign_in_as users(:delta)
+    users(:delta).payment_passes.create!(total_uses: 10, remaining_uses: 10,
+                                         expires_at: 30.days.from_now)
+    travel_to(Time.zone.parse("2026-11-10 10:00")) do
+      assert_no_enqueued_jobs only: Reminders::DeliverJob do
+        post remind_app_invoice_path(invoice)
+      end
+    end
+    assert_response :see_other
+    assert_equal "마지막 단계 안내까지 이미 보냈습니다. 이 청구서는 보낼 정기 단계가 더 없습니다.", flash[:notice]
+    assert_equal logs_before, MessageLog.where(invoice_id: invoice.id).count
+    assert_empty @fake.calls
+  end
+
+  test "마지막 단계를 보내지 않은 청구에는 지금 1통 보내기 버튼이 있다 (기존 유지)" do
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 10, 20))
+
+    sign_in_as users(:delta)
+    users(:delta).payment_passes.create!(total_uses: 10, remaining_uses: 10,
+                                         expires_at: 30.days.from_now)
+    get app_invoice_path(invoice)
+    assert_response :success
+    assert_select "button", text: "지금 1통 보내기", count: 1
+  end
+
   private
 
   # gamma 초안 생성 — 발행(issue) 액션 대상(draft 스코프). PLAN-1 한도는 당월 0건이라 여유.

@@ -10,6 +10,18 @@ module Tools
       assert_equal 100_000, result.tax_amount
       assert_equal 967_000, result.net_amount
       assert_equal 1_100_000, result.total_amount
+      # 실수령액 = 청구 총액 − 원천징수(입금 기준) — 화면 강조 값
+      assert_equal 1_067_000, result.received_amount
+    end
+
+    test "부가세 포함 총액 1,000,000 — received_amount 970,000·net_amount 879,091 (§7 5)" do
+      result = TaxCalculatorService.call(amount_raw: "1000000", vat_included: "true")
+      assert_equal 909_091, result.supply_amount
+      assert_equal 90_909, result.tax_amount
+      assert_equal 1_000_000, result.total_amount
+      assert_equal 30_000, result.withholding_amount
+      assert_equal 970_000, result.received_amount
+      assert_equal 879_091, result.net_amount
     end
 
     test "콤마 포함 입력 처리" do
@@ -21,6 +33,7 @@ module Tools
       assert_equal 1_000_000, result.supply_amount
       assert_equal 33_000, result.withholding_amount
       assert_equal 967_000, result.net_amount
+      assert_equal 1_067_000, result.received_amount
     end
 
     test "부가세 미포함 플래그는 총액을 그대로 공급가액으로 취급" do

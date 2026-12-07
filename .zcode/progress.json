@@ -1,236 +1,37 @@
 {
-  "domain": "런칭 테스트 §7 78·81(중요)·79·82·37(개선·정책) 수정 + §7 60 운영 실측 — 병렬 배치(절약)",
+  "domain": "결정 필요 17건 일괄 배치(§7 62·50·10·23·16·21·22·59·26·39·84·80·1·2·5·32·35 + 86) — 병렬 배치(절약)",
   "currentPhase": null,
   "pipelineType": "parallel",
+  "context": {
+    "status": "2026-12-07 17:21 완료 — 구현·리뷰·테스트 끝. bin/ci 2,212 runs 0 failures 0 errors(기준 2,145 → +67). 커밋·배포는 하지 않음(사용자 요청 대기)",
+    "approval": "2026-12-07 AskUserQuestion — A·B·C·D 전체 / §7 26 금·토·일 접수 → 다음 주 금요일 / 재검수 1군 8종 / §7 86 포함",
+    "baseCommit": "1dba8c5",
+    "runReport": "_workspace/08_run_report.md",
+    "reviewRecord": "_workspace/05_review.md",
+    "worktreeBackup": "tmp/backups/worktree_before_next17_20261207.tgz (884 files)",
+    "credentialsNote": "config/credentials.yml.enc(noti_due_soon_group 키)는 미커밋 — 승인 전 어떤 커밋·배포에도 포함 금지",
+    "templateProcess": "v2 8종(ALIMTALK_TEMPLATES.md B-10)은 사용자가 새 이름으로 솔라피 신규 등록 → 승인 확인 뒤 별도 세션에서 credentials 코드 값 교체. 그동안 기존 승인본으로 발송"
+  },
   "parallelTasks": [
-    {
-      "id": "T0",
-      "title": "마이그레이션 message_logs.recurring_invoice_id (직렬 선행)",
-      "status": "done",
-      "items": [
-        "§7 81 전제"
-      ]
-    },
-    {
-      "id": "T1",
-      "title": "§7 78 발송 성공 이력 보호·후속 회원 알림 별도 잡·간격 예약·skip 오류 필드 정리",
-      "status": "tested-pass(CI green)",
-      "items": [
-        "§7 78"
-      ]
-    },
-    {
-      "id": "T2",
-      "title": "§7 81 첫 발행 보류 회원 알림톡(스케줄 기준 전용 잡)",
-      "status": "tested-pass(CI green) — retry_on 선언 순서 결함 수정",
-      "items": [
-        "§7 81"
-      ]
-    },
-    {
-      "id": "T3",
-      "title": "§7 79 문의 폼 서버 오류 문구(속성명·연관 오류 줄) + 반복 청구 폼(거래처 문구 포함)",
-      "status": "tested-pass(CI green)",
-      "items": [
-        "§7 79"
-      ]
-    },
-    {
-      "id": "T4",
-      "title": "§7 82 만기 임박 알림 묶기 — 등록 전 청구별 유지(멱등 판정 청구 한정 누락 결함 1건 수정 완료)",
-      "status": "tested-pass(CI green) — retry_on 선언 순서 결함 수정",
-      "items": [
-        "§7 82"
-      ]
-    },
-    {
-      "id": "T5",
-      "title": "§7 37 주간 수금 요약 — 청구 건수+완전한 지난주·월 09:30·거부 재시도·청구 없는 회원 제외",
-      "status": "tested-pass(CI green)",
-      "items": [
-        "§7 37"
-      ]
-    },
-    {
-      "id": "L60",
-      "title": "§7 60 운영 실측 — 로그인 화면 handOff(id 4)·사용자 로그인 통보 대기",
-      "status": "done — 2026-12-07 13:39 운영 실측 통과(결제·패스 사용·owner 환불 차단·감사 order_refund_blocked)",
-      "items": [
-        "§7 60"
-      ]
-    },
-    {
-      "id": "T6",
-      "title": "§7 83 수금 패스 구매가 다른 품목의 대기 주문을 재사용 (결제·중요) — Order.pass_orders 스코프 + 두 컨트롤러 조회",
-      "status": "deployed — 커밋 19a48e9·배포 c1b4cac(13:06) · 운영 재확인 통과(새 4,000원 패스 주문 #8)",
-      "items": [
-        "§7 83"
-      ]
-    },
-    {
-      "id": "T7",
-      "title": "§7 85 웹훅이 먼저 확정한 결제의 콜백을 완료 안내로 합류 (App::OrdersController#callback)",
-      "status": "deployed — 커밋 d4c2cc9·배포 13:32 · 운영 재확인 통과(13:33 콜백 주소 재실행 → 완료 안내)",
-      "items": [
-        "§7 85"
-      ]
-    },
-    {
-      "id": "NEXT17",
-      "title": "결정 필요 17건 일괄 배치(병렬·절약) — 사용자 승인: 권장안대로 진행(2026-12-07 13:36)",
-      "status": "approved — 새 세션(⌘N)에서 Phase 0(조사)·1-P(계획 확정)부터 시작, 실행 전 계획 한 번 더 보고",
-      "items": [
-        "A 청구·약속 동작: §7 62 새 날짜 약속이 '이미 입금했어요' 회신을 대체해 보류 해제+회원 알림 / §7 50 최종 안내는 자동·수동 합쳐 1회(발송 시 종결, 이미 보낸 최종 안내는 수동 버튼 제외) / §7 10 과다입금 마감 때 감사 안내 끄기 / §7 23 '함께 마감' 문구 삭제(채무자 템플릿 — 재검수)",
-        "B §7 16 데이터 내보내기 구현(PRD SEC-4 — 청구·입금·발송 이력 CSV, 회원별)",
-        "C 알림톡 문구 6종 §7 21(paid_thanks 중복 표현)·22(partial_paid 지난 날짜 '예정일')·59(결제 금액·결제 예정일 → 청구 금액·입금 기한)·26('이번 주 내' 문구·금요일 기준일)·39(사전 알림 줄바꿈·시각)·84(금요일 '내일' 문구) — 솔라피 재검수 초안을 먼저 보고 승인 뒤 변수 반영",
-        "D 화면·도구 §7 80 해지 안내 문구를 실제 강등 시점과 맞추기 / §7 1 랜딩 보조 버튼 작동 / §7 2 독촉 문구 생성기 조사·빈 값 분기 / §7 5 계산기 실수령액 정정 / §7 32 모바일 메뉴 닫기 버튼 / §7 35 회원 청구 목록·상세·리포트만 카드형(관리자·영업 화면은 좌우 스크롤 유지)",
-        "진행 방식: A∥B∥D 병렬(절약), A는 발송·청구 도메인 순차 1런, C는 초안 승인 뒤",
-        "추가 후보(사용자 확인 필요): §7 86 환불 확인창 문구 — 차단 대상 주문의 확인창 첫 문장을 '환불할 수 없습니다'로",
-        "주의: config/credentials.yml.enc에 noti_due_soon_group 키가 로컬로만 추가돼 있다(미커밋). 솔라피 템플릿이 2026-12-07 15:24 기준 INSPECTING — APPROVED로 바뀐 것을 확인하기 전에는 어떤 커밋·배포에도 이 파일을 포함하지 않는다(승인 전 배포 시 묶음 대상 만기 임박 알림이 발송 실패). 선택 과제: DueSoonGroupService.registered?를 credentials 키 유지가 아니라 승인 상태(또는 운영 스위치) 기준으로 바꾸는 경량 보강 검토"
-      ]
-    }
+    { "id": "T0", "title": "공유 결선 — exports 라우트(app_export)·csv 젬·MessageLog/Invoice 라벨 상수·SendSchedule.hour_label", "status": "tested-pass(CI green)", "items": [ "T0" ] },
+    { "id": "A1", "title": "§7 62 새 날짜 약속이 입금 완료 회신 대체(Q45) · §7 10 과다입금 마감은 감사 안내 없음(Q47) · §7 26 다음 주 금요일 산정·버튼(Q48)", "status": "tested-pass(CI green)", "items": [ "§7 62", "§7 10", "§7 26" ] },
+    { "id": "A2", "title": "§7 50 마지막 단계 1회·발송 시 종결(수동 포함)·「지금 1통 보내기」 제외(Q46) · §7 39 사전통보 변수 · §7 26 약속일 실제 날짜 표기", "status": "tested-pass(CI green)", "items": [ "§7 50", "§7 39", "§7 26" ] },
+    { "id": "B", "title": "§7 16 데이터 내보내기 CSV(SEC-4) — GET /app/exports/{invoices,payments,message_logs}.csv", "status": "tested-pass(CI green)", "items": [ "§7 16" ] },
+    { "id": "C", "title": "알림톡 v2 재검수 초안 8종(ALIMTALK_TEMPLATES.md B-10) — 신규 등록은 사용자, 승인 뒤 credentials 코드 값 교체", "status": "draft-done(사용자 솔라피 등록 대기)", "items": [ "§7 21", "§7 22", "§7 23", "§7 39", "§7 59", "§7 84" ] },
+    { "id": "D1", "title": "§7 2 독촉 문구 생성기 조사·구절 치환 · §7 5 계산기 실수령액(입금 기준)", "status": "tested-pass(CI green)", "items": [ "§7 2", "§7 5" ] },
+    { "id": "D2", "title": "§7 80 해지 안내 강등 시점 · §7 1 랜딩 보조 CTA · §7 86 환불 확인창 차단 문구·버튼 비활성", "status": "tested-pass(CI green)", "items": [ "§7 80", "§7 1", "§7 86" ] },
+    { "id": "D3", "title": "§7 32 드로어 닫기 버튼·Escape(keydown.esc@document) · §7 35 청구 목록·상세 품목·리포트 카드형", "status": "tested-pass(CI green)", "items": [ "§7 32", "§7 35" ] }
   ],
   "phaseHistory": [
-    {
-      "phase": "0-1P",
-      "status": "done",
-      "note": "2026-12-07 컨텍스트·코드 조사·태스크 분해. 기준 ae8e85b, 미커밋은 문서 2개뿐. 직전 산출물은 _workspace_prev/_20261202_fix_batch/로 보존. 플랜 _workspace/01_plan.md"
-    },
-    {
-      "phase": "1-gate",
-      "status": "done",
-      "note": "AskUserQuestion multiSelect — 전 항목 선택(T1·T2·T3·T4·T5·§7 60). 정책: §7 82 묶기(등록 뒤 자동 전환) / §7 37 청구 건수+완전한 지난주+청구 없는 회원 제외"
-    },
-    {
-      "phase": "2-docs",
-      "status": "done",
-      "note": "PRD v0.55 — Q41~Q44 신설, REM-6·INV-7·NOTI-1/2/3 보강. ALIMTALK_TEMPLATES B-9 초안(noti_due_soon_group). AGENTS.md REM/NOTI 하이라이트. 기록 _workspace/02_prd_update.md"
-    },
-    {
-      "phase": "3-P-prepare",
-      "status": "done",
-      "note": "지시서 6종(_workspace/parallel/T0~T5/spec.md)·기준 bin/ci 통과(2073 runs 0F, 1m8s)·워크트리 백업 tmp/backups/worktree_before_batch_20261207.tgz"
-    },
-    {
-      "phase": "3-P-T0",
-      "status": "done",
-      "note": "developer-lite — 마이그레이션 20261207030000·schema 3줄(버전·recurring_invoice_id·인덱스)·db:migrate·db:test:prepare 완료. 소유권 대조 통과"
-    },
-    {
-      "phase": "3-P-W1",
-      "status": "done",
-      "note": "T1∥T2∥T3 developer-lite 완료. T1 예상 실패 1건(send_service_test:985), T2·T3 전부 통과. T3 후속: 반복 청구 거래처 미선택 문구 추가. 소유권 위반 0"
-    },
-    {
-      "phase": "3-P-W2",
-      "status": "done",
-      "note": "T4∥T5 developer-lite 완료. T5 예상 실패(weekly_digest_test 4F+1E — 청구 단위·청구 없는 사용자 조기 반환). T4는 오케스트레이터 직접 판독에서 멱등 판정(already_sent?)에 청구·회원 한정이 빠져 다른 회원의 sent 이력이 이 회원 발송을 막는 치명 결함 1건을 발견·즉시 수정(invoice_id·user_id 한정 + claim 행 sent면 duplicate). 기존 사전통보 테스트 24건 통과"
-    },
-    {
-      "phase": "3-S",
-      "status": "done",
-      "note": "변경 Ruby 16파일 rubocop 0건·zeitwerk OK·마이그레이션 dev/test up·recurring.yml 구문 OK(양쪽 30 9 * * 1 Asia/Seoul). 범위 테스트 238 runs 4F 2E — 전부 예상 실패(send_service_test 1, weekly_digest_test 5)"
-    },
-    {
-      "phase": "L60-precheck",
-      "status": "done",
-      "note": "운영 읽기 전용: U1-C(회원 3 '토스 테스트') 구독 free/expired·12월 발행 4(미수 3=한도 소진)·패스 없음·order_refund_blocked 감사 0건. ego-browser 작업 공간 id 4에 로그인 화면을 열고 사용자에게 handOff(U1-C 로그인 대기)"
-    },
-    {
-      "phase": "5-review",
-      "status": "done",
-      "note": "reviewer-lite 정적 리뷰 5건 — T1·T3·T5 APPROVED / T2 CHANGES(WARNING 1: 실패 기록 phone·variables 누락) / T4 CHANGES(CRITICAL 1: 모호 실패 재시도 계층 부재·WARNING 1: log 가드 불일치). 기록 _workspace/05_review.md"
-    },
-    {
-      "phase": "6-fix",
-      "status": "done",
-      "note": "T2: 실패 기록 phone·variables·TEMPLATE_KEY 상수화·모호 실패 raise if retryable? + 잡 retry_on 30초(T4 리뷰와 통일). T4: raise if e.retryable? + 잡 retry_on Solapi::ApiError 30초·가드 통일. T5: 청구 없는 회원 판정을 발행 이력(issued_at) 기준으로·주석 정합. 지시서 3종(T3 ERB 스니펫·T4 재시도 요구·T5 제외 기준) 정정"
-    },
-    {
-      "phase": "7-P",
-      "status": "in_progress",
-      "note": "tester-lite 3명 병렬 — A(T1·T4 reminders)·B(T2 recurring+model)·C(T3·T5 tickets·digest). 지시서 _workspace/parallel/TA~TC/test_brief.md"
-    },
-    {
-      "phase": "3-P",
-      "status": "done",
-      "note": "W1(T1·T2·T3)·W2(T4·T5) 구현 — 소유권 위반 0, 3-S 통합(rubocop 0·zeitwerk OK·마이그레이션 up)"
-    },
-    {
-      "phase": "7-S",
-      "status": "done",
-      "note": "bin/ci 통과 — rubocop 0·취약점 0·Brakeman 0·테스트 2,135건(기준 2,073) 0실패·0오류 (tmp/ci_20261207_batch.log)"
-    },
-    {
-      "phase": "8-docs",
-      "status": "done",
-      "note": "체크리스트 §7 78·79·81·82·37 갱신 + 신규 83(결제·중요)·84(금요일 문구) + 항목 5건 주석. docs/OPERATIONS_LOG.md·_workspace/07·08 보고서"
-    },
-    {
-      "phase": "L60",
-      "status": "blocked",
-      "note": "U1-C 로그인 완료(작업 공간 4) → 「수금 패스 구매」 → 결제창에 내용증명 대기 주문 #4(5,000원) — §7 83. 결제 실행 안 함, 탭은 /app/billing"
-    },
-    {
-      "phase": "T6",
-      "status": "done",
-      "note": "§7 83 수정(사용자 승인 '권장안대로') — Order.pass_orders 스코프 + 두 컨트롤러 조회. 리뷰 APPROVED(다른 경로 전수 확인)·Tester 5건(86 runs 0F)·bin/ci 2,140건 0실패"
-    },
-    {
-      "phase": "7-S-T6",
-      "status": "done",
-      "note": "bin/ci 통과(최종) — 2,140 runs / 13,937 assertions / 0 failures (tmp/ci_20261207_t6.log)"
-    },
-    {
-      "phase": "9-commit",
-      "status": "done",
-      "note": "커밋 19a48e9(코드·문서·하네스)·c1b4cac(런칭 테스트 기록) — main push 완료, GitHub CI 성공"
-    },
-    {
-      "phase": "9-deploy",
-      "status": "done",
-      "note": "2026-12-07 13:04~13:06 Kamal 배포(129초, 종료 0) — 웹·잡 c1b4cac, 스키마 20261207030000, 공개 경로 정상, 로그 오류 0, §7 83 운영 재확인 통과(주문 #8 pass 4,000원 새로 생성·#4/#7 불변)"
-    },
-    {
-      "phase": "L60-pay",
-      "status": "done",
-      "note": "13:10:56 주문 #8 paid(4,000원)·패스 #2 10/10 — 사용자 카드 결제. 웹훅 선확정으로 §7 85 발견"
-    },
-    {
-      "phase": "L60-issue",
-      "status": "done",
-      "note": "13:18:51 청구 #40(BD-20261207-001) 발행 → 패스 9/10(1건 사용), 첫 안내 꺼서 발송 0건"
-    },
-    {
-      "phase": "T7",
-      "status": "done",
-      "note": "§7 85 수정(사용자 승인) — callback 입구·rescue paid 가드. 리뷰 APPROVED·Tester 5건·bin/ci 2,145건 0실패(시스템 부하로 5분)"
-    },
-    {
-      "phase": "9-commit-T7",
-      "status": "done",
-      "note": "커밋 d4c2cc9(§7 85) push"
-    },
-    {
-      "phase": "9-deploy-T7",
-      "status": "done",
-      "note": "13:26~13:32 Kamal 배포(362초 — Mac 부하) — 웹·잡 d4c2cc9, 공개 경로 정상, 로그 오류 0"
-    },
-    {
-      "phase": "T7-prod",
-      "status": "done",
-      "note": "13:33 주문 #8 콜백 주소 재실행 → '수금 패스(10건)가 발급되었습니다.' 완료 안내(오류 안내 없음)"
-    },
-    {
-      "phase": "gate-NEXT17",
-      "status": "approved",
-      "note": "2026-12-07 13:36 AskUserQuestion — '권장안대로 진행' 선택. 새 세션에서 계획을 한 번 더 보고 시작"
-    },
-    {
-      "phase": "L60-done",
-      "status": "done",
-      "note": "13:39:11 §7 60 통과 — owner 환불 실행 차단(잔여 9건)·감사 order_refund_blocked 1건·PG 시도 0건. 배치 마감, progress 리셋"
-    }
+    { "phase": "0-1P·1-gate", "status": "done", "note": "Phase 0 조사·플랜 _workspace/01_plan.md · 승인 질의(A·B·C·D 전체 / 26 다음 주 금요일 / 재검수 1군 8종 / 86 포함)" },
+    { "phase": "2-docs", "status": "done", "note": "PRD v0.56(Q45~Q49 신설·13개 규칙 보강)·ALIMTALK_TEMPLATES.md B-10 v2 초안 8종·AGENTS.md. 기록 _workspace/02_prd_update.md" },
+    { "phase": "3-P", "status": "done", "note": "T0 직렬 → W1(A1∥A2∥B) → W2(D1∥D2∥D3) developer-lite. 재위임 — A1 보류 해제 시각 범위·B 경로 헬퍼 app_export_path" },
+    { "phase": "4", "status": "done", "note": "변경 Ruby 25파일 rubocop 0·zeitwerk OK·ERB 13종 Rails 핸들러 컴파일·Tailwind 재빌드(sm:hidden)" },
+    { "phase": "5-review", "status": "done", "note": "RA APPROVED(W1 Q45 회신 이력 전체 창 반영·W2 기록) · RB APPROVED(W1 N+1·W3 find_each 정렬 반영, W2 CSV 수식 주입 미대응 판정) · RC CHANGES_REQUESTED(품목 표 table 중복 → 수정)" },
+    { "phase": "6-fix", "status": "done", "note": "리뷰 지적 4건 + Tester BUG 2건(B rescue 상수 경로 Exports::UnknownKind — 404가 500이 되던 결함 / D3 Escape 키 필터 escape→esc·@document) 모두 수정·직접 확인" },
+    { "phase": "7-P·7-S", "status": "done", "note": "TA·TB·TC tester-lite 병렬(+67건). CI 1회차 2건 실패(Q48으로 바뀐 금요일 산정을 옛 기준으로 쓴 대시보드 쿼리 테스트) → TA 재작성·2건 추가 → 17:20 bin/ci 2,212 runs 0 failures" },
+    { "phase": "8", "status": "done", "note": "390px 에뮬레이션·1280px 화면 캡처 확인(카드형·드로어·내보내기)·체크리스트 §7 18행·본문 3줄 갱신·08_run_report.md·docs/OPERATIONS_LOG.md·AGENTS.md 최신 반영" }
   ],
-  "lastUpdated": "2026-12-07T13:05:00+09:00"
+  "next": "사용자 결정 대기 — ① 17건 배치 커밋·배포 요청 여부(badeuldon-git-deploy — config/credentials.yml.enc는 제외) ② 알림톡 v2 8종 솔라피 신규 등록(B-10 초안) → 승인 확인 뒤 별도 세션에서 credentials 코드 값 교체 ③ 배포 뒤 운영 확인 §7 1·2·5·16·26(금요일)·32·35(아이폰·실제 Escape 키)·50·62·80·86·10",
+  "lastUpdated": "2026-12-07T17:24:00+09:00"
 }

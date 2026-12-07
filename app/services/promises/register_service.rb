@@ -5,7 +5,9 @@
 # 수금 마감은 U1 확인으로만). 발송 중단 계열 응답은 같은 트랜잭션에서 즉시 마킹한다 —
 # paid_report는 해당 청구 일시정지(REM-7·PROMISE-7), refusal은 같은 회원 안 번호 단위 수신거부
 # (같은 번호 거래처 전파 — VIEW-7·Q30) + 해당 청구 시퀀스 종결. 약속 재스케줄(PROMISE-3)의 발송은 DispatchService가
-# 최신 약속 기준으로 무상태 재계산한다. U1 향 알림(noti_promise·noti_deposit_reply·
+# 최신 약속 기준으로 무상태 재계산한다. 새 날짜 약속은 입금 완료 회신을 대체한다(Q45 —
+# 회신으로 생긴 보류만 해제해 약속 트랙으로 이어가고, U1이 REM-7로 직접 건 보류는 남긴다).
+# U1 향 알림(noti_promise·noti_deposit_reply·
 # noti_inquiry·noti_refusal)은 커밋 후 인큐하며 REM-3 창 없이 즉시 발송된다(확정 해석 3).
 # 실패는 InvalidResponse로 예외화하고 실패 Promise(errors 포함)를 싣는다 — 컨트롤러가 422
 # 응답을 조립하는 데 필요하다.
@@ -50,11 +52,15 @@ module Promises
     # 발송 중단 계열 응답의 상태 마킹 — 응답 기록과 중단이 항상 함께 확정되게 같은 트랜잭션에
     # 둔다. update_column은 타임스탬프 마킹만 수행하는 의도된 우회다(본문 불변·검증 재실행 불필요).
     # - paid_report(PROMISE-7): 해당 청구 즉시 일시정지 — 마감은 U1 확인으로만 확정된다.
+    # - this_week·date_selected(Q45·PROMISE-7): 직전 응답이 입금 완료 회신이면 그 회신으로
+    #   생긴 보류를 해제해 약속 트랙으로 이어간다. U1이 REM-7로 직접 건 보류는 해제하지 않는다.
     # - refusal(VIEW-7·Q30): 같은 회원 안 번호 단위 수신거부(접수 거래처 + 같은 번호 전파 —
     #   전 청구 즉시 중단) + 해당 청구 시퀀스 종결.
     def apply_reminder_state(promise)
       if promise.paid_report?
         @invoice.update_column(:reminders_suspended_at, Time.current) unless @invoice.reminders_suspended?
+      elsif promise.this_week? || promise.date_selected?
+        release_hold_from_paid_report(promise)
       elsif promise.refusal?
         client = @invoice.client
         refused_at = Time.current
@@ -64,6 +70,24 @@ module Promises
         propagate_refusal_to_same_phone(client, refused_at)
         @invoice.finish_sequence!
       end
+    end
+
+    # Q45 — 새 날짜 약속(this_week·date_selected)이 입금 완료 회신을 대체한다. 청구가 보류
+    # 중이 아니거나 거래처 단위 보류(REM-7 전파 — 재개 불가 영역)면 아무것도 하지 않는다.
+    # 회신은 보류 중이면 시각을 다시 새기지 않으므로 직전 응답이 아니라 paid_report 회신
+    # 이력 전체에서, 보류 시각이 그 회신 접수와 같은 트랜잭션에서 새긴 값인지 판정해 해제
+    # 한다(회신 created_at이 보류 시각 −5초 ~ +1초 안에 있는가 — 회원이 REM-7로 직접 건
+    # 보류는 시각이 달라 남는다). update_column은 apply_reminder_state와 같은 성격의 마킹이다.
+    def release_hold_from_paid_report(promise)
+      return unless @invoice.reminders_suspended?
+      return if @invoice.client.reminders_suspended?
+
+      suspended_at = @invoice.reminders_suspended_at
+      paid_reports = @invoice.promises.where.not(id: promise.id).paid_report
+      # 보류 시각이 회신 접수와 같은 트랜잭션에서 새긴 값(회신 created_at이 보류 시각 −5초 ~ +1초 안)일 때만 해제한다.
+      return unless paid_reports.where(created_at: (suspended_at - 5.seconds)..(suspended_at + 1.second)).exists?
+
+      @invoice.update_column(:reminders_suspended_at, nil)
     end
 
     # VIEW-7(Q30 — 2026-11-26) — 수신 거부는 같은 회원 안에서 번호 단위로 적용된다. 접수된

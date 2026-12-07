@@ -241,4 +241,39 @@ class ViewerPromisesTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     assert_select "h1", text: "링크가 만료되었거나 폐기되었습니다."
   end
+  # ── Q48(2026-12-07) — 「이번 주」 버튼 라벨·기준일 안내 ──
+
+  test "월요일 뷰어는 이번 주 라벨과 금요일 기준일 안내를 렌더한다 (Q48·PROMISE-1)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-12 10:00")) do              # 월요일
+      get viewer_path(invoice.token)
+      assert_response :success
+      assert_select "form.button_to button", text: "이번 주 내에 입금할게요", count: 1
+      assert_select "p", text: "금요일(2026-10-16)까지 입금하기로 약속됩니다", count: 1
+    end
+  end
+
+  test "금요일 뷰어는 다음 주 라벨과 다음 주 금요일 기준일 안내를 렌더한다 (Q48 경계)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-16 10:00")) do              # 금요일
+      get viewer_path(invoice.token)
+      assert_response :success
+      assert_select "form.button_to button", text: "다음 주까지 입금할게요", count: 1
+      assert_select "p", text: "다음 주 금요일(2026-10-23)까지 입금하기로 약속됩니다", count: 1
+    end
+  end
+
+  test "422 재렌더에서도 버튼 라벨·기준일 안내가 유지된다 (Q48 — create 포함 컨텍스트)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-16 10:00")) do              # 금요일 — 다음 주 라벨
+      post viewer_promises_path(invoice.token),
+           params: { promise: { kind: "date_selected", promised_on: "2026-10-15" } }  # 어제 — 422
+      assert_response :unprocessable_entity
+      assert_select "form.button_to button", text: "다음 주까지 입금할게요", count: 1
+      assert_select "p", text: "다음 주 금요일(2026-10-23)까지 입금하기로 약속됩니다", count: 1
+    end
+  end
 end

@@ -151,10 +151,14 @@
   <% end %>
 
   <div class="mt-5 grid gap-2.5">
-    <%# PROMISE-1 「이번 주 내에 입금할게요」 — 선택 즉시 접수(약속일은 서버가 산정 — 결정 #1) %>
-    <%= button_to "이번 주 내에 입금할게요", viewer_promises_path(@invoice.token),
+    <%# PROMISE-1 「이번 주(다음 주)까지 입금할게요」 — 선택 즉시 접수(약속일은 서버가 산정 — Q48:
+        월~목 접수는 이번 주 금요일, 금·토·일 접수는 다음 주 금요일 — 주말을 약속일로 만들지 않는다) %>
+    <%= button_to @this_week_next_week ? "다음 주까지 입금할게요" : "이번 주 내에 입금할게요", viewer_promises_path(@invoice.token),
           params: { promise: { kind: :this_week } },
           class: "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-xl bg-emerald-800 px-5 text-[15px] font-bold text-white shadow-sm transition duration-150 hover:bg-emerald-900 hover:shadow-md active:bg-emerald-950 active:shadow-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" %>
+    <p class="text-xs text-stone-400">
+      <%= @this_week_next_week ? "다음 주 금요일" : "금요일" %>(<%= display_date(@this_week_due_on) %>)까지 입금하기로 약속됩니다
+    </p>
     <%# PROMISE-1 「이미 입금했어요」 — 입금 완료 회신(PROMISE-7 — 상태 변경 없이 발행인 전달) %>
     <%= button_to "이미 입금했어요", viewer_promises_path(@invoice.token),
           params: { promise: { kind: :paid_report } },

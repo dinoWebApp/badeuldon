@@ -25,11 +25,36 @@ class PromiseTest < ActiveSupport::TestCase
     end
   end
 
-  test "금요일 접수 this_week는 당일 금요일로 산정된다 (당일 경계)" do
+  test "목요일 접수 this_week는 이번 주 금요일로 산정된다 (Q48 경계)" do
+    travel_to(Time.zone.parse("2026-10-15 09:00")) do
+      promise = invoices(:delta_issued).promises.build(kind: :this_week)
+      assert promise.valid?
+      assert_equal Date.new(2026, 10, 16), promise.promised_on
+    end
+  end
+
+  # Q48(2026-12-07) — 금·토·일 접수는 다음 주 금요일(종전의 금요일 당일 산정 폐기).
+  test "금요일 접수 this_week는 다음 주 금요일로 산정된다 (Q48 경계)" do
     travel_to(Time.zone.parse("2026-10-16 09:00")) do
       promise = invoices(:delta_issued).promises.build(kind: :this_week)
       assert promise.valid?
-      assert_equal Date.current, promise.promised_on
+      assert_equal Date.new(2026, 10, 23), promise.promised_on
+    end
+  end
+
+  # Q48 — this_week_target_date 단일 출처(모듈 메서드 직접 검증 — 뷰어 버튼 안내와 저장 콜백 공유).
+  test "this_week_target_date는 월~목은 이번 주 금요일·금토일은 다음 주 금요일을 돌려준다 (Q48)" do
+    {
+      "2026-10-12" => Date.new(2026, 10, 16),  # 월
+      "2026-10-14" => Date.new(2026, 10, 16),  # 수
+      "2026-10-15" => Date.new(2026, 10, 16),  # 목 — 경계
+      "2026-10-16" => Date.new(2026, 10, 23),  # 금 — 경계
+      "2026-10-17" => Date.new(2026, 10, 23),  # 토
+      "2026-10-18" => Date.new(2026, 10, 23)   # 일
+    }.each do |day, expected|
+      travel_to(Time.zone.parse("#{day} 09:00")) do
+        assert_equal expected, Promise.this_week_target_date
+      end
     end
   end
 

@@ -79,4 +79,21 @@ class App::InvoicesHelperTest < ActionView::TestCase
     assert_nil promise_track_schedule_notice([ inquiry, Promise.new(kind: :refusal) ])
     assert_nil promise_track_schedule_notice([])
   end
+
+  # ── T0 라벨 단일 출처 — 뱃지 라벨은 Invoice.status_label(모델 상수)과 같다(SEC-4 CSV 동일 출처) ──
+
+  test "invoice_badge_spec의 라벨은 Invoice.status_label과 같다 (T0·INV-4)" do
+    %w[draft issued viewed promised partially_paid paid voided].each do |status|
+      invoice = Invoice.new(status: status, due_on: Date.current)
+      spec = invoice_badge_spec(invoice)
+      assert_equal Invoice.status_label(status), spec[0], "#{status} 뱃지 라벨 불일치"
+    end
+  end
+
+  test "만기 경과 issued 계열은 연체 라벨·주황 톤으로 표시된다 (INV-4·DESIGN-2)" do
+    invoice = Invoice.new(status: :issued, due_on: Date.current - 1.day)
+    label, tone = invoice_badge_spec(invoice)
+    assert_equal "연체", label
+    assert tone.include?("orange"), "연체는 주황 톤이어야 한다"
+  end
 end

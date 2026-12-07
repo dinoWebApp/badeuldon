@@ -166,6 +166,7 @@
   <% end %>
 
   <%= render "app/shared/noti_digest_setting", user: @user %>
+  <%= render "data_export" %>
 
   <%# ── 회원 탈퇴(AUTH-1.5) — 위험 구역. 프로필 폼과 별개의 독립 DELETE 폼이다(폼 중첩 금지).
       불일치 등 실패 시 이 영역(#withdrawal 앵커)으로 되돌아온다(W-3). %>

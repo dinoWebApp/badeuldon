@@ -176,7 +176,12 @@ class App::InvoicesController < App::BaseController
   def remind
     # manual_step_key가 nil = 18종 중 참인 템플릿이 없는 창(예: 만기 도과 + 미래 약속의
     # 약속 전날 이전 구간 — Phase 6 C-2). 발송·로그 기록 없이 안내로 수렴한다(P1 톤).
-    return redirect_no_template if manual_template_key.nil?
+    # §7 50(Q46) — nil인 경우 마지막 단계(final_d14·promise_overdue)를 이미 보낸 청구면
+    # 종결 안내로 수렴한다(버튼은 숨겨져 있지만 직접 요청 가능).
+    if manual_template_key.nil?
+      return redirect_last_step_sent if Reminders::DispatchService.new.last_step_sent?(@invoice)
+      return redirect_no_template
+    end
 
     result = Reminders::SendService.new(
       invoice: @invoice, template_key: manual_template_key,
@@ -195,6 +200,12 @@ class App::InvoicesController < App::BaseController
   def redirect_no_template
     redirect_to app_invoice_path(@invoice), status: :see_other,
                 notice: "지금 상황에서 보낼 수 있는 안내 문구가 없습니다. 약속일이 지나면 자동으로 안내됩니다."
+  end
+
+  # §7 50(Q46) — 마지막 단계를 이미 보낸 청구(버튼은 숨겨져 있지만 직접 요청 가능).
+  def redirect_last_step_sent
+    redirect_to app_invoice_path(@invoice), status: :see_other,
+                notice: "마지막 단계 안내까지 이미 보냈습니다. 이 청구서는 보낼 정기 단계가 더 없습니다."
   end
 
   # REM-12·13 — 시퀀스 수동 재개("이후 재개는 U1의 수동 재요청으로만 가능" — 자동 재개는

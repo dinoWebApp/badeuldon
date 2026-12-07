@@ -63,6 +63,67 @@ class MessageLog < ApplicationRecord
     counted_for_cap(invoice_id).count
   end
 
+  # REM-6 — 한글 라벨의 단일 출처. 화면(헬퍼 App::RemindersHelper)·CSV 내보내기
+  # (Exports::CsvService — SEC-4)·알림톡 변수(Reminders::SendService)가 함께 쓴다.
+  # template_key는 credentials solapi.template_ids의 키(ALIMTALK_TEMPLATES.md)와 동일 문자열이다.
+  TEMPLATE_LABELS = {
+    "invoice_notice" => "만기 예정 안내",
+    "confirm_d1" => "입금 확인 안내",
+    "confirm_d1_opened" => "입금 확인 안내(열람 건)",
+    "requeue_d7" => "재안내(만기 7일 후)",
+    "final_d14" => "최종 안내(만기 14일 후)",
+    "issue_notice" => "발행 안내",
+    "promise_d1" => "약속일 전날 안내",
+    "promise_overdue" => "약속일 경과 안내",
+    "partial_paid" => "부분입금 확인·잔액 안내",
+    "paid_thanks" => "마감 확인·감사 안내",
+    "noti_opened" => "열람 알림",
+    "noti_promise" => "약속 접수 알림",
+    "noti_deposit_reply" => "입금 완료 회신 알림",
+    "noti_inquiry" => "문의 접수 알림",
+    "noti_refusal" => "수신 거부 접수 알림",
+    "noti_prenotice" => "발송 예정 사전 통보",
+    "noti_promise_unkept" => "약속 미이행 알림",
+    "noti_due_soon" => "만기 임박 알림",
+    "noti_due_soon_group" => "만기 임박 알림(묶음)",
+    "noti_ticket_reply" => "문의 답변 등록 알림",
+    "noti2_weekly_digest" => "주간 수금 요약",
+    "noti_recurring_issued" => "반복 청구 발행 안내",
+    "noti_recurring_held" => "반복 청구 발행 보류 안내",
+    "noti_tax_issued" => "세금계산서 발행 안내",
+    "phone_verification" => "가입 인증번호"
+  }.freeze
+
+  # REM-6 — 스킵 사유(error_code — Reminders::SendService·DispatchService)의 U1용 문구.
+  # 문구는 "독촉·연체" 대신 "안내" 어휘를 쓴다(LP-12·REM-2 톤 준칙 — U1 향 UI 문구).
+  SKIP_REASON_LABELS = {
+    "REFUSED" => "거래처가 추가 안내 수신을 거부하여 발송하지 않았습니다",
+    "SUSPENDED" => "안내가 보류 중이어서 발송하지 않았습니다",
+    "FINISHED" => "정기 안내가 종결되어 발송하지 않았습니다",
+    "INVALID_STATUS" => "발송할 수 없는 청구서 상태여서 발송하지 않았습니다",
+    "INELIGIBLE_PLAN" => "무료 플랜은 자동 안내 대상이 아니어서 발송하지 않았습니다",
+    "CAP_REACHED" => "청구 건당 발송 상한(5통)에 도달하여 발송하지 않았습니다",
+    "NO_PHONE" => "알림 수신 번호가 없어 발송하지 않았습니다",
+    "PAST_WINDOW" => "발송 가능 시점이 경과하여 발송하지 않습니다",
+    "DATE_BOUND_PASSED" => "안내 예정일이 지나 더 이상 이 안내를 보내지 않습니다"
+  }.freeze
+
+  # REM-6 — 발송 상태(status enum)의 한글 라벨.
+  STATUS_LABELS = { "pending" => "예정", "sent" => "발송됨", "failed" => "실패", "skipped" => "제외" }.freeze
+  # REM-6·REM-8 — 수신자·발신 경로의 한글 라벨.
+  RECIPIENT_ROLE_LABELS = { "debtor" => "거래처", "user" => "회원" }.freeze
+  ORIGIN_LABELS = { "auto" => "자동", "manual" => "직접" }.freeze
+
+  # 미지 키는 원문 폴백 — 새 템플릿 추가 전 발송분도 이력이 읽히게 한다.
+  def self.template_label(template_key)
+    TEMPLATE_LABELS.fetch(template_key.to_s, template_key)
+  end
+
+  # 미지 사유는 보수적 기본 문구 — "독촉·연체" 어휘를 피한다(REM-2).
+  def self.skip_reason_label(error_code)
+    SKIP_REASON_LABELS.fetch(error_code.to_s, "발송하지 않았습니다")
+  end
+
   private
 
   # Run C — 티켓 알림(invoice nil·ticket 있음)과 청구 발송(invoice 있음)은 배타적이다.

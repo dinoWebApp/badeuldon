@@ -23,6 +23,18 @@ class Invoice < ApplicationRecord
   # 부분입금까지 포함하는 INV-4 발행 분기 전체를 발행 계열로 본다.
   VOIDABLE_STATUSES = %w[ issued viewed overdue promised partially_paid ].freeze
 
+  # INV-4 — 상태(status enum)의 한글 라벨 단일 출처. 화면 뱃지(App::InvoicesHelper)와
+  # CSV 내보내기(SEC-4 — Exports::CsvService)가 함께 쓴다. 미지 키는 원문 폴백.
+  STATUS_LABELS = {
+    "draft" => "초안", "issued" => "대기 중", "viewed" => "열람", "overdue" => "연체",
+    "promised" => "약속 대기", "partially_paid" => "부분입금", "paid" => "수금 완료",
+    "voided" => "무효"
+  }.freeze
+
+  def self.status_label(status)
+    STATUS_LABELS.fetch(status.to_s, status)
+  end
+
   # PAY — 입금 기록 가능 상태 = 미수 계열(unsettled 스코프와 동일 모집단: 초안·수금완료·무효
   # 제외). VOIDABLE_STATUSES와 집합이 같아 보이지만 의미가 다르므로(무효 가능 = 이력 보존,
   # 입금 가능 = 잔액 회수) 별도 상수로 둔다. mark_paid!·mark_partially_paid!의 조건부 UPDATE가

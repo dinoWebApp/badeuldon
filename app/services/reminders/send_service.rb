@@ -324,17 +324,19 @@ module Reminders
       :skipped
     end
 
-    # 발송 성공 후속 — 자동 채무자 발송 한정. 시퀀스 종결(REM-12·13)과 약속 도과 U1 통보
-    # (NOTI-1)는 발송이 실제로 성공한 이 실행에서만 확정된다. 스캔 경로와 DeliverJob 재시도
-    # 경로가 같은 판정점을 공유한다. call에서 발송·기록 뒤 실행(§7 78).
+    # 발송 성공 후속 — 채무자 향 발송. 시퀀스 종결(REM-12·13)은 발송 경로(자동·수동)와 무관하게
+    # 마지막 단계의 발송 성공 시점에 확정한다(§7 50 — Q46). 약속 도과 U1 통보(NOTI-1)는
+    # 자동 발송에서만 보낸다(수동 발송은 회원이 직접 누른 경우라 알림이 중복된다).
     def after_send_hook
-      return unless @origin == "auto" && debtor?
+      return unless debtor?
 
       case @template_key
       when "final_d14"
         @invoice.finish_sequence!
       when "promise_overdue"
         @invoice.finish_sequence!
+        return unless @origin == "auto"
+
         # §7 78(Q41) — 회원 알림은 채무자 발송과 다른 잡으로 보낸다(같은 번호 거부 시 이 잡만 70초 재시도).
         Reminders::NotifyUserService.new(invoice: @invoice,
                                          template_key: "noti_promise_unkept",
@@ -408,6 +410,8 @@ module Reminders
       if @template_key == "noti_prenotice"
         variables["complete_url"] = prenotice_button_url
         variables["pending_url"] = prenotice_button_url
+        variables["발송시각"] = prenotice_send_time_label   # §7 39(Q49) — v2 템플릿 변수(기존 승인본에는 없어 무시됨)
+        variables["안내종류"] = prenotice_step_label
       end
       # NOTI-3(Q15·B-5 21번) — 반복 청구 보류 사유. 직전 발행 청구(last_invoice)에 연결된
       # 스케줄의 last_skip_reason을 읽는다(등록 전 템플릿이므로 실발송은 등록 후부터).
@@ -449,12 +453,32 @@ module Reminders
       "#{LINK_HOST}#{Rails.application.routes.url_helpers.app_invoice_path(@invoice)}"
     end
 
-    # PROMISE-4·ALIMTALK_TEMPLATES — U1 향 noti_promise의 this_week 약속은 날짜 대신
-    # "이번 주 내"로 치환한다. 채무자 향 템플릿(promise_d1·promise_overdue)은 실제 날짜를 유지.
+    # 사전통보 대상 단계(PrenoticeService#notify_prenotice_targets와 같은 판정 — steps_due_today의 첫 단계).
+    def prenotice_step_key
+      @prenotice_step_key ||= Reminders::DispatchService.new.steps_due_today(@invoice).first
+    end
+
+    def prenotice_step_label
+      key = prenotice_step_key
+      key ? MessageLog.template_label(key) : ""
+    end
+
+    # 실제 발송 예정 시각 — 대시보드 「오늘 발송 예정」 카드와 같은 산정(Reminders::SendSchedule 단일 출처).
+    def prenotice_send_time_label
+      key = prenotice_step_key
+      return "" unless key
+
+      Reminders::SendSchedule.hour_label(
+        Reminders::SendSchedule.send_at_for(user: @invoice.user, invoice: @invoice, template_key: key)
+      )
+    end
+
+    # PROMISE-4·ALIMTALK_TEMPLATES(Q48) — 약속일은 항상 실제 날짜로 표기한다. 종전의 U1 향
+    # noti_promise this_week "이번 주 내" 치환은 폐기(2026-12-07 결정 기록 Q48 — 실제 기준일과
+    # 다르게 읽히던 운영 실측 결함).
     def promise_label
       promise = latest_promise
       return "" unless promise&.promised_on
-      return "이번 주 내" if @template_key == "noti_promise" && promise.this_week?
 
       format_date(promise.promised_on)
     end

@@ -87,3 +87,6 @@ group :test do
   # PDF 텍스트 검증용 — 순수 Ruby(pdftotext/poppler 환경 의존 제거, CI Linux 빈 출력 실측)
   gem "pdf-reader", require: false
 end
+
+# SEC-4 — 데이터 내보내기(회원별 CSV) 생성
+gem "csv", "~> 3.3"

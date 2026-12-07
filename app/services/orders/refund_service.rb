@@ -61,6 +61,12 @@ module Orders
       unlinked.usable.order(:expires_at, :id).first || unlinked.order(:expires_at, :id).first
     end
 
+    # Q35 — 사용한 수금 패스 주문인가(환불 차단 대상 판정의 단일 출처: 사전 가드·관리자 확인창 공용).
+    def self.pass_in_use?(order)
+      pass = target_pass_for(order)
+      pass.present? && pass.remaining_uses < pass.total_uses
+    end
+
     # ip(ADMIN-2·Q32) — 컨트롤러가 ClientIp.of(request)로 넘긴 요청자 IP. 시도(attempt)·
     # 차단(blocked)·실패(failed)·완료(refund) 감사에 그대로 전달되며, 인자 없는 호출(runner·기존
     # 테스트)은 nil로 기록된다.

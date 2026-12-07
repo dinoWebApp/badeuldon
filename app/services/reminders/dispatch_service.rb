@@ -3,10 +3,11 @@
 # 매번 재계산한다.
 # - 기본 트랙: invoice_notice(만기 D-1) → confirm_d1|confirm_d1_opened(D+1 — 열람 이력 분기
 #   REM-4·SHARE-5, 1회 발송 후 분기 고정) → requeue_d7(D+7) → final_d14(D+14 — 발송 성공 후
-#   finish_sequence! REM-12, SendService 훅)
+#   finish_sequence! REM-12, SendService 훅 — 수동 발송도 같은 훅으로 종결, §7 50 Q46)
 # - 약속 트랙(PROMISE-3): 최신 약속(this_week·date_selected) 보유 건은 기본 트랙을 대체 →
 #   promise_d1(약속일-1) → promise_overdue(약속일+1 — 발송 성공 후 종결 REM-13 + U1 통보
-#   NOTI-1, SendService 훅). 재약속 시 최신 약속 기준으로 스텝이 재계산된다.
+#   NOTI-1, SendService 훅 — 수동 발송도 같은 훅으로 종결하고 U1 통보는 자동 발송에서만,
+#   §7 50 Q46). 재약속 시 최신 약속 기준으로 스텝이 재계산된다.
 # - 소급 창(REM-3): 스텝은 nominal 날짜부터 다음 평일까지만 발송(토·일 스텝의 자연 이연·장애
 #   다음날 회복 허용). 넘어간 스텝은 PAST_WINDOW로 1회만 기록해 업그레이드 등으로 인한 과거
 #   스텝 일괄 소급 발송을 차단한다.
@@ -116,6 +117,10 @@ module Reminders
     # PLAN-3 하드리밋)은 Reminders::SendService 가드가 확인한다.
     def manual_step_key(invoice)
       promise = latest_promise(invoice)
+      # §7 50(Q46) — 마지막 단계를 이미 보낸 청구는 수동으로 보낼 단계가 없다(final_d14·
+      # promise_overdue는 자동·수동 합쳐 1회).
+      return nil if last_step_sent?(invoice, promise)
+
       if promise&.promised_on
         return "promise_d1" if promise.promised_on - 1 == Date.current
         return "promise_overdue" if promise.promised_on < Date.current
@@ -136,6 +141,17 @@ module Reminders
       end
     end
 
+    # §7 50(Q46) — 트랙의 마지막 단계가 이미 발송됐는가. 기본 트랙은 final_d14, 약속 트랙은
+    # 최신 약속 이후의 promise_overdue(§7 58 — 이전 약속에서 보낸 이력은 새 약속에 대해
+    # "보냄"이 아니다).
+    def last_step_sent?(invoice, promise = latest_promise(invoice))
+      if promise&.promised_on
+        step_sent?(invoice, "promise_overdue", since: promise.created_at)
+      else
+        step_sent?(invoice, "final_d14")
+      end
+    end
+
     # 실행 계층(SendService)의 Q37 2차 검증용 — 단계의 기준일(nominal)을 돌려준다.
     # DATE_BOUND_KEYS 밖의 키는 nil(검증 대상 아님).
     def nominal_on_for(invoice, template_key)
@@ -152,6 +168,10 @@ module Reminders
 
     def dispatch(invoice, phone_counts)
       promise = latest_promise(invoice)
+      # §7 50(Q46) — 마지막 단계를 이미 보낸 미종결 청구는 종결로 맞춘다(수동 발송 등 훅 밖에서
+      # 보낸 과거 이력). 그 청구는 더 처리하지 않는다.
+      return invoice.finish_sequence! if !invoice.sequence_finished? && last_step_sent?(invoice, promise)
+
       steps_for(invoice, promise: promise).each do |template_key, nominal_on|
         dispatch_step(invoice, template_key, nominal_on, promise, phone_counts)
       end

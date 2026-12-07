@@ -610,4 +610,19 @@ class InvoiceTest < ActiveSupport::TestCase
     assert invoice.issue!, -> { invoice.errors.full_messages.join(", ") }
     invoice.reload
   end
+
+  # ── T0 라벨 단일 출처(INV-4) — 뱃지(App::InvoicesHelper)·CSV 내보내기(SEC-4)가 함께 쓴다 ──
+
+  test "STATUS_LABELS 8종·status_label 미지 키 원문 폴백 (T0·INV-4)" do
+    assert_equal 8, Invoice::STATUS_LABELS.size
+    assert_equal "초안", Invoice.status_label(:draft)
+    assert_equal "대기 중", Invoice.status_label("issued")
+    assert_equal "열람", Invoice.status_label(:viewed)
+    assert_equal "연체", Invoice.status_label(:overdue)
+    assert_equal "약속 대기", Invoice.status_label(:promised)
+    assert_equal "부분입금", Invoice.status_label(:partially_paid)
+    assert_equal "수금 완료", Invoice.status_label(:paid)
+    assert_equal "무효", Invoice.status_label(:voided)
+    assert_equal "unknown_status", Invoice.status_label("unknown_status"), "미지 키는 원문 폴백이다"
+  end
 end

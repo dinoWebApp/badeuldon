@@ -49,11 +49,9 @@
         </div>
       </div>
 
-      <%# LP-1 보조 CTA — 작동 방식 섹션으로의 인페이지 이동은 SURF-4 앵커 규칙과 충돌해 비활성 유지 %>
-      <button type="button" aria-disabled="true" disabled
-            class="mt-8 cursor-not-allowed rounded-xl border border-emerald-800 px-6 py-3 text-base font-semibold text-emerald-800 opacity-60">
-        작동 방식 보기
-      </button>
+      <%# LP-1 보조 CTA — 같은 페이지의 작동 방식 섹션으로 이동한다(SURF-4는 표면 간 이동 규칙이라 랜딩 내 앵커와 무관하다 — 2026-12-07 §7 1). %>
+      <%= link_to "작동 방식 보기", "#how-it-works",
+            class: "mt-8 inline-flex min-h-11 items-center justify-center rounded-xl border border-emerald-800 px-6 py-3 text-base font-semibold text-emerald-800 transition duration-150 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700" %>
     </div>
 
     <%# 우측 — 청구서 뷰어(③) 정적 목업. 뷰어 화면 구조(발행인 안내 → 청구 내역 카드 →

@@ -30,11 +30,12 @@ class App::DashboardsController < App::BaseController
     scope.sum(:total_amount) - Payment.where(invoice_id: scope.select(:id)).sum(:amount)
   end
 
-  # DASH-2 — 오늘의 액션: ① 마감 대기 = 입금 완료 회신(PROMISE-7)이 접수된 미마감 청구
-  # ( unsettled — 수금 마감은 PAY에서 U1 확인으로만 ), ② 답변 대기 = 무답변 문의(PROMISE-6).
+  # DASH-2 — 오늘의 액션: ① 마감 대기 = 최신 응답이 입금 완료 회신(PROMISE-7·Q45)인 미마감 청구
+  # ( unsettled — 수금 마감은 PAY에서 U1 확인으로만. 새 날짜 약속이 회신을 대체하면 카드에서 빠진다 ),
+  # ② 답변 대기 = 무답변 문의(PROMISE-6).
   def load_action_items(invoices)
     @closure_awaiting_invoices = invoices.unsettled
-      .where(id: Promise.paid_report.select(:invoice_id))
+      .where(id: Promise.latest_per_invoice.paid_report.select(:invoice_id))
       .includes(:client).sorted_by_due
     @awaiting_answer_inquiries = Promise.inquiry.unanswered
       .where(invoice_id: invoices.select(:id))

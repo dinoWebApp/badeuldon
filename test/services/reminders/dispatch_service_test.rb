@@ -719,5 +719,140 @@ module Reminders
         assert_equal false, DispatchService.new.restartable?(invoice)
       end
     end
+
+  # ── Q46(2026-12-07) — 마지막 단계 1회·발송 시점 종결·수동 버튼 제외 ──
+
+  test "last_step_sent?는 기본 트랙 final_d14·약속 트랙은 최신 약속 이후 promise_overdue를 본다 (Q46·§7 58)" do
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 10, 27))
+    scanner = DispatchService.new
+
+    # 이전 약속과 그 도과 발송 — 월요일에 접수·발송(새 약속 이전 이력).
+    travel_to(MONDAY_2PM) do
+      old_promise = create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 20))
+      old_promise.update_column(:promised_on, Date.new(2026, 11, 5))  # 과거 약속일 마킹(검증 우회 패턴)
+      MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "promise_overdue",
+                         recipient_role: :debtor, status: :sent, created_at: old_promise.created_at + 1.minute)
+    end
+
+    travel_to(TUESDAY_2PM) do
+      assert_equal true, scanner.last_step_sent?(invoice)   # 이전 약속 자체의 도과 발송 — 그 약속 기준으론 보냄
+
+      MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "final_d14",
+                         recipient_role: :debtor, status: :sent, origin: :manual)
+      # 약속 트랙은 final_d14 이력을 보지 않는다 — 최신 약속 이후 promise_overdue만 본다(Q46).
+      assert_equal true, scanner.last_step_sent?(invoice)   # 여전히 이전 약속이 최신 — 도과 발송 인정
+
+      create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 25))
+      assert_equal false, scanner.last_step_sent?(invoice)  # 새 약속 이후 이력 없음(§7 58)
+    end
+
+    # 기본 트랙(약속 없음) — final_d14 이력으로 판정한다(origin 무관 — Q46)
+    other = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                    due_on: Date.new(2026, 10, 20))
+    travel_to(TUESDAY_2PM) do
+      assert_equal false, scanner.last_step_sent?(other)
+      MessageLog.create!(invoice: other, user: other.user, template_key: "final_d14",
+                         recipient_role: :debtor, status: :sent, origin: :manual)
+      assert_equal true, scanner.last_step_sent?(other)
+    end
+  end
+
+  test "manual_step_key는 마지막 단계를 보낸 청구에서 nil이다 (Q46)" do
+    scanner = DispatchService.new
+    base_track = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                         due_on: Date.new(2026, 10, 20))
+    promise_track = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                            due_on: Date.new(2026, 11, 9))
+
+    travel_to(TUESDAY_2PM) do
+      assert_equal "final_d14", scanner.manual_step_key(base_track)   # 미발송 — 기존 키
+      MessageLog.create!(invoice: base_track, user: base_track.user, template_key: "final_d14",
+                         recipient_role: :debtor, status: :sent, origin: :manual)
+      assert_nil scanner.manual_step_key(base_track)                  # 수동으로 보냈어도 nil(Q46)
+
+      promise = create_promise(promise_track, kind: :date_selected, promised_on: Date.new(2026, 11, 20))
+      promise.update_column(:promised_on, Date.new(2026, 11, 8))      # 과거 약속 — overdue 도래
+      assert_equal "promise_overdue", scanner.manual_step_key(promise_track)
+      MessageLog.create!(invoice: promise_track, user: promise_track.user,
+                         template_key: "promise_overdue", recipient_role: :debtor,
+                         status: :sent, created_at: promise.created_at + 1.minute)
+      assert_nil scanner.manual_step_key(promise_track)               # 최신 약속 이후 발송 — nil(Q46)
+    end
+  end
+
+  test "스캔은 마지막 단계를 보냈는데 종결 마킹이 빠진 청구를 종결로 맞추고 새 발송은 0건이다 (Q46)" do
+    base_track = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                         due_on: Date.new(2026, 10, 27))
+    promise_track = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                            due_on: Date.new(2026, 11, 9))
+
+    travel_to(MONDAY_2PM) do
+      MessageLog.create!(invoice: base_track, user: base_track.user, template_key: "final_d14",
+                         recipient_role: :debtor, status: :sent, origin: :manual)
+      promise = create_promise(promise_track, kind: :date_selected, promised_on: Date.new(2026, 11, 9))
+      MessageLog.create!(invoice: promise_track, user: promise_track.user,
+                         template_key: "promise_overdue", recipient_role: :debtor,
+                         status: :sent, created_at: promise.created_at + 1.minute)
+    end
+    assert_not base_track.reload.sequence_finished?
+    assert_not promise_track.reload.sequence_finished?
+
+    travel_to(TUESDAY_2PM) do
+      dispatched_logs_for(base_track)
+      dispatched_logs_for(promise_track)
+    end
+
+    assert base_track.reload.sequence_finished?                      # 스캔이 종결로 맞춘다(Q46)
+    assert promise_track.reload.sequence_finished?
+    assert_empty debtor_new_logs(promise_track)                      # promise_overdue 재발송 0
+  end
+
+  test "재약속 청구(과거 final_d14 발송 이력)는 스캔에서 종결되지 않는다 (Q46 역보호)" do
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 10, 20))
+    travel_to(MONDAY_2PM) do
+      MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "final_d14",
+                         recipient_role: :debtor, status: :sent, origin: :manual)
+      invoice.finish_sequence!
+      # 종결 이후 재약속 — 새 트랙의 promise_d1(11-19)·promise_overdue(11-21)는 미발송
+      create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 20))
+    end
+    invoice.update_column(:sequence_finished_at, nil)                # 종결 마킹 누락 상태로 스캔
+
+    travel_to(Time.zone.parse("2026-11-19 14:00")) do                # promise_d1 도래일
+      logs = dispatched_logs_for(invoice)
+      assert logs.any? { |log| log.template_key == "promise_d1" && log.sent? }
+    end
+
+    assert_not invoice.reload.sequence_finished?                     # 약속 트랙 진행 중 — 종결 아님
+  end
+
+  test "종결 청구에 새 약속 후 재개하면 스캔이 약속 트랙 스텝을 정상 발송한다 (Q46·REM-13 재개)" do
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 10, 20))
+    travel_to(MONDAY_2PM) do
+      MessageLog.create!(invoice: invoice, user: invoice.user, template_key: "final_d14",
+                         recipient_role: :debtor, status: :sent, origin: :manual)
+      invoice.finish_sequence!
+      create_promise(invoice, kind: :date_selected, promised_on: Date.new(2026, 11, 20))
+    end
+
+    travel_to(Time.zone.parse("2026-11-19 14:00")) do
+      assert_equal true, DispatchService.new.restartable?(invoice)
+      assert invoice.restart_sequence!
+      logs = dispatched_logs_for(invoice)
+      assert logs.any? { |log| log.template_key == "promise_d1" && log.sent? }
+    end
+
+    assert_not invoice.reload.sequence_finished?
+  end
+
+  private
+
+  def debtor_new_logs(invoice)
+    MessageLog.where(invoice_id: invoice.id, recipient_role: :debtor,
+                     created_at: TUESDAY_2PM.all_day)
+  end
   end
 end

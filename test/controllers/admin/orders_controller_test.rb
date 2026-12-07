@@ -419,7 +419,9 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     admin_login(admins(:ops))
     order = orders(:delta_pass_order)
     order.user.payment_passes.destroy_all
-    order.user.payment_passes.create!(order: order, total_uses: 10, remaining_uses: 8,
+    # §7 86 갱신 — 1건 이상 사용한 패스는 이제 차단 확인창이 렌더되므로, 기존 확인창 문구
+    # 단언은 미사용(잔여 10/10) 패스 주문으로 좁혀 원래 검증 대상(잔여·소요 기간 안내)을 유지한다
+    order.user.payment_passes.create!(order: order, total_uses: 10, remaining_uses: 10,
                                       expires_at: 90.days.from_now)
 
     get admin_order_path(order)
@@ -428,8 +430,45 @@ class Admin::OrdersControllerTest < ActionDispatch::IntegrationTest
     assert_select "input[type=submit][data-turbo-confirm]" do |inputs|
       confirm = inputs.first["data-turbo-confirm"]
       assert_includes confirm, "4,000원"
-      assert_includes confirm, "잔여 8/10건"
+      assert_includes confirm, "잔여 10/10건"
       assert_includes confirm, Orders::RefundService::REFUND_SETTLEMENT_NOTICE
+    end
+  end
+
+  # ── ADMIN-11·Q35(§7 86) — 차단 대상 주문의 확인창: 첫 문장 알림·실행 버튼 비활성 ──
+
+  test "사용한 패스 주문 상세는 차단 안내 문구로 시작하고 실행 버튼이 비활성이다 (ADMIN-11·Q35·§7 86)" do
+    admin_login(admins(:ops))
+    order = orders(:delta_pass_order)
+    order.user.payment_passes.destroy_all
+    order.user.payment_passes.create!(order: order, total_uses: 10, remaining_uses: 7,
+                                      expires_at: 90.days.from_now)
+
+    get admin_order_path(order)
+
+    assert_response :success
+    assert_select "input[type=submit][data-turbo-confirm]" do |inputs|
+      confirm = inputs.first["data-turbo-confirm"]
+      assert_match(/\A이 주문은 이미 사용한 수금 패스가 있어 환불할 수 없습니다\(잔여 7건\)\. PG 취소 요청은 보내지 않습니다\./, confirm)
+      assert inputs.first["disabled"].present?, "차단 대상은 실행 버튼이 비활성이다"
+    end
+  end
+
+  test "미사용 패스 주문 상세는 기존 확인 문구·활성 실행 버튼을 유지한다 (ADMIN-11·§7 86)" do
+    admin_login(admins(:ops))
+    order = orders(:delta_pass_order)
+    order.user.payment_passes.destroy_all
+    order.user.payment_passes.create!(order: order, total_uses: 10, remaining_uses: 10,
+                                      expires_at: 90.days.from_now)
+
+    get admin_order_path(order)
+
+    assert_response :success
+    assert_select "input[type=submit][data-turbo-confirm]" do |inputs|
+      confirm = inputs.first["data-turbo-confirm"]
+      assert_match(/\A환불을 실행할까요\?/, confirm)
+      assert_includes confirm, "잔여 10/10건"
+      assert_nil inputs.first["disabled"], "차단 대상이 아니면 실행 버튼이 활성이다"
     end
   end
 

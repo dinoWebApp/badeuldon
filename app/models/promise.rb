@@ -4,7 +4,8 @@
 # 회원 탈퇴(AUTH-1.5)·관리자 계정 삭제(ADMIN-3·Q13) 시에는 연쇄 삭제된다 — 감사 로그
 # (ADMIN-2)만 보존된다.
 # kind별 의미:
-#   this_week     「이번 주 내에 입금할게요」 — 약속일은 서버가 접수일 기준 산정(결정 #1)
+#   this_week     「이번 주(또는 다음 주)까지 입금할게요」 — 약속일은 서버가 접수일 기준
+#                    산정(Q48 — 월~목은 이번 주 금요일, 금·토·일은 다음 주 금요일)
 #   date_selected 「입금 예정일 지정」     — 채무자 지정일(당일 허용, 어제 이전 차단 — 결정 #3)
 #   paid_report   「이미 입금했어요」      — 시퀀스 정지·DASH-2 마감 대기. 마감은 U1 확인으로만
 #                                            확정된다(허위 회신 방지 — PROMISE-7)
@@ -27,6 +28,9 @@ class Promise < ApplicationRecord
   scope :answered, -> { where.not(answered_at: nil) }
   scope :unanswered, -> { where(answered_at: nil) }
 
+  # Q45 — 청구별 최신 응답(마감 대기는 최신 응답이 입금 완료 회신인 청구만 담는다). id는 접수 순과 일치한다.
+  scope :latest_per_invoice, -> { where(id: select("MAX(id)").group(:invoice_id)) }
+
   validates :kind, presence: true
   # memo — inquiry 전용 자유 메모(상한 2,000자). answer는 U1만 기록하며(App::PromisesController#answer),
   # 채무자 요청 경로의 허용 파라미터에는 절대 포함하지 않는다(PROMISE-2·P3).
@@ -43,8 +47,16 @@ class Promise < ApplicationRecord
   # 오염하지 않게 한다(PROMISE-2 보조). 산정 콜백보다 먼저 선언해 this_week 산정값을 보존한다.
   before_validation :normalize_kind_fields
 
-  # 결정 #1 — this_week는 채무자 입력 없이 서버가 KST 접수일 기준으로 약속일을 산정한다(TIME-1).
+  # Q48 — this_week는 채무자 입력 없이 서버가 KST 접수일 기준으로 약속일을 산정한다(TIME-1).
+  # 산정 기준은 this_week_target_date의 단일 출처(뷰어 버튼 안내와 공유)를 따른다.
   before_validation :compute_this_week_promised_on, if: :this_week?
+
+  # Q48 — this_week 약속일 산정의 단일 출처(뷰어 버튼 안내와 저장 콜백이 같이 쓴다 — TIME-1 KST).
+  # 월~목 접수 → 이번 주 금요일, 금·토·일 접수 → 다음 주 금요일(주 시작은 월요일 — 주말을 약속일로 만들지 않는다).
+  def self.this_week_target_date(base: Date.current)
+    friday_offset = base.friday? || base.saturday? || base.sunday? ? 11 : 4
+    base.beginning_of_week + friday_offset
+  end
 
   # PROMISE-6 — U1 답변 등록(1문의 1답변 — 무답변 inquiry에 1회 한정). answered_at은
   # 이 메서드가 유일한 기록 경로다. 성공 true / 실패 false(errors로 P1 톤 안내).
@@ -68,11 +80,10 @@ class Promise < ApplicationRecord
     self.memo = nil unless inquiry?
   end
 
-  # 결정 #1 — 「이번 주 금요일」: 접수일이 월~금이면 이번 주 금요일, 토·일이면 다음 주
-  # 금요일(주 시작은 월요일). REM-3 평일 발송 기준과 정합되도록 주말을 약속일로 만들지 않는다.
+  # Q48 — 약속일 산정은 this_week_target_date(단일 출처)에 위임한다. 금요일 접수도 약속일이
+  # 당일이 되어 전날 안내가 성립하지 않으므로 다음 주 금요일로 산정한다(기존 약속 이력은 소급하지 않는다).
   def compute_this_week_promised_on
-    friday_offset = Date.current.saturday? || Date.current.sunday? ? 11 : 4
-    self.promised_on = Date.current.beginning_of_week + friday_offset
+    self.promised_on = self.class.this_week_target_date
   end
 
   def promised_on_not_in_past

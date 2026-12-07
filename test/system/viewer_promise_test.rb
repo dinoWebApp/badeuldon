@@ -25,4 +25,22 @@ class ViewerPromiseTest < ApplicationSystemTestCase
     assert invoice.reload.promised?                                 # INV-4 — issued→promised
     assert_equal Date.new(2026, 10, 16), invoice.promises.sole.promised_on  # 수요일 → 이번 주 금
   end
+
+  # Q48(2026-12-07) — 금·토·일 접수는 다음 주 금요일 약속이고 버튼 라벨·기준일 안내가 바뀐다.
+  test "금요일 접수는 다음 주까지 입금할게요 라벨로 다음 주 금요일 약속을 만든다 (Q48 무가입 여정)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-16 10:00")) do              # 금요일
+      visit viewer_path(invoice.token)
+
+      assert_button "다음 주까지 입금할게요"
+      assert_text "다음 주 금요일(2026-10-23)까지 입금하기로 약속됩니다"   # 기준일 버튼 아래 사전 안내
+
+      click_on "다음 주까지 입금할게요"
+      assert_text "감사합니다. 발행인에게 전달했습니다."
+    end
+
+    assert invoice.reload.promised?
+    assert_equal Date.new(2026, 10, 23), invoice.promises.sole.promised_on  # 다음 주 금요일
+  end
 end

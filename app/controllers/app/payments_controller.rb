@@ -55,8 +55,9 @@ class App::PaymentsController < App::BaseController
   end
 
   # Q22 — 과다입금 초과분 안내. 환불은 자동 처리하지 않고 오프라인 조율로 안내한다.
+  # Q47·PAY-4 — 초과분이 있는 마감에서는 채무자 감사 안내(paid_thanks)를 보내지 않는다.
   def over_notice
-    "입금액이 남은 잔액을 #{delimited(@record_service.over_amount)}원 초과해 초과분은 마감 기록 비고에 남겼습니다. 환불은 거래처와 직접 조율해 주세요."
+    "입금액이 남은 잔액을 #{delimited(@record_service.over_amount)}원 초과해 초과분은 마감 기록 비고에 남겼습니다. 환불은 거래처와 직접 조율해 주세요. 초과분이 있어 이번 마감에서는 감사 안내는 보내지 않습니다."
   end
 
   def delimited(amount)

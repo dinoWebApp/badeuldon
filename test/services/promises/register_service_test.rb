@@ -371,7 +371,119 @@ module Promises
       assert_empty fake.calls                                        # 실발송 0건
     end
 
-    test "전파 뒤 트랜잭션이 실패하면 접수·전파 마킹이 함께 롤백된다 (VIEW-7·Q30 — 같은 트랜잭션·리뷰 제안 2)" do
+  # ── Q45(2026-12-07) — 새 날짜 약속(this_week·date_selected)은 입금 완료 회신을 대체한다 ──
+
+  test "paid_report로 생긴 보류는 이어지는 date_selected 약속으로 해제되고 약속 알림이 인큐된다 (Q45)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call
+    end
+    assert invoice.reload.reminders_suspended?
+
+    travel_to(Time.zone.parse("2026-10-14 10:05")) do
+      assert_enqueued_with job: Reminders::DeliverJob,
+                           args: [ invoice.id, "noti_promise", "user" ] do
+        RegisterService.new(invoice: invoice, kind: :date_selected,
+                            promised_on: Date.new(2026, 10, 30)).call
+      end
+    end
+
+    assert_nil invoice.reload.reminders_suspended_at          # 회신으로 생긴 보류 해제
+  end
+
+  test "paid_report로 생긴 보류는 이어지는 this_week 약속으로도 해제된다 (Q45)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call
+      RegisterService.new(invoice: invoice, kind: :this_week).call
+    end
+
+    assert_nil invoice.reload.reminders_suspended_at
+  end
+
+  test "paid_report 뒤 다른 응답(문의)이 온 청구도 회신 이력 전체 판정으로 해제된다 (Q45 — 리뷰 반영)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call
+      RegisterService.new(invoice: invoice, kind: :inquiry, memo: "계좌 문의").call
+    end
+    assert invoice.reload.reminders_suspended?                # 문의는 보류를 건드리지 않는다
+
+    travel_to(Time.zone.parse("2026-10-14 10:10")) do
+      RegisterService.new(invoice: invoice, kind: :date_selected,
+                          promised_on: Date.new(2026, 10, 30)).call
+    end
+
+    assert_nil invoice.reload.reminders_suspended_at          # 직전 응답이 아니라 회신 이력 기준
+  end
+
+  test "paid_report를 두 번 연속 접수한 뒤의 날짜 약속도 보류를 해제한다 (Q45 — 보류 시각 불변)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call
+    end
+    suspended_at = invoice.reload.reminders_suspended_at
+
+    travel_to(Time.zone.parse("2026-10-14 10:00:10")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call   # 이미 보류 — 시각 불변
+    end
+    assert_equal suspended_at, invoice.reload.reminders_suspended_at
+
+    travel_to(Time.zone.parse("2026-10-14 10:10")) do
+      RegisterService.new(invoice: invoice, kind: :date_selected,
+                          promised_on: Date.new(2026, 10, 30)).call
+    end
+
+    assert_nil invoice.reload.reminders_suspended_at
+  end
+
+  test "회신 이력이 없던 보류 중 청구(문의만 접수)의 날짜 약속은 보류를 해제하지 않는다 (Q45 예외)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      invoice.touch(:reminders_suspended_at)                 # U1이 직접 건 보류(REM-7)
+      RegisterService.new(invoice: invoice, kind: :inquiry, memo: "계좌 문의").call
+      RegisterService.new(invoice: invoice, kind: :date_selected,
+                          promised_on: Date.new(2026, 10, 30)).call
+    end
+
+    assert invoice.reload.reminders_suspended?               # REM-7 보류는 약속으로 해제되지 않는다
+  end
+
+  test "U1이 직접 건 보류 뒤 paid_report가 와도 시각이 불변이고 날짜 약속은 해제하지 않는다 (Q45·REM-7)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      invoice.touch(:reminders_suspended_at)
+    end
+    held_at = invoice.reload.reminders_suspended_at
+
+    travel_to(Time.zone.parse("2026-10-14 10:10")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call  # 이미 보류 — 시각 불변
+      RegisterService.new(invoice: invoice, kind: :date_selected,
+                          promised_on: Date.new(2026, 10, 30)).call
+    end
+
+    assert_equal held_at, invoice.reload.reminders_suspended_at
+  end
+
+  test "거래처 단위 보류가 겹친 청구의 날짜 약속은 청구 보류를 해제하지 않는다 (Q45 — REM-7 전파 재개 불가)" do
+    invoice = invoices(:delta_issued)
+
+    travel_to(Time.zone.parse("2026-10-14 10:00")) do
+      RegisterService.new(invoice: invoice, kind: :paid_report).call
+      invoice.client.touch(:reminders_suspended_at)
+      RegisterService.new(invoice: invoice, kind: :this_week).call
+    end
+
+    assert invoice.reload.reminders_suspended?
+  end
+
+  test "전파 뒤 트랜잭션이 실패하면 접수·전파 마킹이 함께 롤백된다 (VIEW-7·Q30 — 같은 트랜잭션·리뷰 제안 2)" do
       invoice = invoices(:delta_issued)
       sibling = users(:delta).clients.create!(name: "델타롤백", contact_name: "덜롤백",
                                               phone: "010-3333-7777")
