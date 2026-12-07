@@ -47,13 +47,13 @@ bin/jobs                         # Solid Queue 잡 프로세스
 | AUTH | 이메일/비밀번호(8자 이상, OAuth 폐기, AUTH-1), 2FA 관리자(AUTH-7), SMS 가입 인증+24h 파기(AUTH-9), 회원 탈퇴+결제 사본 5년 비식별 보존(AUTH-1.5·Q33) |
 | ONB / CLIENT | 3분 첫 발행, 거래처 CRUD·지급 성적표(CLIENT-3/4)·발행 이력 있으면 삭제 차단 |
 | INV / SHARE | 상태 전이(INV-4), 만기 +30일(INV-3), 발행 후 수정 불가(INV-5), 반복 청구(INV-7), 비추측 토큰·JS 비콘 열람 추적·최초 열람 알림(SHARE-4·Q36) |
-| REM / NOTI | 서비스 명의(REM-1), 4톤, 평일 09-18 허용 창(REM-3), DATE_BOUND 당일만(Q37), 건당 5통 상한(수동 합산, PLAN-3·Q28), 20초 간격·70초 재시도(Q38), 사전통보 실제 발송일 오늘만(REM-11), 발송 성공 이력 불변·후속 회원 알림은 별도 잡(Q41), 첫 발행 보류도 통보(Q42), 만기 임박 묶음(Q43), 주간 요약 청구 단위·월 09:30(Q44) |
-| PROMISE / PAY | 무가입 응답·재스케줄·채무자 마감 불가(PROMISE-7), 원클릭 마감·부분입금·수금완료 PDF(PAY-6)·계좌조회 금지(PAY-5) |
-| PLAN | Free(3건/5거래처)·Plus(9,900원 선불 Q34)·수금 패스(10건, 사용 시 환불 불가 Q35), 포트원 채널 키 분리(`PortOne::ChannelKey`)·재조회 확정(`PaymentVerifier`/`BillingKeyVerifier`)·PC QR 카드 등록(Q40), 관리자 환불(PLAN-9) |
+| REM / NOTI | 서비스 명의(REM-1), 4톤, 평일 09-18 허용 창(REM-3), DATE_BOUND 당일만(Q37), 건당 5통 상한(수동 합산, PLAN-3·Q28), 20초 간격·70초 재시도(Q38), 사전통보 실제 발송일 오늘만(REM-11), 발송 성공 이력 불변·후속 회원 알림은 별도 잡(Q41), 첫 발행 보류도 통보(Q42), 만기 임박 묶음(Q43), 주간 요약 청구 단위·월 09:30(Q44), 마지막 단계는 1회·수동 발송도 종결(Q46), 알림톡 개정은 새 이름 등록 뒤 코드 값만 교체(Q49·ALIMTALK_TEMPLATES.md B-10) |
+| PROMISE / PAY | 무가입 응답·재스케줄·채무자 마감 불가(PROMISE-7), 원클릭 마감·부분입금·수금완료 PDF(PAY-6)·계좌조회 금지(PAY-5), 새 약속이 입금 완료 회신 대체(Q45)·"이번 주" 약속은 금·토·일 접수 시 다음 주 금요일(Q48)·과다입금 마감은 감사 안내 없음(Q47) |
+| PLAN | Free(3건/5거래처)·Plus(9,900원 선불 Q34)·수금 패스(10건, 사용 시 환불 불가 Q35), 포트원 채널 키 분리(`PortOne::ChannelKey`)·재조회 확정(`PaymentVerifier`/`BillingKeyVerifier`)·PC QR 카드 등록(Q40), 관리자 환불(PLAN-9 — 사용한 수금 패스는 확인창에서 차단), 해지 강등은 다음 날 06:05 잡(안내 문구 일치) |
 | VIEW | 비로그인·인앱 QA(VIEW-1)·마케팅/③→① 링크 금지(VIEW-8·SURF-4)·수신 거부 재개 불가 & 회원 내 번호 단위 `refused_phone` 고정(VIEW-7·Q30) |
 | DASH / SALES | 오늘의 액션 5종(DASH-2)·지연/신고 리포트(DASH-5/6), 영업 추천 이원화(sales 20% 12m / officer 15% 무기한)·주간 코드·첫결제 20%(Q24) |
 | LEGAL / REF / TAX | D+30 내용증명 PDF(5,000원)·추심 소개(REF-2), 전자세금계산서 바로빌(300원·Q21)·자격 차단(TAX-3)·스위치 `TAX_INVOICE_ENABLED`(기본 꺼짐, TAX-4) |
-| ADMIN / SEC / SURF | 2FA·감사 로그(`ClientIp.of(request)` 전원 기록, ADMIN-2·Q32)·환불(owner, ADMIN-11)·발송 멱등(SEC-5)·`/app`/`/b/*`/`/admin`/`/card_registrations/*` noindex(SURF-3)·블로그/도구 색인 허용 |
+| ADMIN / SEC / SURF | 2FA·감사 로그(`ClientIp.of(request)` 전원 기록, ADMIN-2·Q32)·환불(owner, ADMIN-11)·데이터 내보내기 CSV `/app/exports`(SEC-4)·발송 멱등(SEC-5)·`/app`/`/b/*`/`/admin`/`/card_registrations/*` noindex(SURF-3)·블로그/도구 색인 허용 |
 
 ## 라우팅 · 코딩 · UI · 테스트 필수 가드레일
 
@@ -85,5 +85,5 @@ bin/jobs                         # Solid Queue 잡 프로세스
 ## 배포 인프라 & 현재 상태 (상세: `docs/OPERATIONS_LOG.md`)
 
 - **운영**: `badeuldon.kr` → Cloudflare 터널(`cloudflared`, host net) → `kamal-proxy`(127.0.0.1:3000) → `badeuldon-web`/`badeuldon-job`. 서버 Tailscale `100.98.162.61` SSH `kgj`, 공유 레지스트리 `:5000`, SQLite 볼륨 `badeuldon_storage`(매일 04:15 KST 백업). 배포 전 커밋 필수(`bin/kamal deploy`).
-- **최신 반영**: 전 도메인 구현 완료 · `2026-12-03` 런칭 테스트 결함 일괄 수정 배치(T0~T9, PRD v0.54 Q34~Q40) 커밋 `8f37c0f`·배포 · `2026-12-07` 후속 수정 배치(§7 78·81·79·82·37·83·85, PRD v0.55 Q41~Q44) 커밋 `19a48e9`·`c1b4cac`·`d4c2cc9`·운영 배포 완료(schema `20261207030000`, `bin/ci` 2,145 runs 0 failures).
-- **대기·후속**: 배포 뒤 운영 실측 5항목(`_workspace/08_run_report.md`), 런칭 테스트 잔여(결정 필요 17건 일괄 배치 — 2026-12-07 승인·새 세션에서 시작 / 2026-12-07 배포분 재확인 §7 78·81·79·37·85 / 솔라피 `noti_due_soon_group` 승인 뒤 credentials 커밋·배포(2026-12-07 신청·검수 중 — 승인 전 커밋 금지) / 날짜 경과·최종 정리), 바로빌 포인트 충전 후 `TAX_INVOICE_ENABLED=true` 전환, 법무 확인. 작업 재개는 `.zcode/progress.json` 확인.
+- **최신 반영**: 전 도메인 구현 완료 · `2026-12-03` 런칭 테스트 결함 일괄 수정 배치(T0~T9, PRD v0.54 Q34~Q40) 커밋 `8f37c0f`·배포 · `2026-12-07` 후속 수정 배치(§7 78·81·79·82·37·83·85, PRD v0.55 Q41~Q44) 커밋 `19a48e9`·`c1b4cac`·`d4c2cc9`·운영 배포 완료(schema `20261207030000`, `bin/ci` 2,145 runs 0 failures) · `2026-12-07` 결정 필요 17건 일괄 배치(§7 62·50·10·23·16·21·22·59·26·39·84·80·1·2·5·32·35·86, PRD v0.56 Q45~Q49) 구현 완료 — **커밋·배포 대기**(`bin/ci` 2,212 runs 0 failures).
+- **대기·후속**: 배포 뒤 운영 실측 5항목(`_workspace/08_run_report.md`), 런칭 테스트 잔여(17건 일괄 배치 커밋·배포 뒤 운영 확인 §7 1·2·5·16·26·32·35·50·62·80·86 / 알림톡 v2 8종 신규 등록 → 승인 뒤 credentials 코드 값 교체(`ALIMTALK_TEMPLATES.md` B-10) / 2026-12-07 오전 배포분 재확인 §7 78·81·79·37·85 / 솔라피 `noti_due_soon_group` 승인 뒤 credentials 커밋·배포(2026-12-07 신청·검수 중 — 승인 전 커밋 금지) / 날짜 경과·최종 정리), 바로빌 포인트 충전 후 `TAX_INVOICE_ENABLED=true` 전환, 법무 확인. 작업 재개는 `.zcode/progress.json` 확인.
