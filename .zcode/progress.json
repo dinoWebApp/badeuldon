@@ -1,6 +1,6 @@
 {
   "domain": "런칭 테스트 §7 78·81(중요)·79·82·37(개선·정책) 수정 + §7 60 운영 실측 — 병렬 배치(절약)",
-  "currentPhase": "9-commit/deploy — 사용자 승인(권장안대로): 커밋·푸시·Kamal 배포 → §7 60 재개",
+  "currentPhase": "§7 60 운영 실측 — 결제 창 handOff(사용자 카드 입력 대기)",
   "pipelineType": "parallel",
   "parallelTasks": [
     {
@@ -54,7 +54,7 @@
     {
       "id": "L60",
       "title": "§7 60 운영 실측 — 로그인 화면 handOff(id 4)·사용자 로그인 통보 대기",
-      "status": "blocked — 수금 패스 구매 단계에서 신규 결함 §7 83(다른 품목 대기 주문 재사용)으로 결제 전 중단",
+      "status": "in_progress — 결제 창 handOff(작업 공간 5, 사용자 카드 입력 대기) → 다음: 주문 #8 paid 확인 → 4번째 청구 발행 → owner+2FA 환불 차단",
       "items": [
         "§7 60"
       ]
@@ -62,7 +62,7 @@
     {
       "id": "T6",
       "title": "§7 83 수금 패스 구매가 다른 품목의 대기 주문을 재사용 (결제·중요) — Order.pass_orders 스코프 + 두 컨트롤러 조회",
-      "status": "reviewed-APPROVED·tested-pass(CI green) — 미커밋·배포 대기",
+      "status": "deployed — 커밋 19a48e9·배포 c1b4cac(13:06) · 운영 재확인 통과(새 4,000원 패스 주문 #8)",
       "items": [
         "§7 83"
       ]
@@ -158,6 +158,16 @@
       "phase": "7-S-T6",
       "status": "done",
       "note": "bin/ci 통과(최종) — 2,140 runs / 13,937 assertions / 0 failures (tmp/ci_20261207_t6.log)"
+    },
+    {
+      "phase": "9-commit",
+      "status": "done",
+      "note": "커밋 19a48e9(코드·문서·하네스)·c1b4cac(런칭 테스트 기록) — main push 완료, GitHub CI 성공"
+    },
+    {
+      "phase": "9-deploy",
+      "status": "done",
+      "note": "2026-12-07 13:04~13:06 Kamal 배포(129초, 종료 0) — 웹·잡 c1b4cac, 스키마 20261207030000, 공개 경로 정상, 로그 오류 0, §7 83 운영 재확인 통과(주문 #8 pass 4,000원 새로 생성·#4/#7 불변)"
     }
   ],
   "lastUpdated": "2026-12-07T13:05:00+09:00"
