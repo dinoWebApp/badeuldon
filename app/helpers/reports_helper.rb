@@ -33,8 +33,36 @@ module ReportsHelper
     rows.map(&:amount).max.to_i
   end
 
+  # DASH-5·DESIGN-6 — 모바일 금액 라벨용 축약 표기. 항상 5자 이하(단위 천·만·억, 쉼표 없음).
+  def compact_amount(amount)
+    n = amount.to_i
+    return "0" if n.zero?
+
+    if n < 10_000
+      "#{compact_decimal(n / 1000.0)}천"
+    elsif n < 100_000_000
+      man = (n / 10_000.0).round
+      # 경계 보정 — 9,999.5만 이상은 억 단위로 승격해 5자 이하를 유지한다.
+      return "#{compact_decimal((n / 100_000_000.0).round(1))}억" if man >= 10_000
+
+      "#{man}만"
+    else
+      eok = (n / 100_000_000.0).round(1)
+      # 정수부 3자리 이상은 소수를 뗀다(예: 123.5억 → "123억" — 5자 계약).
+      eok >= 100 ? "#{eok.floor}억" : "#{compact_decimal(eok)}억"
+    end
+  end
+
   # DASH-6 — 신고 주기 집계행 표기용: 분기 라벨·기간 결합.
   def tax_period_title(row)
     "#{row.label} (#{row.period_label})"
+  end
+
+  private
+
+  # compact_amount 보조 — 소수 1자리에서 ".0"은 떼고 정수로 표기한다.
+  def compact_decimal(value)
+    formatted = format("%.1f", value)
+    formatted.end_with?(".0") ? formatted.delete_suffix(".0") : formatted
   end
 end

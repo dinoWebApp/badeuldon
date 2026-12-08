@@ -96,6 +96,7 @@ class App::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_no_match(/Free 플랜은 거래처/, response.body)
     assert_select "input[type=submit][value='저장']:not([disabled])", count: 1
+    assert_select "a", text: "요금제 보기", count: 0
   end
 
   # ── 수정·삭제(CLIENT-1) ──
@@ -286,6 +287,9 @@ class App::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "Free 플랜은 거래처 5개까지입니다."
     assert_select "input[type=submit][value='저장'][disabled]", count: 1
     assert_select "input[type=submit][value='저장'][aria-disabled='true']", count: 1
+    # D-03-1 — 한도 배너 안에 요금제 이동 경로(PLAN-1 → app_billing_path)를 제공한다.
+    assert_select "div[role=status] a", text: "요금제 보기", count: 1
+    assert_select "div[role=status] a[href=?]", app_billing_path, count: 1
   end
 
   test "한도 도달 사용자의 6번째 등록 POST는 422 한도 문구로 차단된다 (PLAN-1 — 서버 최종 게이트)" do

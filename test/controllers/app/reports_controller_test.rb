@@ -52,6 +52,12 @@ class App::ReportsControllerTest < ActionDispatch::IntegrationTest
       # 월간 추이 — 12개월 라벨(2025.12 연간 경계 포함)과 이번 달 수금액 문구
       assert_select "span", text: "2025.12", count: 1
       assert_select "p", text: /이번 달 수금액은/, count: 1
+      # DESIGN-6(§7 89) — 모바일 월 라벨("N월")과 모바일 금액 라벨 span(sm:hidden)이 월 수만큼 렌더된다
+      assert_select "section[aria-labelledby='report-monthly'] span.sm\\:hidden", text: /\A\d+월\z/, count: 12
+      assert_select "section[aria-labelledby='report-monthly'] span.sm\\:hidden.sm\\:inline", count: 0
+      assert_select "section[aria-labelledby='report-monthly'] span.hidden.sm\\:inline", text: /\A\d{4}\.\d{2}\z/, count: 12
+      # 안내 문단에 집계 기간 표기(예: "2025.12~2026.11")
+      assert_match(/\d{4}\.\d{2}~\d{4}\.\d{2}/, response.body)
       # DESIGN-6 — 신고 주기 집계도 표·카드 목록이 공존한다(행 수는 집계 결과를 따른다)
       assert_select "ul[aria-label='신고 주기 집계'] li"
     end

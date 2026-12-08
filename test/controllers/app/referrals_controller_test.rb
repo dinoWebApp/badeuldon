@@ -38,6 +38,9 @@ class App::ReferralsControllerTest < ActionDispatch::IntegrationTest
       assert_match d31.issue_number, response.body
       assert_no_match d30.issue_number, response.body
       assert_no_match d29.issue_number, response.body
+      # 공통-5·DESIGN-3 — 회원 화면 금액은 "N,NNN원" 표기(통화 기호 "₩" 미사용)
+      assert_match "110,000원", response.body
+      assert_no_match(/₩/, response.body)
     end
   end
 

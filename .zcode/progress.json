@@ -1,37 +1,65 @@
 {
-  "domain": "결정 필요 17건 일괄 배치(§7 62·50·10·23·16·21·22·59·26·39·84·80·1·2·5·32·35 + 86) — 병렬 배치(절약)",
+  "domain": "§7 87·88·89 수정 — 거래처 폼 요금제 버튼 · 회원 화면 금액 표기 · 리포트 차트 라벨·프로필 카드 여백",
   "currentPhase": null,
-  "pipelineType": "parallel",
+  "pipelineType": "standard",
   "context": {
-    "status": "2026-12-08 07:56 운영 배포 완료(운영 82c5345 — 커밋 5cca788·a1fa37b + 젬 보안 패치[websocket-driver 0.9.2]). bin/ci 2,212 runs 0 failures, CI 그린. config/credentials.yml.enc는 미커밋 유지",
-    "approval": "2026-12-07 AskUserQuestion — A·B·C·D 전체 / §7 26 금·토·일 접수 → 다음 주 금요일 / 재검수 1군 8종 / §7 86 포함",
-    "baseCommit": "1dba8c5",
-    "runReport": "_workspace/08_run_report.md",
-    "reviewRecord": "_workspace/05_review.md",
-    "worktreeBackup": "tmp/backups/worktree_before_next17_20261207.tgz (884 files)",
-    "credentialsNote": "config/credentials.yml.enc(noti_due_soon_group 키)는 미커밋 — 승인 전 어떤 커밋·배포에도 포함 금지",
-    "templateProcess": "v2 8종(ALIMTALK_TEMPLATES.md B-10)은 사용자가 새 이름으로 솔라피 신규 등록 → 승인 확인 뒤 별도 세션에서 credentials 코드 값 교체. 그동안 기존 승인본으로 발송"
+    "status": "2026-12-08 10:06 Phase 9 완료 — 구현·검증 끝, 미커밋·배포 대기. Reviewer-lite APPROVED → 메인 직접 보강(5글자 라벨 두 줄 꺾임) → Tester-lite 시스템 테스트 회귀 → bin/ci 2,217 runs 0 failures. 실행 보고 _workspace/s87_89/08_run_report.md",
+    "previousRun": "직전 progress.json(결정 필요 17건 병렬 배치 — 배포 완료·알림톡 9종 승인 대기)은 tmp/backups/progress_before_s87-89_20261208.json에 보존",
+    "credentialsNote": "config/credentials.yml.enc는 미커밋 — 2026-12-08 v2 8종 코드 값 교체 + noti_due_soon_group 키 추가(검수 중 9종, 08:21 API 조회 INSPECTING). 9종 전부 승인 전 어떤 커밋·배포에도 포함 금지 — 배포하면 발송 중 8종이 검수 중 템플릿을 가리켜 실패한다",
+    "baseCommit": "b265519",
+    "planFile": "_workspace/s87_89/01_plan.md",
+    "runReport": "_workspace/s87_89/08_run_report.md",
+    "profiles": [
+      "badeuldon-developer-lite",
+      "badeuldon-reviewer-lite",
+      "badeuldon-tester-lite"
+    ],
+    "approval": "2026-12-08 AskUserQuestion — 'lite 버전으로 실행해주세요' + 미커밋 파일 그대로 유지 + 차트 라벨 축약",
+    "commitScope": "이번 작업 파일만 따로 커밋(앱 5·테스트 5·기록) — config/credentials.yml.enc·config/ci.rb 등 다른 세션 미커밋 파일 제외. 커밋·배포는 사용자 요청 시(badeuldon-git-deploy)",
+    "afterDeploy": "운영 재확인 — U1-C 새 거래처 폼 「요금제 보기」(§7 87·D-03-1)·추천 화면 N,NNN원(§7 88·공통-5)·리포트 차트 390px(§7 89) → 체크리스트 D-03-1·공통-5 통과 처리"
   },
-  "parallelTasks": [
-    { "id": "T0", "title": "공유 결선 — exports 라우트(app_export)·csv 젬·MessageLog/Invoice 라벨 상수·SendSchedule.hour_label", "status": "tested-pass(CI green)", "items": [ "T0" ] },
-    { "id": "A1", "title": "§7 62 새 날짜 약속이 입금 완료 회신 대체(Q45) · §7 10 과다입금 마감은 감사 안내 없음(Q47) · §7 26 다음 주 금요일 산정·버튼(Q48)", "status": "tested-pass(CI green)", "items": [ "§7 62", "§7 10", "§7 26" ] },
-    { "id": "A2", "title": "§7 50 마지막 단계 1회·발송 시 종결(수동 포함)·「지금 1통 보내기」 제외(Q46) · §7 39 사전통보 변수 · §7 26 약속일 실제 날짜 표기", "status": "tested-pass(CI green)", "items": [ "§7 50", "§7 39", "§7 26" ] },
-    { "id": "B", "title": "§7 16 데이터 내보내기 CSV(SEC-4) — GET /app/exports/{invoices,payments,message_logs}.csv", "status": "tested-pass(CI green)", "items": [ "§7 16" ] },
-    { "id": "C", "title": "알림톡 v2 재검수 초안 8종(ALIMTALK_TEMPLATES.md B-10) — 신규 등록은 사용자, 승인 뒤 credentials 코드 값 교체", "status": "draft-done(사용자 솔라피 등록 대기)", "items": [ "§7 21", "§7 22", "§7 23", "§7 39", "§7 59", "§7 84" ] },
-    { "id": "D1", "title": "§7 2 독촉 문구 생성기 조사·구절 치환 · §7 5 계산기 실수령액(입금 기준)", "status": "tested-pass(CI green)", "items": [ "§7 2", "§7 5" ] },
-    { "id": "D2", "title": "§7 80 해지 안내 강등 시점 · §7 1 랜딩 보조 CTA · §7 86 환불 확인창 차단 문구·버튼 비활성", "status": "tested-pass(CI green)", "items": [ "§7 80", "§7 1", "§7 86" ] },
-    { "id": "D3", "title": "§7 32 드로어 닫기 버튼·Escape(keydown.esc@document) · §7 35 청구 목록·상세 품목·리포트 카드형", "status": "tested-pass(CI green)", "items": [ "§7 32", "§7 35" ] }
-  ],
   "phaseHistory": [
-    { "phase": "0-1P·1-gate", "status": "done", "note": "Phase 0 조사·플랜 _workspace/01_plan.md · 승인 질의(A·B·C·D 전체 / 26 다음 주 금요일 / 재검수 1군 8종 / 86 포함)" },
-    { "phase": "2-docs", "status": "done", "note": "PRD v0.56(Q45~Q49 신설·13개 규칙 보강)·ALIMTALK_TEMPLATES.md B-10 v2 초안 8종·AGENTS.md. 기록 _workspace/02_prd_update.md" },
-    { "phase": "3-P", "status": "done", "note": "T0 직렬 → W1(A1∥A2∥B) → W2(D1∥D2∥D3) developer-lite. 재위임 — A1 보류 해제 시각 범위·B 경로 헬퍼 app_export_path" },
-    { "phase": "4", "status": "done", "note": "변경 Ruby 25파일 rubocop 0·zeitwerk OK·ERB 13종 Rails 핸들러 컴파일·Tailwind 재빌드(sm:hidden)" },
-    { "phase": "5-review", "status": "done", "note": "RA APPROVED(W1 Q45 회신 이력 전체 창 반영·W2 기록) · RB APPROVED(W1 N+1·W3 find_each 정렬 반영, W2 CSV 수식 주입 미대응 판정) · RC CHANGES_REQUESTED(품목 표 table 중복 → 수정)" },
-    { "phase": "6-fix", "status": "done", "note": "리뷰 지적 4건 + Tester BUG 2건(B rescue 상수 경로 Exports::UnknownKind — 404가 500이 되던 결함 / D3 Escape 키 필터 escape→esc·@document) 모두 수정·직접 확인" },
-    { "phase": "7-P·7-S", "status": "done", "note": "TA·TB·TC tester-lite 병렬(+67건). CI 1회차 2건 실패(Q48으로 바뀐 금요일 산정을 옛 기준으로 쓴 대시보드 쿼리 테스트) → TA 재작성·2건 추가 → 17:20 bin/ci 2,212 runs 0 failures" },
-    { "phase": "8", "status": "done", "note": "390px 에뮬레이션·1280px 화면 캡처 확인(카드형·드로어·내보내기)·체크리스트 §7 18행·본문 3줄 갱신·08_run_report.md·docs/OPERATIONS_LOG.md·AGENTS.md 최신 반영" }
+    {
+      "phase": "0-1",
+      "status": "done",
+      "note": "컨텍스트·코드 조사, 규모 Standard 판별, 플랜 작성"
+    },
+    {
+      "phase": "gate",
+      "status": "done",
+      "note": "승인(lite 프로필로 실행)"
+    },
+    {
+      "phase": "3-develop",
+      "status": "done",
+      "note": "developer-lite 1회 완료 — T1 링크·T2 won·T3 차트 두 렌더+compact_amount·카드 gap-3·테스트 보강(77 runs 0 failures)"
+    },
+    {
+      "phase": "5-review",
+      "status": "done",
+      "note": "reviewer-lite APPROVED — Rule ID 정합·엣지케이스·호출부 영향 OK, 테스트 재현 48 runs 0 failures"
+    },
+    {
+      "phase": "6-fix",
+      "status": "done",
+      "note": "메인 직접 보강(Phase 8 실측 발견) — 5글자 모바일 금액 라벨 7.5px(나머지 9px)·whitespace-nowrap·차트 모바일 px-3"
+    },
+    {
+      "phase": "7-test",
+      "status": "done",
+      "note": "tester-lite — app_mobile_layout_test에 360·390·1280px 회귀 1건, 5 runs 63 assertions 0 failures·rubocop 0"
+    },
+    {
+      "phase": "8-verify",
+      "status": "done",
+      "note": "로컬 화면 실측 320~430·640·768·1280px·한도 배너·추천·주간 요약 카드, bin/ci 2,217 runs 0 failures·Brakeman 0, 운영 CSV 내보내기 §7 16 통과"
+    },
+    {
+      "phase": "9-close",
+      "status": "done",
+      "note": "체크리스트 §7 16·86·87·88·89·C-03-2·D-03-1·공통-5, 운영 로그, 실행 보고, 로컬 서버 중지·임시 파일 삭제·로컬 전용 계정 삭제"
+    }
   ],
-  "next": "17건 일괄 배치는 배포까지 완료. 남은 것 — ① 알림톡 v2 8종 솔라피 신규 등록(B-10 초안) → 승인 확인 뒤 별도 세션에서 credentials 코드 값 교체 ② noti_due_soon_group 승인 확인(2026-12-08 07:37 INSPECTING) → 승인 뒤 credentials 커밋·배포 ③ 운영 확인 §7 2·16·86(로그인 필요)·26(금요일)·32·35(아이폰·실제 Escape 키)·50·62·80·10",
-  "lastUpdated": "2026-12-08T07:58:00+09:00"
+  "next": "없음 — 커밋·배포는 사용자 요청 시",
+  "lastUpdated": "2026-12-08T10:06:00+09:00"
 }

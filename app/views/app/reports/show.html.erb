@@ -107,23 +107,34 @@
     <section aria-labelledby="report-monthly" class="mt-10">
       <h2 id="report-monthly" class="text-base font-bold text-stone-800">월간 수금 추이</h2>
       <p class="mt-1 text-sm text-stone-500">
-        최근 12개월 동안 입금 확인된 금액입니다. 이번 달 수금액은
+        <% if @monthly_rows.present? %>
+          최근 12개월(<%= @monthly_rows.first.label %>~<%= @monthly_rows.last.label %>) 동안 입금 확인된 금액입니다. 이번 달 수금액은
+        <% else %>
+          최근 12개월 동안 입금 확인된 금액입니다. 이번 달 수금액은
+        <% end %>
         <span class="font-bold tabular-nums text-emerald-900"><%= won(@this_month_collected) %></span>입니다.
       </p>
       <% max_amount = monthly_max_amount(@monthly_rows) %>
       <figure class="mt-3">
-        <div class="flex h-48 items-end gap-1.5 rounded-2xl border border-stone-200 bg-white px-4 pb-3 pt-6 shadow-sm sm:gap-2.5" role="img" aria-label="최근 12개월 월별 수금액 막대 그래프">
+        <div class="flex h-48 items-end gap-0 rounded-2xl border border-stone-200 bg-white px-3 pb-3 pt-6 shadow-sm sm:gap-2.5 sm:px-4" role="img" aria-label="최근 12개월 월별 수금액 막대 그래프">
           <% @monthly_rows.each do |row| %>
             <div class="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1.5">
-              <%# W-1 — 금액 라벨은 모바일(터치)에서 항상 표시, sm 이상에서 hover 시 강조 전환.
-                  group-hover 전용은 터치 기기에서 금액 확인이 불가하다(DESIGN-6·접근성 — 리뷰 W-1). %>
-              <span class="text-[10px] font-bold tabular-nums text-emerald-800 transition duration-150 sm:opacity-0 sm:group-hover:opacity-100">
+              <%# W-1 — 금액 라벨은 모바일(터치)에서 항상 표시(5자 이하 축약), sm 이상에서 hover 시 강조 전환.
+                  group-hover 전용은 터치 기기에서 금액 확인이 불가하다(DESIGN-6·접근성 — 리뷰 W-1).
+                  5자 라벨("1235만")은 9px에서 29px라 390px의 한 칸(27px)을 넘어 두 줄로 꺾인다 — 7.5px(24px)로
+                  줄이고 줄바꿈을 막아 360px 폰(한 칸 24.5px)까지 한 줄에 담는다(§7 89). %>
+              <% mobile_amount = compact_amount(row.amount) %>
+              <span class="<%= mobile_amount.length >= 5 ? "text-[7.5px]" : "text-[9px]" %> whitespace-nowrap font-bold tabular-nums tracking-tighter text-emerald-800 sm:hidden">
+                <%= mobile_amount %>
+              </span>
+              <span class="hidden text-[10px] font-bold tabular-nums text-emerald-800 transition duration-150 sm:inline sm:opacity-0 sm:group-hover:opacity-100">
                 <%= number_with_delimiter(row.amount) %>
               </span>
-              <div class="w-full rounded-t-md bg-emerald-700/80 transition duration-200 group-hover:bg-emerald-800"
+              <div class="w-[85%] rounded-t-md bg-emerald-700/80 transition duration-200 group-hover:bg-emerald-800 sm:w-full"
                    style="height: <%= bar_height_percent(row.amount, max_amount) %>%"
                    aria-hidden="true"></div>
-              <span class="text-[10px] tabular-nums text-stone-400"><%= row.label %></span>
+              <span class="text-[10px] tabular-nums text-stone-400 sm:hidden"><%= row.month.month %>월</span>
+              <span class="hidden text-[10px] tabular-nums text-stone-400 sm:inline"><%= row.label %></span>
             </div>
           <% end %>
         </div>
