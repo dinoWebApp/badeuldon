@@ -1,65 +1,38 @@
 {
-  "domain": "§7 87·88·89 수정 — 거래처 폼 요금제 버튼 · 회원 화면 금액 표기 · 리포트 차트 라벨·프로필 카드 여백",
-  "currentPhase": null,
-  "pipelineType": "standard",
+  "domain": "세금계산서 스위치(TAX-4) 켜기 — config/deploy.yml TAX_INVOICE_ENABLED true (Fast · 설정 변경)",
+  "currentPhase": "8-verify",
+  "pipelineType": "fast",
   "context": {
-    "status": "2026-12-08 11:15 완료 — 커밋 f0ba08a(코드·하네스 자산)·15b97ff(문서) → main push → Kamal 배포 11:11(운영 15b97ff, schema 불변) → 운영 재확인 통과(D-03-1·공통-5·§7 89). 원격 CI 5잡 성공. 실행 보고 _workspace/s87_89/08_run_report.md",
-    "previousRun": "직전 progress.json(결정 필요 17건 병렬 배치 — 배포 완료·알림톡 9종 승인 대기)은 tmp/backups/progress_before_s87-89_20261208.json에 보존",
-    "credentialsNote": "config/credentials.yml.enc는 미커밋 — 2026-12-08 v2 8종 코드 값 교체 + noti_due_soon_group 키 추가(검수 중 9종, 08:21 API 조회 INSPECTING). 9종 전부 승인 전 어떤 커밋·배포에도 포함 금지 — 배포하면 발송 중 8종이 검수 중 템플릿을 가리켜 실패한다",
-    "baseCommit": "b265519",
-    "planFile": "_workspace/s87_89/01_plan.md",
-    "runReport": "_workspace/s87_89/08_run_report.md",
-    "profiles": [
-      "badeuldon-developer-lite",
-      "badeuldon-reviewer-lite",
-      "badeuldon-tester-lite"
-    ],
-    "approval": "2026-12-08 AskUserQuestion — 'lite 버전으로 실행해주세요' + 미커밋 파일 그대로 유지 + 차트 라벨 축약",
-    "commitScope": "커밋 완료 — 이번 작업 파일만 2커밋(배포 결과 반영 문서는 뒤이어 별도 커밋). 다른 세션의 미커밋 config/credentials.yml.enc·config/ci.rb·AGENTS.md·ALIMTALK_TEMPLATES.md·_workspace/08_run_report.md는 제외",
-    "afterDeploy": "완료(2026-12-08 11:15) — U1-C 새 거래처 폼 「요금제 보기」·추천 화면 N,NNN원·리포트 차트 360/390/1280px 재확인 통과, 체크리스트 D-03-1·공통-5 통과 처리"
+    "status": "2026-12-08 15:19 구현 완료·bin/ci 통과 → 커밋·푸시·Kamal 배포 진행",
+    "previousRun": "직전 progress.json(§7 87·88·89 — 완료)은 tmp/backups/progress_before_tax-switch_20261208.json에 보존",
+    "baseCommit": "a0548d6",
+    "approval": "2026-12-08 AskUserQuestion — '승인 — 계속 진행'(운영 배포 포함, 이후 재승인 없음). 첫 질의는 취소됨(사용자가 스크린샷으로 바로빌 잔액 11,000원 제시) → 15:1x 재질의 통과",
+    "commitScope": "config/deploy.yml·test/config/deploy_env_test.rb·docs/OPERATIONS_LOG.md·AGENTS.md·.zcode/progress.json. LAUNCH_TEST_CHECKLIST.md는 미커밋(14:10 자동화 기록·§7 13 정정) — 배포 뒤 운영 확인 결과(K-05·K-01-2·S-2)와 함께 별도 커밋",
+    "afterDeploy": "운영 확인(실제 발행·결제 없이) — 웹·잡 컨테이너 TaxInvoice.feature_enabled? true·사이드바 「전자세금계산서」·마감 청구 상세 패널(U1-C #19 — 발행 설정 전이라 '발행 설정 먼저' 안내)·/app/tax_invoice_setting 진입·/app/tax_invoices/new?invoice_id=19 → 청구 상계로 되돌림·랜딩 소개 유지",
+    "notes": "운영 바로빌 — 운영 키 정상(대조 실험: 테스트·가짜 키는 -10002) · 회원사 보유금액 11,000원(GetBalanceCostAmount, 사업자번호 539-14-03399) · GetBalanceCostAmountOfInterOP(Ex)는 이 계정 유형에서 0(테스트베드도 0) · 세금계산서 주문·발행 0건 · 발행 설정 완료 회원 0명 · 테스트는 기본 켬"
   },
   "phaseHistory": [
     {
       "phase": "0-1",
       "status": "done",
-      "note": "컨텍스트·코드 조사, 규모 Standard 판별, 플랜 작성"
+      "note": "컨텍스트·운영 상태 조사, 규모 Fast 판별, 채팅 간이 플랜"
     },
     {
       "phase": "gate",
       "status": "done",
-      "note": "승인(lite 프로필로 실행)"
+      "note": "승인 — 계속 진행(운영 배포 포함)"
     },
     {
-      "phase": "3-develop",
+      "phase": "3-implement",
       "status": "done",
-      "note": "developer-lite 1회 완료 — T1 링크·T2 won·T3 차트 두 렌더+compact_amount·카드 gap-3·테스트 보강(77 runs 0 failures)"
-    },
-    {
-      "phase": "5-review",
-      "status": "done",
-      "note": "reviewer-lite APPROVED — Rule ID 정합·엣지케이스·호출부 영향 OK, 테스트 재현 48 runs 0 failures"
-    },
-    {
-      "phase": "6-fix",
-      "status": "done",
-      "note": "메인 직접 보강(Phase 8 실측 발견) — 5글자 모바일 금액 라벨 7.5px(나머지 9px)·whitespace-nowrap·차트 모바일 px-3"
-    },
-    {
-      "phase": "7-test",
-      "status": "done",
-      "note": "tester-lite — app_mobile_layout_test에 360·390·1280px 회귀 1건, 5 runs 63 assertions 0 failures·rubocop 0"
+      "note": "deploy.yml 1줄(주석 갱신)·가드 테스트 1건 신규·운영 로그·AGENTS.md — 대상 12+179 runs 0 failures·rubocop 0"
     },
     {
       "phase": "8-verify",
-      "status": "done",
-      "note": "로컬 화면 실측 320~430·640·768·1280px·한도 배너·추천·주간 요약 카드, bin/ci 2,217 runs 0 failures·Brakeman 0, 운영 CSV 내보내기 §7 16 통과"
-    },
-    {
-      "phase": "9-close",
-      "status": "done",
-      "note": "체크리스트 §7 16·86·87·88·89·C-03-2·D-03-1·공통-5, 운영 로그, 실행 보고, 로컬 서버 중지·임시 파일 삭제·로컬 전용 계정 삭제"
+      "status": "in_progress",
+      "note": "bin/ci 통과 — Brakeman 0·2,218 runs 14,506 assertions 0 failures·Seeds 통과 → 시스템 테스트 → 커밋·배포 → 운영 확인"
     }
   ],
-  "next": "없음 — 커밋·배포는 사용자 요청 시",
-  "lastUpdated": "2026-12-08T11:15:00+09:00"
+  "next": "커밋·푸시 → bin/kamal deploy → 운영 확인 → 체크리스트 K-05-1~4·K-01-2·S-2·메모리 → progress 리셋",
+  "lastUpdated": "2026-12-08T15:19:00+09:00"
 }

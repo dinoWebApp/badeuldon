@@ -52,7 +52,7 @@ bin/jobs                         # Solid Queue 잡 프로세스
 | PLAN | Free(3건/5거래처)·Plus(9,900원 선불 Q34)·수금 패스(10건, 사용 시 환불 불가 Q35), 포트원 채널 키 분리(`PortOne::ChannelKey`)·재조회 확정(`PaymentVerifier`/`BillingKeyVerifier`)·PC QR 카드 등록(Q40), 관리자 환불(PLAN-9 — 사용한 수금 패스는 확인창에서 차단), 해지 강등은 다음 날 06:05 잡(안내 문구 일치) |
 | VIEW | 비로그인·인앱 QA(VIEW-1)·마케팅/③→① 링크 금지(VIEW-8·SURF-4)·수신 거부 재개 불가 & 회원 내 번호 단위 `refused_phone` 고정(VIEW-7·Q30) |
 | DASH / SALES | 오늘의 액션 5종(DASH-2)·지연/신고 리포트(DASH-5/6), 영업 추천 이원화(sales 20% 12m / officer 15% 무기한)·주간 코드·첫결제 20%(Q24) |
-| LEGAL / REF / TAX | D+30 내용증명 PDF(5,000원)·추심 소개(REF-2), 전자세금계산서 바로빌(300원·Q21)·자격 차단(TAX-3)·스위치 `TAX_INVOICE_ENABLED`(기본 꺼짐, TAX-4) |
+| LEGAL / REF / TAX | D+30 내용증명 PDF(5,000원)·추심 소개(REF-2), 전자세금계산서 바로빌(300원·Q21)·자격 차단(TAX-3)·스위치 `TAX_INVOICE_ENABLED`(기본 꺼짐·운영은 `2026-12-08`부터 켬, TAX-4) |
 | ADMIN / SEC / SURF | 2FA·감사 로그(`ClientIp.of(request)` 전원 기록, ADMIN-2·Q32)·환불(owner, ADMIN-11)·데이터 내보내기 CSV `/app/exports`(SEC-4)·발송 멱등(SEC-5)·`/app`/`/b/*`/`/admin`/`/card_registrations/*` noindex(SURF-3)·블로그/도구 색인 허용 |
 
 ## 라우팅 · 코딩 · UI · 테스트 필수 가드레일
@@ -86,4 +86,4 @@ bin/jobs                         # Solid Queue 잡 프로세스
 
 - **운영**: `badeuldon.kr` → Cloudflare 터널(`cloudflared`, host net) → `kamal-proxy`(127.0.0.1:3000) → `badeuldon-web`/`badeuldon-job`. 서버 Tailscale `100.98.162.61` SSH `kgj`, 공유 레지스트리 `:5000`, SQLite 볼륨 `badeuldon_storage`(매일 04:15 KST 백업). 배포 전 커밋 필수(`bin/kamal deploy`).
 - **최신 반영**: 전 도메인 구현 완료 · `2026-12-03` 런칭 테스트 결함 일괄 수정 배치(T0~T9, PRD v0.54 Q34~Q40) 커밋 `8f37c0f`·배포 · `2026-12-07` 후속 수정 배치(§7 78·81·79·82·37·83·85, PRD v0.55 Q41~Q44) 커밋 `19a48e9`·`c1b4cac`·`d4c2cc9`·운영 배포 완료(schema `20261207030000`, `bin/ci` 2,145 runs 0 failures) · `2026-12-07` 결정 필요 17건 일괄 배치(§7 62·50·10·23·16·21·22·59·26·39·84·80·1·2·5·32·35·86, PRD v0.56 Q45~Q49) 구현 완료 — 커밋 `5cca788`·`a1fa37b` + 젬 보안 패치 `82c5345`(websocket-driver 0.9.2) · `2026-12-08` 07:56 **운영 배포 완료**(schema 불변 `20261207030000`, `bin/ci` 2,212 runs 0 failures, CI 그린).
-- **대기·후속**: 배포 뒤 운영 실측 5항목(`_workspace/08_run_report.md`), 런칭 테스트 잔여(17건 일괄 배치 배포분 운영 확인 §7 2·16·26·32·35·50·62·80·86·10 — §7 1·5는 `2026-12-08` 운영 HTML로 통과 / 알림톡 v2 8종 신규 등록 → 승인 뒤 credentials 코드 값 교체(`ALIMTALK_TEMPLATES.md` B-10) / 2026-12-07 오전 배포분 재확인 §7 78·81·79·37·85 / 솔라피 `noti_due_soon_group` 승인 뒤 credentials 커밋·배포(2026-12-07 신청·검수 중 — 승인 전 커밋 금지) / 날짜 경과·최종 정리), 바로빌 포인트 충전 후 `TAX_INVOICE_ENABLED=true` 전환, 법무 확인. 작업 재개는 `.zcode/progress.json` 확인.
+- **대기·후속**: 런칭 테스트 잔여 운영 확인(§7 26[금요일 12-11]·32·35[아이폰]·78[12-11]·37[12-14]·86[관리자 2단계 로그인]과 알림톡 v2 실발송 문구[12-09 09:00부터] — 워크스페이스 작업 자동화가 12-08·09·11·14·15 14:10에 확인, 맨 마지막 13건은 사용자 참여 때), §7 13 미해결 문구 4건 수정 대기, 세금계산서 첫 실발행 검증(스위치는 `2026-12-08`에 켬 — 바로빌 보유금액 확인), 솔라피 충전, 법무 확인. 작업 재개는 `.zcode/progress.json` 확인.
