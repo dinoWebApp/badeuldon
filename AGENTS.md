@@ -28,7 +28,7 @@ bin/dev                          # 개발 서버 (rails + tailwind)
 bin/rails test                   # 전체 테스트 (개별: bin/rails test test/models/invoice_test.rb)
 bin/rubocop                      # 린트 (자동 교정: bin/rubocop -a)
 bin/brakeman                     # 보안 정적 분석
-bin/ci                           # 커밋 전 게이트: rubocop 0 + brakeman 0 + bundler-audit 0 + test 통과
+bin/ci                           # 커밋 전 게이트: rubocop 0 + brakeman 0 + bundler-audit 0(권고 DB 자동 갱신) + test 통과
 bin/rails zeitwerk:check         # 자동 로딩 검증
 bin/jobs                         # Solid Queue 잡 프로세스
 ```
