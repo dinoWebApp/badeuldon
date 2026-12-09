@@ -62,7 +62,7 @@ bin/jobs                         # Solid Queue 잡 프로세스
 - **JS importmap 필수**: JS 모듈 import는 importmap 이름(`controllers/…`·`@hotwired/…`)만 사용 — `./`·`../` 상대 경로는 Propshaft 다이제스트 미변환으로 운영 404 유발(`javascript_importmap_test`·`javascript_controllers_load_test` 가드).
 - **UI 품질(F-DESIGN)**: `PRD §7.3(DESIGN-1~7)` 필수 — Pretendard 셀프호스팅(woff2), 크림·아이보리 배경 + 딥 그린 액센트, 상태색 3종(연체 주황/대기 중립/완료 녹색), 마케팅 LP-12·발신 REM-2 톤 준수. Phase 5 리뷰에 디자인 기준 포함.
 - **테스트**: `bin/ci` 통과 전 커밋·배포 불가. **솔라피·메일·포트원 3종에 test 실호출 차단 가드(`TEST_GUARD`) 내장** — 로컬 test는 운영 credentials를 로드하므로 잡 테스트는 반드시 `with_*_client` stub 감싸기.
-- **테스트 안전 규칙**: 전역 카운트 단언 금지(동시성 테스트 커밋 행 혼입 방지, `destroy_committed_user` 헬퍼 사용), 픽스처 고정 미래 날짜 금지(ERB 상대값 + `fixtures_no_future_date_test` 가드), 수신 거부 마킹은 `mark_refused` 헬퍼 사용.
+- **테스트 안전 규칙**: 전역 카운트 단언 금지(동시성 테스트 커밋 행 혼입 방지, `destroy_committed_user` 헬퍼 사용), 픽스처 고정 미래 날짜 금지(ERB 상대값 + `fixtures_no_future_date_test` 가드), 수신 거부 마킹은 `mark_refused` 헬퍼 사용, 시스템 테스트는 `travel_to` 안에서도 공용 `log_in_as`로만 로그인(세션 쿠키 만료 = 로그인 시각 + 30일을 브라우저는 실제 시계로 판정 — 헬퍼가 제출 동안만 실제 시계를 씀, 2026-12-09).
 
 ## 하네스: 받을돈 개발 자동화 (ZCode Desktop, 규약 v4.2.5)
 

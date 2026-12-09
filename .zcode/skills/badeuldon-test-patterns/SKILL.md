@@ -83,7 +83,7 @@ module Reminders
 end
 ```
 
-**외부 API(솔라피·포트원)는 절대 실호출하지 않는다** — wrapper 모듈을 stub/주입으로 대체. 시간 의존 로직은 `travel_to`로 KST 시각을 고정.
+**외부 API(솔라피·포트원)는 절대 실호출하지 않는다** — wrapper 모듈을 stub/주입으로 대체. 시간 의존 로직은 `travel_to`로 KST 시각을 고정. 시스템 테스트에서 `travel_to` 안에서 로그인할 때는 공용 `log_in_as`만 쓴다(폼을 직접 제출하지 않는다 — 세션 쿠키 만료가 '여행 시각 + 30일'로 찍혀 실제 날짜가 지나면 브라우저가 쿠키를 버린다. 헬퍼가 제출 동안만 실제 시계를 쓴다 — 2026-12-09, 회귀 테스트 `session_login_during_time_travel_test.rb`).
 
 ## 컨트롤러(통합) 테스트 템플릿
 

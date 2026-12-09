@@ -1,38 +1,22 @@
 {
-  "domain": "사전통보 알림톡 승인본 — noti_prenotice_v2 재검토 반려 대응 (Fast · 설정 변경 예정였으나 변경 없이 해소)",
+  "domain": "원격 CI system-test 빨강 수정 — travel_to 안에서 로그인해 세션 쿠키가 실제 날짜에 만료하는 테스트 날짜 폭탄 (Fast · 테스트만)",
   "currentPhase": null,
   "pipelineType": "fast",
   "context": {
-    "status": "2026-12-09 14:35 해소(변경 없음) — 사용자가 반려본을 솔라피 콘솔에서 수정해 재검토를 요청, 11:31 같은 템플릿 ID로 재승인(14:26 API 조회: 솔라피 33건 전부 APPROVED). 운영 credentials(c425cbd 배포분)는 처음부터 이 ID를 가리켜 credentials 변경·커밋·배포 없이 해소 — 운영 웹·잡 컨테이너의 solapi.template_ids 매핑 지문 = 로컬",
-    "previousRun": "직전 progress.json(세금계산서 스위치 TAX-4 — 완료)은 tmp/backups/progress_before_prenotice-v3_20261209.json에 보존",
-    "baseCommit": "a577cf9",
-    "approval": "불필요 — 바꾼 코드·credentials가 없다(문서·기록 정리만)",
-    "facts": "noti_prenotice_v2는 12-08 12:11 승인 → 같은 날 14:55 재검토 반려(수신자의 액션을 문구에 넣으라는 사유) → 12-09 11:31 같은 ID로 재승인(상태 갱신 12:01). 반려 중이던 12-09 09:00 사전통보 7통 중 2통 sent(#159·#160), 5통(#161~#165 청구 #34~#38) HTTP_400 실패 — 재발송 안 함. 재승인본은 '회원님이 발행하신 청구서의 오늘 발송 예정 안내입니다.' 2줄 추가(변수 6개·버튼 2종 불변)",
-    "remaining": "① 다음 사전통보 실발송으로 최종 확인 — 12-11 09:00 U1-C 청구 #6(작업 자동화 3회차가 14:10에 기록을 본다) ② G-03-1(같은 번호 사전통보 4통 이상이 모두 도달하는지)은 재현 조건(#34~#38)이 12-09 14:15 무효 처리돼 미검증 — 테스트 청구 5건을 평일 하루로 다시 만들어야 한다(운영 쓰기라 사용자 승인 필요) ③ 체크리스트 §7 39 — 오늘 아침 v2 문구 2통의 줄바꿈 화면 확인(사용자)",
-    "notes": "문서(미커밋) — ALIMTALK_TEMPLATES.md(상태 표·B-10 정정·v2-4 재승인본)·LAUNCH_TEST_CHECKLIST.md(§7 91 해소·§7 38 실측·§7 39·G-03-1)·LAUNCH_TEST_SCENARIOS.md(K-07)·docs/OPERATIONS_LOG.md · 교훈: 승인 통보 뒤에도 재검토로 반려될 수 있다(승인 다음 날 재조회)·반려본은 콘솔에서 수정·재검토하면 ID가 유지된다"
+    "status": "2026-12-09 16:40 — 수정·검증 완료, 커밋·푸시·원격 CI 초록 확인 진행",
+    "previousRun": "직전 작업(사전통보 템플릿 건 — 같은 ID 재승인으로 해소)은 커밋 6b5f2ea에 포함",
+    "baseCommit": "6b5f2ea",
+    "approval": "2026-12-09 AskUserQuestion — '승인 — 커밋·푸시까지 (Recommended)'",
+    "facts": "문서만 바뀐 6b5f2ea 푸시에서 system-test 31건 중 1실패·2오류(로컬 재현). Authentication#start_new_session_for가 세션 쿠키 만료를 로그인 응답 시각+30일로 찍고 브라우저는 실제 시계로 판정 — travel_to(2026-11-09 09:00) 안에서 로그인한 3건이 2026-12-09 09:00부터 로그인 화면으로 되돌아감. 같은 패턴 6파일 14곳(travel 11-10 8건은 12-10 09:00부터 실패 예정이었음). 대조: travel 날짜만 바꾸면 통과·로그인을 travel 밖으로 옮기면 통과",
+    "changes": "test/application_system_test_case.rb#log_in_as — 제출을 with_real_time으로 감싸 제출 동안만 travel_to(실제 시각, Process.clock_gettime) 뒤 여행 시각 복원 · test/system/session_login_during_time_travel_test.rb 신규(60일 전으로 여행한 뒤 로그인 — 수정 전 실패 expected /session/new to equal /app·수정 후 통과) · docs/OPERATIONS_LOG.md·AGENTS.md 테스트 안전 규칙·.zcode/skills/badeuldon-test-patterns/SKILL.md",
+    "remaining": "재배포 없음(테스트·문서만 — 운영은 6b5f2ea 그대로)"
   },
   "phaseHistory": [
-    {
-      "phase": "0-1",
-      "status": "done",
-      "note": "컨텍스트·외부 상태 조사(솔라피 템플릿 33건·운영 사전통보 이력·코드 변수 조립), 규모 Fast 판별, 채팅 간이 플랜"
-    },
-    {
-      "phase": "gate",
-      "status": "done",
-      "note": "질의 무응답 뒤 사용자가 같은 ID로 재승인됐음을 알림 — 바꿀 코드·credentials가 없어 승인 불필요로 닫음"
-    },
-    {
-      "phase": "8-verify",
-      "status": "done",
-      "note": "API 조회 33건 전부 APPROVED·재승인본 문구·변수·버튼 확인·운영 웹·잡 매핑 지문 = 로컬"
-    },
-    {
-      "phase": "9-close",
-      "status": "done",
-      "note": "체크리스트 §7 91·39·G-03-1, ALIMTALK_TEMPLATES.md B-10, 운영 로그, 메모리"
-    }
+    { "phase": "0-1", "status": "done", "note": "원격 CI system-test 실패 로그 해부·로컬 재현·원인 확정(세션 쿠키 만료 vs 브라우저 실제 시계)·패턴 전수 조사(6파일 14곳)" },
+    { "phase": "gate", "status": "done", "note": "승인 — 커밋·푸시까지" },
+    { "phase": "3-implement", "status": "done", "note": "회귀 테스트 먼저 작성(수정 전 실패 확인) → log_in_as + with_real_time" },
+    { "phase": "8-verify", "status": "done", "note": "회귀+실패 2파일 7 runs 0 failures · 시스템 테스트 전체 32 runs 0 failures · bin/ci 통과(RuboCop 501파일 0·Brakeman 0·gem audit 0·2,218 runs 0 failures·Seeds)" }
   ],
-  "next": "없음 — 다음 작업은 새 세션에서",
-  "lastUpdated": "2026-12-09T14:35:00+09:00"
+  "next": "커밋 → main push → 원격 CI 초록 확인 → progress 리셋",
+  "lastUpdated": "2026-12-09T16:40:00+09:00"
 }

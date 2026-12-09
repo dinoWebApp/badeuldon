@@ -44,8 +44,28 @@ class ApplicationSystemTestCase < ActionDispatch::SystemTestCase
     visit new_session_path
     fill_in "이메일", with: user.email
     fill_in "비밀번호", with: password
-    dom_click_button "로그인"
-    assert_text "로그인되었습니다."
+    with_real_time do
+      dom_click_button "로그인"
+      assert_text "로그인되었습니다."
+    end
+  end
+
+  # 로그인 제출 동안만 시계를 실제 시각으로 돌린다(2026-12-09 원격 CI 빨강). 세션 쿠키 만료는 로그인
+  # 응답 시각 + 30일(Authentication::SESSION_COOKIE_MAX_AGE)로 찍히는데 브라우저는 그 값을 실제 시계로
+  # 판정한다. travel_to 안에서 로그인하면 만료가 "여행 시각 + 30일"이라 실제 날짜가 그걸 넘는 날(고정
+  # travel 날짜 2026-11-09 → 2026-12-09 09:00) 브라우저가 쿠키를 버리고, 로그인은 성공했는데 다음 화면은
+  # 로그인 화면으로 되돌아가 있다(요소를 못 찾는 전혀 다른 실패로 보였다). 서버도 같은 프로세스라 스텁이
+  # 함께 적용되며 travel_to는 블록 없이 부르면 시계만 옮긴다 — 제출 뒤 여행 시각으로 되돌린다.
+  # 회귀 테스트 — test/system/session_login_during_time_travel_test.rb.
+  def with_real_time
+    traveled_from = Time.current
+    real = Time.zone.at(Process.clock_gettime(Process::CLOCK_REALTIME)) # 스텁이 닿지 않는 시계
+    return yield if (traveled_from - real).abs < 60 # 여행 중이 아니면(실제 시각 ±1분) 그대로 둔다
+
+    travel_to(real)
+    yield
+  ensure
+    travel_to(traveled_from) unless (traveled_from - real).abs < 60
   end
 
   # Turbo 부트 대기(2026-11-06 CI 안정화 — 경위는 _workspace/07_test_report.md §7 참조).
