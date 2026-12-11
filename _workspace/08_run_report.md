@@ -1,7 +1,7 @@
 # 08_run_report — 전자세금계산서 자기 발행 차단·결제 뒤 발행 실패 표시 (2026-12-11) 실행 보고
 
 ## 결과 요약
-- **구현·리뷰·테스트 완료**(오케스트레이터 lite·Full 단일 태스크 직렬) — 기준 커밋 `15b72a7`, **미커밋·미배포**(커밋·배포는 사용자 요청 시 `badeuldon-git-deploy`).
+- **구현·리뷰·테스트 완료**(오케스트레이터 lite·Full 단일 태스크 직렬) — 기준 커밋 `15b72a7` → **커밋 `3f1b119`·`ab29bc4`·`321d07a`, 2026-12-11 10:48 운영 배포 완료**(아래 「운영 반영」).
 - 최종 `bin/ci`(2026-12-11 10:31): rubocop 501파일 0위반 · 젬 권고 DB 갱신·젬 감사 0 · importmap 감사 0 · Brakeman 경고 0 · **2,239 runs · 14,603 assertions · 0 failures · 0 errors** · 시드 통과. 시스템 테스트 **32 runs · 0 failures**.
 
 ## 단계별
@@ -22,3 +22,10 @@
 - 배포 전 커밋 필수(Kamal은 HEAD 클론 빌드). 스키마 변경 없음 — 배포 후 청구 상세(자기 발행 거래처) 패널과 세금계산서 주문 상세 화면이 정상 렌더되는지 1회 확인.
 - 운영에서 아직 자기 발행 시도·발행 실패 기록이 없어(`tax_invoices` 0건 — 첫 실발행 전) 과거 데이터 영향 없음.
 - 후속 결정: 실패 수수료 자동 환불 여부 · 실패 사유 컬럼·관리자 알림 · 거래처 폐업의 미리보기 단계 사전 조회(건당 10원).
+
+## 운영 반영(2026-12-11 10:46~10:54)
+- 사용자 요청("커밋 배포해주세요")으로 3커밋(기능 `3f1b119` → 테스트 `ab29bc4` → 문서 `321d07a`)을 main에 올리고 `bin/kamal deploy` — 종료 코드 0(133초), 운영 web·job 컨테이너 `321d07a`(이전 `15b72a7` 정지).
+- 운영 점검: `/`·`/session/new` 200, 가짜 뷰어 토큰 404 · 컨테이너 안 소스 일치(`SELF_ISSUED_NOTICE` 6파일·`tax_invoice_self_issued?`·`nts_send_key_display`) · 스키마 `20261207030000` 불변 · 반복 작업 13·프로세스(Dispatcher·Scheduler·Supervisor·Worker 각 1) · 세금계산서 스위치 on · `TaxInvoice` 0건 · 템플릿 지문 `115420293a02` 일치 · 원격 CI 48692881462 success.
+- 바뀐 뷰 2종을 운영 이미지에서 저장 없이 렌더(runner — `ApplicationController.render`에 저장하지 않은 주문·기록 전달): 청구 상세 패널 `self_issued`(안내 문구·「거래처 정보 수정」 링크)·`ready`·`client_missing`·`failed`(「발행 실패」·실패 안내·승인번호 "-"), 발행 주문 상세 `failed`·pending+자기 발행 차단(결제 위젯 없음)·paid+기록 없음 — 모두 정상.
+- 기존 것(이번 배포와 무관): 실패 잡 1건·미완료 잡 1건 — 2026-12-02 09:00 `Reminders::PrenoticeJob`의 솔라피 타임아웃(`Net::ReadTimeout`) 기록.
+- 러너 메모: `SolidQueue::Execution`은 테이블명이 없어(`table_name` nil) 그룹 집계가 실패한다 — 잡 상태는 `SolidQueue::Job`·`FailedExecution`·`ScheduledExecution`·`RecurringExecution`으로 읽는다.

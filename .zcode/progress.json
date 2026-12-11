@@ -3,14 +3,14 @@
   "currentPhase": null,
   "pipelineType": "full",
   "context": {
-    "status": "2026-12-11 10:32 완료 — 구현·리뷰·테스트·bin/ci 통과(미커밋·미배포)",
-    "previousRun": "런칭 테스트 종결 정리(문서 4파일 미커밋)와 알림톡 반려 2종 재검토 대기는 별도 진행 중(백그라운드 exec_edb680eb·exec_60abf023)",
+    "status": "2026-12-11 10:48 운영 배포 완료 — 커밋 3f1b119(기능)·ab29bc4(테스트)·321d07a(문서), main push, 원격 CI 그린, 운영 점검 통과(스키마 불변·반복 작업 13·세금계산서 스위치 on·템플릿 지문 일치·바뀐 뷰 새 분기 렌더 확인)",
+    "previousRun": "런칭 테스트 종결 정리는 321d07a로 커밋됨, 알림톡 반려 2종 재검토 대기는 별도 진행 중(백그라운드 exec_edb680eb·exec_60abf023)",
     "baseCommit": "15b72a7",
     "approval": "2026-12-11 AskUserQuestion — '승인 — 계속 진행 (Recommended)'(이후 재승인 없음)",
     "facts": "체크리스트 §8-8. IssueService는 기록 생성 뒤 regist_and_issue_tax_invoice가 ApiError(음수)로 실패하면 레코드가 pending으로 남고 FulfillTaxInvoiceService가 로그만 남긴다. 휴폐업 조회·폐업 차단은 기록 생성 앞이라 paid_pending에 머문다. 공급자=공급받는자 차단은 4지점 어디에도 없다. 기존 테스트가 음수 코드를 SOAP 대신 쓰며 pending을 기대한다(fulfill_tax_invoice_service_test 51행)",
     "changes": "소스 9파일(모델 2·컨트롤러 3·서비스 2·뷰 2 — 96 insertions/19 deletions) + PRD v0.57·AGENTS.md·02_prd_update.md. 테스트는 Tester 단계",
     "verification": "Developer-lite: rubocop 7파일 0건·zeitwerk OK·기존 테스트 93 runs 3 failures(기대가 바뀐 3건 — fulfill SOAP 음수 코드 pending 기대·이슈 서비스 SOAP 음수 코드 pending 기대·휴폐업 기록 nil 기대). Phase 4: bin/rubocop 501파일 0건·zeitwerk OK · Tester-lite: 대상 10파일 203 runs 0 failures 0 errors·rubocop test/ 248파일 0건·BUG 없음 · Phase 8: bin/ci 2,239 runs 0 failures(rubocop 501파일 0·젬 감사 0·importmap 0·Brakeman 0·시드 통과)·시스템 테스트 32 runs 0 failures — 도중 기존 테스트 날짜·요일 폭탄 2건을 Tester-lite가 테스트만 고침",
-    "remaining": "커밋·push·배포는 사용자 요청 시(badeuldon-git-deploy) — 사용자의 실제 세금계산서 발행 전에 배포돼야 자기 발행 차단·실패 표시가 운영에 반영된다. 후속 결정 — 실패 수수료 자동 환불·실패 사유 컬럼·관리자 알림·폐업 사전 조회"
+    "remaining": "없음(이 작업은 종결 — 운영 반영 완료). 후속 결정(런칭 뒤) — 실패 수수료 자동 환불·실패 사유 컬럼·관리자 알림·폐업 사전 조회"
   },
   "phaseHistory": [
     {
@@ -64,6 +64,6 @@
       "note": "운영 로그·AGENTS.md·체크리스트 §8-8·메모리 기록, progress 리셋"
     }
   ],
-  "next": "없음 — 커밋·배포는 사용자 요청 시(다음 작업은 새 세션에서)",
-  "lastUpdated": "2026-12-11T10:34:26+09:00"
+  "next": "없음 — 이 작업은 운영 반영까지 종결(다음 작업은 새 세션(⌘N)에서)",
+  "lastUpdated": "2026-12-11T10:55:44+09:00"
 }
