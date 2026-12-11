@@ -22,7 +22,11 @@ class Admins::MessageStatsQueryTest < ActiveSupport::TestCase
   end
 
   test "sent·failed·skipped·실패율을 집계한다 — 실패율 분모는 sent+failed (ADMIN-5)" do
-    row = Admins::MessageStatsQuery.call
+    # 날짜 폭탄 방지 — 조회도 기록 생성과 같은 고정 시각 안에서 한다(30일 창이 고정 시각 기준이 되도록).
+    row = nil
+    travel_to(Time.zone.parse("2026-11-10 09:00")) do
+      row = Admins::MessageStatsQuery.call
+    end
 
     assert_equal 1, row.sent
     assert_equal 1, row.failed

@@ -38,7 +38,7 @@ class ViewerRefusalTest < ApplicationSystemTestCase
 
     visit viewer_path(invoice.token)
     assert_text "BD-20260901-001"                                         # 청구 내용 그대로 열람
-    assert_text "이번 주 내에 입금할게요"                                  # 응답 액션 유지(PROMISE-1)
+    assert_text(/(?:이번 주 내에|다음 주까지) 입금할게요/)                  # 응답 액션 유지(PROMISE-1) — Q48 라벨은 요일별로 바뀐다(월~목/금·토·일)
     assert_text "이미 추가 안내 수신을 거부하셨습니다. 청구서 확인과 입금은 그대로 가능합니다."
     assert_no_text "추가 안내 수신 거부"                                   # 재접수 진입은 노출하지 않는다(§7 68)
   end
