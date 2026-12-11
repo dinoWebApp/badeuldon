@@ -65,4 +65,20 @@ class TaxInvoices::CreateOrderServiceTest < ActiveSupport::TestCase
     assert_equal user.tax_invoice_ineligibility_notice, error.message
     assert_empty user.orders.tax_invoices
   end
+
+  # TAX-1 ⑦(Q50) — 자기 발행(공급받는자 사업자번호 = 공급자)은 결제(300원) 전에 주문을
+  # 만들지 않고 차단한다(③ 핵심 지점). 문구는 TaxInvoice::SELF_ISSUED_NOTICE 단일 출처.
+  test "TAX-1 ⑦: 자기 발행 청구는 주문을 만들지 않고 SelfRecipient다" do
+    user = users(:delta)                                      # 자기 발행 판정은 청구 소유 회원 기준이다
+    user.update!(corp_num: "1234567890")
+    invoice = invoices(:delta_paid)
+    invoice.client.update!(business_number: "123-45-67890")   # 하이픈 섞인 입력도 같은 번호로 판정
+
+    error = assert_raises(TaxInvoices::CreateOrderService::SelfRecipient) do
+      TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+    end
+
+    assert_equal TaxInvoice::SELF_ISSUED_NOTICE, error.message
+    assert_empty user.orders.pending.tax_invoices            # 주문 미생성(사용자 스코프 0건)
+  end
 end

@@ -5,6 +5,9 @@
 class TaxInvoice < ApplicationRecord
   ISSUE_FEE = 300 # Q21 — 건당 300원(원가 100원 + 취소율 감안 마진). 주문 생성은 이 상수만 사용.
 
+  # TAX-1 ⑦(Q50) — 자기 발행 차단 안내. 청구 상세 패널·플래시·서비스 예외가 같은 문구를 쓴다(단일 출처).
+  SELF_ISSUED_NOTICE = "거래처 사업자번호가 회원님의 사업자번호와 같아 전자세금계산서를 발행할 수 없습니다. 거래처 정보를 확인해 주세요."
+
   # TAX-4 — 기능 꺼짐 안내 문구의 단일 출처(리뷰 W-2 — 컨트롤러 게이트·패널·pending 주문
   # 차단이 같은 문구를 쓴다). 뒤에 붙는 보조 문장("준비가 되면…")은 화면 맥락에 맞게 뷰가 덧붙인다.
   FEATURE_DISABLED_NOTICE = "전자세금계산서 발행은 현재 준비 중입니다."
@@ -42,5 +45,13 @@ class TaxInvoice < ApplicationRecord
       "pending" => "발행 처리 중", "issued" => "발행 완료",
       "canceled" => "발행 취소", "failed" => "발행 실패"
     }.fetch(status)
+  end
+
+  # TAX-2(Q50) — 화면의 국세청 승인번호 란. 발행 완료는 승인번호(없으면 "-"), 처리 중은 대기 안내, 취소·실패는 "-".
+  def nts_send_key_display
+    return nts_send_key.presence || "-" if issued?
+    return "승인 대기 중" if pending?
+
+    "-"
   end
 end

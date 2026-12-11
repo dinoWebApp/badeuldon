@@ -1,5 +1,6 @@
-# TAX-1 — 전자세금계산서 발행(Q21 — 결제 완료 주문 한정). 검증 사슬(전제·가드) → 휴폐업 조회
-# → RegistAndIssueTaxInvoice 전송 → tax_invoices 기록(P4) → 상태 폴링 잡 인계. 모든 가드는
+# TAX-1 — 전자세금계산서 발행(Q21 — 결제 완료 주문 한정). 검증 사슬(전제·가드) → tax_invoices
+# 기록 생성(P4) → 휴폐업 조회 → RegistAndIssueTaxInvoice 전송 → 상태 폴링 잡 인계. 기록을
+# 발행 요청 직전에 만들어 그 뒤의 실패를 failed로 확정한다(TAX-2 Q50). 모든 가드는
 # 단일 진입점 #call에서 수행하며 위반은 GuardFailed 예외로 명확히 실패시킨다(컨트롤러가 문구로
 # 안내). mgt_num은 24자 이내·회원사 단위 유니크("TI{user_id}I{invoice_id}") — 취소된 관리번호는
 # 바로빌 규격상 재사용 불가(ProcTaxInvoice 문서)하나 이 채번은 청구 id 결정적이라 재발행 스코프
@@ -18,10 +19,6 @@ module TaxInvoices
     def call
       verify_guards!
 
-      corp_state = @client.get_corp_state(corp_num: @invoice.user.corp_num,
-                                          check_corp_num: @invoice.client.corp_num)
-      raise GuardFailed, "거래처 사업자가 폐업 상태여서 발행할 수 없습니다." if corp_state[:state] == 3
-
       tax_invoice = nil
       # Phase 6 W-1 — 쓰기(create!)만 트랜잭션으로 감싸고 SOAP 호출은 밖에서 수행한다
       # (FulfillPassService의 트랜잭션-외부호출 분리 패턴 — 콜백 스레드의 커넥션 점유 방지).
@@ -35,8 +32,33 @@ module TaxInvoices
           )
         end
       end
-      @client.regist_and_issue_tax_invoice(corp_num: @invoice.user.corp_num,
-                                           invoice: build_tax_invoice_payload)
+
+      begin
+        corp_state = @client.get_corp_state(corp_num: @invoice.user.corp_num,
+                                            check_corp_num: @invoice.client.corp_num)
+      rescue BaroBill::ClientService::ApiError
+        mark_failed!(tax_invoice) # 아직 발행 요청을 보내지 않았다 — 무조건 실패 확정
+        raise
+      end
+      if corp_state[:state] == 3
+        mark_failed!(tax_invoice)
+        raise GuardFailed, "거래처 사업자가 폐업 상태여서 발행할 수 없습니다."
+      end
+
+      begin
+        @client.regist_and_issue_tax_invoice(corp_num: @invoice.user.corp_num,
+                                             invoice: build_tax_invoice_payload)
+      rescue BaroBill::ClientService::ApiError => e
+        # 명시 거절(바로빌 음수 코드)은 failed 확정. 전송 실패(SOAP)는 발행됐는지 알 수 없어
+        # 폴링 잡이 확정하게 한다(수신됐으면 폴링 결과대로, 미수신이면 재시도 소진 뒤 failed).
+        # 예외는 그대로 올려 호출부의 로그를 유지한다.
+        if e.code == "SOAP"
+          TaxInvoices::PollStateJob.perform_later(tax_invoice.id)
+        else
+          mark_failed!(tax_invoice)
+        end
+        raise
+      end
 
       TaxInvoices::PollStateJob.perform_later(tax_invoice.id)
       tax_invoice
@@ -45,15 +67,22 @@ module TaxInvoices
     private
 
     # 검증 사항 — 순서: ① TAX-3 발급 자격(간이과세·면세사업자 미발급 — 결제 완료 뒤 경로의
-    # 최종 방어선) ② U1 발행 설정 완료(공동인증서 포함) ③ 거래처 사업자번호 ④ 결제 완료
-    # ⑤ 1청구 1발행(tax_invoices 기존 레코드 없음 — canceled 포함).
+    # 최종 방어선) ② U1 발행 설정 완료(공동인증서 포함) ③ 거래처 사업자번호 ④ 자기 발행
+    # (TAX-1 ⑦ Q50) ⑤ 결제 완료 ⑥ 1청구 1발행(tax_invoices 기존 레코드 없음 — canceled 포함)
+    # ⑦ 수금 마감.
     def verify_guards!
       raise GuardFailed, @invoice.user.tax_invoice_ineligibility_notice unless @invoice.user.tax_invoice_eligible?
       raise GuardFailed, "전자세금계산서 발행 설정을 먼저 완료해 주세요." unless @invoice.user.tax_invoice_ready?
       raise GuardFailed, "거래처 사업자번호가 없어 발행할 수 없습니다(개인 거래처는 비대상입니다)." if @invoice.client.corp_num.blank?
+      raise GuardFailed, TaxInvoice::SELF_ISSUED_NOTICE if @invoice.tax_invoice_self_issued?
       raise GuardFailed, "발행 수수료 결제가 완료되지 않았습니다." unless @order&.paid?
       raise GuardFailed, "이미 발행 요청된 청구서입니다." if TaxInvoice.for_invoice(@invoice).exists?
       raise GuardFailed, "수금이 마감된 청구서만 발행할 수 있습니다." unless @invoice.paid?
+    end
+
+    # TAX-2(Q50) — 기록 생성 뒤의 실패를 "발행 처리 중"에 남기지 않는다(P4 — 발행 요청·결과 전부 기록).
+    def mark_failed!(tax_invoice)
+      tax_invoice.update!(status: :failed)
     end
 
     def generate_mgt_num

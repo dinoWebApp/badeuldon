@@ -72,4 +72,67 @@ class TaxInvoiceTest < ActiveSupport::TestCase
     assert_match(/받을돈에서는 면세사업자의 전자세금계산서 발급을 지원하지 않습니다/, notice)
     assert_no_match(/간이과세/, notice)                        # 과세 유형별 문구 분리
   end
+
+  # ── TAX-1 ⑦/TAX-2(Q50) — 단일 판정·문구 출처 ──
+  test "SELF_ISSUED_NOTICE 상수는 자기 발행 차단 문구의 단일 출처다 (TAX-1 ⑦·Q50)" do
+    assert_equal "거래처 사업자번호가 회원님의 사업자번호와 같아 전자세금계산서를 발행할 수 없습니다. 거래처 정보를 확인해 주세요.",
+                 TaxInvoice::SELF_ISSUED_NOTICE
+  end
+
+  # TAX-2(Q50) — 국세청 승인번호 란 표기. 발행 완료는 승인번호(없으면 "-")·처리 중은 대기 안내·
+  # 취소·실패는 "-"다.
+  test "nts_send_key_display: issued는 승인번호를 그대로 보인다 (TAX-2)" do
+    record = TaxInvoice.new(status: :issued, nts_send_key: "20261116-888888888-TESTKEY")
+
+    assert_equal "20261116-888888888-TESTKEY", record.nts_send_key_display
+  end
+
+  test "nts_send_key_display: issued인데 승인번호가 비면 -다 (TAX-2)" do
+    record = TaxInvoice.new(status: :issued, nts_send_key: nil)
+
+    assert_equal "-", record.nts_send_key_display
+  end
+
+  test "nts_send_key_display: pending은 승인 대기 중이다 (TAX-2)" do
+    record = TaxInvoice.new(status: :pending)
+
+    assert_equal "승인 대기 중", record.nts_send_key_display
+  end
+
+  test "nts_send_key_display: failed·canceled는 -다 (TAX-2 — Q50 발행 실패 표기)" do
+    assert_equal "-", TaxInvoice.new(status: :failed).nts_send_key_display
+    assert_equal "-", TaxInvoice.new(status: :canceled).nts_send_key_display
+  end
+
+  # TAX-1 ⑦(Q50) — 자기 발행 판정의 단일 출처(Invoice#tax_invoice_self_issued?). 양쪽 번호는
+  # 하이픈 제거 숫자로 비교하고(Client#corp_num), 회원·거래처 번호 결여는 자기 발행이 아니다.
+  test "Invoice#tax_invoice_self_issued?: 거래처 번호와 회원 번호가 같으면 참이다 (TAX-1 ⑦)" do
+    invoice = invoices(:delta_paid)
+    invoice.user.update!(corp_num: "1234567890")
+    invoice.client.update!(business_number: "123-45-67890")   # 하이픈 섞인 입력 — 정규화 후 같은 번호
+
+    assert_predicate invoice, :tax_invoice_self_issued?
+  end
+
+  test "Invoice#tax_invoice_self_issued?: 번호가 다르면 거짓이다 (TAX-1 ⑦ 정상)" do
+    invoice = invoices(:delta_paid)
+    invoice.user.update!(corp_num: "1234567890")              # 거래처는 8888888888(fixture)
+
+    assert_not_predicate invoice, :tax_invoice_self_issued?
+  end
+
+  test "Invoice#tax_invoice_self_issued?: 회원 사업자번호가 없으면 거짓이다 (TAX-1 ⑦ 경계)" do
+    invoice = invoices(:delta_paid)
+    invoice.user.update!(corp_num: nil)                       # 거래처 번호는 있어도 회원 번호가 판정 기준
+
+    assert_not_predicate invoice, :tax_invoice_self_issued?
+  end
+
+  test "Invoice#tax_invoice_self_issued?: 거래처 사업자번호가 없으면 거짓이다 (TAX-1 ⑦ 경계)" do
+    invoice = invoices(:delta_paid)
+    invoice.user.update!(corp_num: "1234567890")
+    invoice.client.update!(business_number: nil)              # 개인 거래처 — client_missing 분기 대상
+
+    assert_not_predicate invoice, :tax_invoice_self_issued?
+  end
 end

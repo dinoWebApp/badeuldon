@@ -47,7 +47,7 @@
           <dt class="text-stone-500">작성일자</dt>
           <dd class="tabular-nums font-medium text-stone-800"><%= @tax_invoice.write_date ? l(@tax_invoice.write_date, format: :long) : "-" %></dd>
           <dt class="text-stone-500">국세청 승인번호</dt>
-          <dd class="tabular-nums font-medium text-stone-800"><%= @tax_invoice.nts_send_key.presence || "승인 대기 중" %></dd>
+          <dd class="tabular-nums font-medium text-stone-800"><%= @tax_invoice.nts_send_key_display %></dd>
         </dl>
         <% if @tax_invoice.pending? %>
           <%= button_to "발급 취소", cancel_app_tax_invoice_path(@order), method: :patch,
@@ -59,6 +59,11 @@
         <% elsif @tax_invoice.canceled? %>
           <p class="mt-4 text-xs leading-relaxed text-stone-500">
             취소된 발행입니다. 재발행이 필요한 경우 고객지원(문의)으로 연락해 주세요.
+          </p>
+        <% elsif @tax_invoice.failed? %>
+          <%# TAX-2(Q50) — 발행 실패 안내(즉시 거절·폐업·휴폐업 조회 오류 — failed 확정분). %>
+          <p class="mt-4 text-xs leading-relaxed text-stone-500">
+            발행에 실패했습니다. 재발행이 필요한 경우 고객지원(문의)으로 연락해 주세요.
           </p>
         <% end %>
       </section>

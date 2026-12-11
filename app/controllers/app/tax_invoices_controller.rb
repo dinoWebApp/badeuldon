@@ -37,7 +37,7 @@ class App::TaxInvoicesController < App::BaseController
     @order = TaxInvoices::CreateOrderService.call(user: Current.user, invoice: @invoice)
     redirect_to app_tax_invoice_path(@order), status: :see_other,
                 notice: "주문이 생성되었습니다. 결제를 진행해 주세요."
-  rescue TaxInvoices::CreateOrderService::IneligibleUser => e
+  rescue TaxInvoices::CreateOrderService::IneligibleUser, TaxInvoices::CreateOrderService::SelfRecipient => e
     redirect_guard_message(e.message)
   end
 
@@ -47,7 +47,7 @@ class App::TaxInvoicesController < App::BaseController
     @tax_invoice = @invoice&.tax_invoice
     # TAX-3/4(리뷰 C-2) — pending 주문의 상세는 결제 화면이기도 하다. 꺼짐·부적격이면 결제
     # 진입을 막고 안내를 넘긴다(뷰가 체크아웃 대신 안내 카드 — 조회는 200 유지, paid는 ④ 허용).
-    @tax_invoice_blocked_notice = tax_invoice_payment_block_notice if @order.pending?
+    @tax_invoice_blocked_notice = tax_invoice_payment_block_notice(invoice: @invoice) if @order.pending?
     set_payment_failure_alert
   end
 
@@ -122,6 +122,7 @@ class App::TaxInvoicesController < App::BaseController
     return Current.user.tax_invoice_ineligibility_notice unless Current.user.tax_invoice_eligible?
     return "전자세금계산서 발행 설정을 먼저 완료해 주세요." unless Current.user.tax_invoice_ready?
     return "거래처 사업자번호가 없어 발행할 수 없습니다(개인 거래처는 비대상입니다)." if invoice.client.corp_num.blank?
+    return TaxInvoice::SELF_ISSUED_NOTICE if invoice.tax_invoice_self_issued?
     return "이미 발행 요청된 청구서입니다." if TaxInvoice.for_invoice(invoice).exists?
 
     nil

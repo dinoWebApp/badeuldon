@@ -396,4 +396,88 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_match "결제 확인이 지연되고 있습니다. 승인 결과는 잠시 후 자동으로 반영됩니다.", response.body
     assert_no_match "결제가 승인되지 않았습니다", response.body  # "다시 시도"로 덮어쓰지 않는다
   end
+
+  # ── TAX-1 ⑦/TAX-2(Q50) — 자기 발행 차단·발행 실패 표시 ──
+  test "TAX-1 ⑦: 자기 발행 청구의 new는 청구 상세로 되돌리고 SELF_ISSUED_NOTICE로 차단한다" do
+    sign_in_as @user
+    make_ready!
+    @invoice.client.update!(business_number: "123-45-67890")   # 회원 번호(1234567890)와 동일
+
+    get new_app_tax_invoice_path(invoice_id: @invoice.id)
+
+    assert_redirected_to app_invoice_path(@invoice)
+    assert_equal TaxInvoice::SELF_ISSUED_NOTICE, flash[:alert]
+  end
+
+  test "TAX-1 ⑦: 자기 발행 청구의 create는 주문을 만들지 않고 청구 상세로 되돌린다" do
+    sign_in_as @user
+    make_ready!
+    @invoice.client.update!(business_number: "123-45-67890")
+
+    assert_no_difference -> { @user.orders.tax_invoices.count } do
+      post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+    end
+
+    assert_redirected_to app_invoice_path(@invoice)
+    assert_equal TaxInvoice::SELF_ISSUED_NOTICE, flash[:alert]
+  end
+
+  test "TAX-1 ⑦: pending 주문 상세는 거래처 번호가 회원 번호와 같아지면 결제 위젯 대신 안내를 보여준다" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order                                   # 주문 생성 뒤 거래처 정보가 바뀐 상태
+    @invoice.client.update!(business_number: "123-45-67890")
+
+    get app_tax_invoice_path(order)
+
+    assert_response :ok
+    assert_match(TaxInvoice::SELF_ISSUED_NOTICE, response.body)
+    assert_select "button", text: "결제하기", count: 0
+  end
+
+  test "TAX-2: failed 기록이 있는 주문 상세는 발행 실패 안내를 보여주고 취소 버튼이 없다" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order(status: :paid)
+    tax_invoice = TaxInvoice.create!(invoice: @invoice, user: @user, mgt_num: "TI-FAIL-1",
+                                     order_id: order.id, status: :failed,
+                                     supply_total: 100_000, tax_total: 10_000, grand_total: 110_000)
+
+    get app_tax_invoice_path(order)
+
+    assert_response :ok
+    assert_match "발행 실패", response.body
+    assert_match "발행에 실패했습니다. 재발행이 필요한 경우 고객지원(문의)으로 연락해 주세요.", response.body
+    assert_equal "-", tax_invoice.nts_send_key_display        # 승인번호 란은 "-"(모델 테스트 상세)
+    assert_select "button", text: "발급 취소", count: 0        # 발급 취소는 pending 전용
+  end
+
+  test "패널: 자기 발행 청구는 발행 비대상 안내와 거래처 정보 수정 링크를 보여주고 발행 링크가 없다 (TAX-1 ⑦)" do
+    sign_in_as @user
+    make_ready!
+    @invoice.client.update!(business_number: "123-45-67890")
+
+    get app_invoice_path(@invoice)
+
+    assert_response :ok
+    assert_match "전자세금계산서 발행 비대상", response.body
+    assert_match(TaxInvoice::SELF_ISSUED_NOTICE, response.body)
+    assert_match "거래처 정보 수정", response.body
+    assert_no_match(new_app_tax_invoice_path(invoice_id: @invoice.id), response.body)
+  end
+
+  test "TAX-2: failed 기록이 있는 청구 패널은 발행 실패 배지·실패 안내를 보여주고 승인 대기 문구가 없다" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order(status: :paid)
+    TaxInvoice.create!(invoice: @invoice, user: @user, mgt_num: "TI-FAIL-P", order_id: order.id,
+                       status: :failed, supply_total: 100_000, tax_total: 10_000, grand_total: 110_000)
+
+    get app_invoice_path(@invoice)
+
+    assert_response :ok
+    assert_match "발행 실패", response.body
+    assert_match "발행에 실패했습니다. 재발행이 필요한 경우 고객지원(문의)으로 연락해 주세요.", response.body
+    assert_no_match "승인 대기 중", response.body              # failed는 "-" 표기 — 대기 문구 없음
+  end
 end

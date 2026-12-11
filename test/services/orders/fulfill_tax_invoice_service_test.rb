@@ -48,7 +48,10 @@ class Orders::FulfillTaxInvoiceServiceTest < ActiveSupport::TestCase
     assert_empty @client.calls.values.flatten
   end
 
-  test "SOAP 실패(ApiError)도 흡수된다 — 주문 paid 유지·발행 기록은 pending으로 P4 기록" do
+  # TAX-2(Q50) — 바로빌 명시 거절(음수 코드)은 발행 기록을 failed로 확정하고, 예외는 Fulfill
+  # 계층이 흡수한다(500 없음 — 주문 paid 유지·폴링 인큐 없음).
+  test "TAX-2: 발행 명시 거절(음수 코드)도 흡수된다 — 주문 paid·기록 failed·폴링 인큐 없음" do
+    before = enqueued_poll_jobs.size
     make_ready!
     client = FakeBaroBillClient.new(raise_on: { regist_and_issue_tax_invoice:
       BaroBill::ClientService::ApiError.new(code: "-871202", message: "전송 실패") })
@@ -59,7 +62,31 @@ class Orders::FulfillTaxInvoiceServiceTest < ActiveSupport::TestCase
     end
 
     assert_predicate @order.reload, :paid?
-    assert_predicate TaxInvoice.find_by(invoice_id: @invoice.id), :pending?
+    tax_invoice = TaxInvoice.find_by(invoice_id: @invoice.id)  # P4 — 발행 요청 직전 기록은 남는다
+    assert_not_nil tax_invoice
+    assert_predicate tax_invoice, :failed?
+    assert_equal before, enqueued_poll_jobs.size
+  end
+
+  # TAX-2(Q50) — 전송 오류(SOAP)는 발행됐는지 알 수 없어 기록은 pending 유지·폴링 잡으로 확정.
+  # 예외는 흡수되고(500 없음) 주문은 paid를 유지한다.
+  test "TAX-2: 전송 오류(SOAP)도 흡수된다 — 주문 paid·기록 pending·폴링 잡 1회 인큐" do
+    before = enqueued_poll_jobs.size
+    make_ready!
+    client = FakeBaroBillClient.new(raise_on: { regist_and_issue_tax_invoice:
+      BaroBill::ClientService::ApiError.new(code: "SOAP", message: "전송 오류") })
+
+    assert_nothing_raised do
+      Orders::FulfillTaxInvoiceService.new(order: @order, payment_id: "order-fulfill-ti-1",
+                                           client: client).call
+    end
+
+    assert_predicate @order.reload, :paid?
+    tax_invoice = TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_not_nil tax_invoice
+    assert_predicate tax_invoice, :pending?
+    assert_equal before + 1, enqueued_poll_jobs.size
+    assert_equal [ tax_invoice.id ], enqueued_poll_jobs.last
   end
 
   test "중복 settle은 멱등으로 흡수된다 — paid 전환·발행 요청 정확히 1회 (SEC-5)" do
@@ -91,7 +118,15 @@ class Orders::FulfillTaxInvoiceServiceTest < ActiveSupport::TestCase
     end
 
     assert_predicate order.reload, :paid?
-    assert_equal 0, TaxInvoice.count
+    assert_empty TaxInvoice.for_invoice(@invoice)
     assert_empty @client.calls.values.flatten
+  end
+
+  private
+
+  def enqueued_poll_jobs
+    ActiveJob::Base.queue_adapter.enqueued_jobs
+        .select { |j| j[:job] == TaxInvoices::PollStateJob }
+        .map { |j| j[:args] }
   end
 end

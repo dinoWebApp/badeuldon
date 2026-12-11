@@ -1,43 +1,69 @@
 {
-  "domain": "원격 CI system-test 빨강 수정 — travel_to 안에서 로그인해 세션 쿠키가 실제 날짜에 만료하는 테스트 날짜 폭탄 (Fast · 테스트만)",
+  "domain": "전자세금계산서 — 자기 발행(같은 사업자번호) 결제 전 차단 + 결제 뒤 발행 실패를 '발행 실패'로 확정 (Full · 단일 태스크 직렬 · lite)",
   "currentPhase": null,
-  "pipelineType": "fast",
+  "pipelineType": "full",
   "context": {
-    "status": "2026-12-09 16:28 완료 — 커밋 f6198b3 → main push → 원격 CI 실행 48251893706 5잡 전부 성공(system-test 포함). 재배포 없음(테스트·문서만 — 운영은 6b5f2ea)",
-    "previousRun": "직전 작업(사전통보 템플릿 건 — 같은 ID 재승인으로 해소)은 커밋 6b5f2ea에 포함",
-    "baseCommit": "6b5f2ea",
-    "approval": "2026-12-09 AskUserQuestion — '승인 — 커밋·푸시까지 (Recommended)'",
-    "facts": "문서만 바뀐 6b5f2ea 푸시에서 system-test 31건 중 1실패·2오류(로컬 재현). Authentication#start_new_session_for가 세션 쿠키 만료를 로그인 응답 시각+30일로 찍고 브라우저는 실제 시계로 판정 — travel_to(2026-11-09 09:00) 안에서 로그인한 3건이 2026-12-09 09:00부터 로그인 화면으로 되돌아감. 같은 패턴 6파일 14곳(travel 11-10 8건은 12-10 09:00부터 실패 예정이었음). 대조: travel 날짜만 바꾸면 통과·로그인을 travel 밖으로 옮기면 통과",
-    "changes": "test/application_system_test_case.rb#log_in_as — 제출을 with_real_time으로 감싸 제출 동안만 travel_to(실제 시각, Process.clock_gettime) 뒤 여행 시각 복원 · test/system/session_login_during_time_travel_test.rb 신규(60일 전으로 여행한 뒤 로그인 — 수정 전 실패 expected /session/new to equal /app·수정 후 통과) · docs/OPERATIONS_LOG.md·AGENTS.md 테스트 안전 규칙·.zcode/skills/badeuldon-test-patterns/SKILL.md",
-    "remaining": "없음"
+    "status": "2026-12-11 10:32 완료 — 구현·리뷰·테스트·bin/ci 통과(미커밋·미배포)",
+    "previousRun": "런칭 테스트 종결 정리(문서 4파일 미커밋)와 알림톡 반려 2종 재검토 대기는 별도 진행 중(백그라운드 exec_edb680eb·exec_60abf023)",
+    "baseCommit": "15b72a7",
+    "approval": "2026-12-11 AskUserQuestion — '승인 — 계속 진행 (Recommended)'(이후 재승인 없음)",
+    "facts": "체크리스트 §8-8. IssueService는 기록 생성 뒤 regist_and_issue_tax_invoice가 ApiError(음수)로 실패하면 레코드가 pending으로 남고 FulfillTaxInvoiceService가 로그만 남긴다. 휴폐업 조회·폐업 차단은 기록 생성 앞이라 paid_pending에 머문다. 공급자=공급받는자 차단은 4지점 어디에도 없다. 기존 테스트가 음수 코드를 SOAP 대신 쓰며 pending을 기대한다(fulfill_tax_invoice_service_test 51행)",
+    "changes": "소스 9파일(모델 2·컨트롤러 3·서비스 2·뷰 2 — 96 insertions/19 deletions) + PRD v0.57·AGENTS.md·02_prd_update.md. 테스트는 Tester 단계",
+    "verification": "Developer-lite: rubocop 7파일 0건·zeitwerk OK·기존 테스트 93 runs 3 failures(기대가 바뀐 3건 — fulfill SOAP 음수 코드 pending 기대·이슈 서비스 SOAP 음수 코드 pending 기대·휴폐업 기록 nil 기대). Phase 4: bin/rubocop 501파일 0건·zeitwerk OK · Tester-lite: 대상 10파일 203 runs 0 failures 0 errors·rubocop test/ 248파일 0건·BUG 없음 · Phase 8: bin/ci 2,239 runs 0 failures(rubocop 501파일 0·젬 감사 0·importmap 0·Brakeman 0·시드 통과)·시스템 테스트 32 runs 0 failures — 도중 기존 테스트 날짜·요일 폭탄 2건을 Tester-lite가 테스트만 고침",
+    "remaining": "커밋·push·배포는 사용자 요청 시(badeuldon-git-deploy) — 사용자의 실제 세금계산서 발행 전에 배포돼야 자기 발행 차단·실패 표시가 운영에 반영된다. 후속 결정 — 실패 수수료 자동 환불·실패 사유 컬럼·관리자 알림·폐업 사전 조회"
   },
   "phaseHistory": [
     {
       "phase": "0-1",
       "status": "done",
-      "note": "원격 CI system-test 실패 로그 해부·로컬 재현·원인 확정(세션 쿠키 만료 vs 브라우저 실제 시계)·패턴 전수 조사(6파일 14곳)"
+      "note": "컨텍스트·규모 판별(Full·직렬)·발행 경로 4지점 가드와 실패 경로 코드 대조·01_plan.md"
     },
     {
       "phase": "gate",
       "status": "done",
-      "note": "승인 — 커밋·푸시까지"
+      "note": "승인 — 계속 진행(폐업 차단 포함·전송 오류는 폴링·자동 환불 없음)"
+    },
+    {
+      "phase": "2",
+      "status": "done",
+      "note": "PRD v0.57 — TAX-1 ⑦·TAX-2 결제 뒤 발행 실패 표시·Q50 신규, AGENTS.md TAX 행, 02_prd_update.md"
     },
     {
       "phase": "3-implement",
       "status": "done",
-      "note": "회귀 테스트 먼저 작성(수정 전 실패 확인) → log_in_as + with_real_time"
+      "note": "Developer-lite — 9파일 구현·rubocop 0건·zeitwerk OK·기존 테스트 93 runs 중 예상 실패 3건"
+    },
+    {
+      "phase": "4",
+      "status": "done",
+      "note": "bin/rubocop 501파일 0건·bin/rails zeitwerk:check OK"
+    },
+    {
+      "phase": "5-review",
+      "status": "done",
+      "note": "reviewer-lite 판정 APPROVED — 4지점 단일 문구·SOAP 인큐 1회·우회 경로 없음·비차단 WARNING 1건(승인번호 빈 값 방어)"
+    },
+    {
+      "phase": "6-fix",
+      "status": "done",
+      "note": "Developer-lite 후속 — nts_send_key_display issued 빈 키 방어 1줄, rubocop 0건"
+    },
+    {
+      "phase": "7-test",
+      "status": "done",
+      "note": "Tester-lite — 기존 3건을 6건으로 분리·신규 시나리오 추가(이슈 서비스 3·주문 생성 1·컨트롤러 6·모델 8·상수 1), 203 runs 0 failures"
     },
     {
       "phase": "8-verify",
       "status": "done",
-      "note": "회귀+실패 2파일 7 runs 0 failures · 시스템 테스트 전체 32 runs 0 failures · bin/ci 통과(RuboCop 501파일 0·Brakeman 0·gem audit 0·2,218 runs 0 failures·Seeds)"
+      "note": "bin/ci 2,239 runs 0 failures·시스템 테스트 32 runs 0 failures(기존 테스트 날짜·요일 폭탄 2건 수정 뒤)"
     },
     {
       "phase": "9-close",
       "status": "done",
-      "note": "원격 CI 초록 확인·운영 로그·AGENTS.md 테스트 안전 규칙·테스트 패턴 스킬·메모리(test-date-time-bombs ⑥·github-ci-failure-patterns 다섯 번째 유형)·progress 리셋"
+      "note": "운영 로그·AGENTS.md·체크리스트 §8-8·메모리 기록, progress 리셋"
     }
   ],
-  "next": "없음 — 다음 작업은 새 세션에서",
-  "lastUpdated": "2026-12-09T16:28:14+09:00"
+  "next": "없음 — 커밋·배포는 사용자 요청 시(다음 작업은 새 세션에서)",
+  "lastUpdated": "2026-12-11T10:34:26+09:00"
 }

@@ -142,6 +142,12 @@ class Invoice < ApplicationRecord
     VOIDABLE_STATUSES.include?(status)
   end
 
+  # TAX-1 ⑦(Q50) — 공급받는자(거래처) 사업자번호가 공급자(회원)와 같은 자기 발행인가.
+  # 양쪽 모두 하이픈을 제거한 숫자다(Client#corp_num·User의 10자리 검증).
+  def tax_invoice_self_issued?
+    user.corp_num.present? && client.corp_num == user.corp_num
+  end
+
   # REM-7 — 청구 건 단위 발송 보류 여부(마킹은 PROMISE-7 입금 완료 회신 접수·U1 액션 경로)
   def reminders_suspended?
     reminders_suspended_at.present?

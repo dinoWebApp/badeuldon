@@ -125,7 +125,10 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
     assert_match(/이미 발행 요청된 청구서입니다/, error.message)
   end
 
-  test "휴폐업: 거래처가 폐업(state 3)이면 발행을 차단한다" do
+  # TAX-2(Q50) — 발행 직전 폐업 차단은 기록 생성 뒤에 일어난다 — 기록을 failed로 확정한다
+  # (P4 — 발행 요청·결과 전부 기록). 발행 요청·폴링 인큐는 없다.
+  test "TAX-2: 거래처가 폐업(state 3)이면 기록 failed·발행 요청·폴링 인큐 없이 차단한다" do
+    before = enqueued_poll_jobs.size
     client = FakeBaroBillClient.new(returns: { get_corp_state: { state: 3, corp_name: "폐업처" } })
 
     error = assert_raises(TaxInvoices::IssueService::GuardFailed) do
@@ -134,7 +137,10 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
 
     assert_match(/폐업 상태여서 발행할 수 없습니다/, error.message)
     assert_empty client.calls[:regist_and_issue_tax_invoice]   # 전송 미수행
-    assert_nil TaxInvoice.find_by(invoice_id: @invoice.id)     # 레코드 미생성
+    tax_invoice = TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_not_nil tax_invoice
+    assert_predicate tax_invoice, :failed?
+    assert_equal before, enqueued_poll_jobs.size
   end
 
   # C-3 — 별건 모드: Σ품목.Amount == AmountTotal(=subtotal)·Σ품목.Tax == TaxTotal.
@@ -169,7 +175,10 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
     assert_equal invoice.tax_amount, rows.sum { |r| r[:Tax].to_i }
   end
 
-  test "SOAP 전송 실패(ApiError)는 예외로 올라가 주문 paid는 유지된다 (P4 — Fulfill 계층이 흡수)" do
+  # TAX-2(Q50) — 바로빌이 발행 요청을 명시 거절(음수 코드)하면 발행되지 않았음이 확실하므로
+  # 기록을 failed로 확정한다. 예외는 그대로 올라 호출부(Fulfill 계층)의 로그를 유지한다.
+  test "TAX-2: 발행 요청 명시 거절(음수 코드)은 기록 failed·예외 올라감·폴링 인큐 없다" do
+    before = enqueued_poll_jobs.size
     client = FakeBaroBillClient.new(raise_on: { regist_and_issue_tax_invoice:
       BaroBill::ClientService::ApiError.new(code: "-871202", message: "전송 실패") })
 
@@ -178,7 +187,74 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
     end
 
     assert_predicate @order.reload, :paid?                     # 결제 성립은 되돌리지 않는다
-    assert_predicate TaxInvoice.find_by(invoice_id: @invoice.id), :pending?
+    tax_invoice = TaxInvoice.find_by(invoice_id: @invoice.id)  # P4 — 발행 요청 직전 기록은 남는다
+    assert_not_nil tax_invoice
+    assert_predicate tax_invoice, :failed?
+    assert_equal before, enqueued_poll_jobs.size               # 재시도 소진 확정이 아니라 즉시 실패
+  end
+
+  # TAX-2(Q50) — 전송 오류(SOAP)는 발행됐는지 알 수 없어 기록은 pending 유지·폴링 잡이 확정한다.
+  test "TAX-2: 발행 요청 전송 오류(SOAP)는 기록 pending 유지·폴링 잡 1회 인큐·예외 올라감" do
+    before = enqueued_poll_jobs.size
+    client = FakeBaroBillClient.new(raise_on: { regist_and_issue_tax_invoice:
+      BaroBill::ClientService::ApiError.new(code: "SOAP", message: "전송 오류") })
+
+    assert_raises(BaroBill::ClientService::ApiError) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: client).call
+    end
+
+    assert_predicate @order.reload, :paid?
+    tax_invoice = TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_not_nil tax_invoice
+    assert_predicate tax_invoice, :pending?
+    assert_equal before + 1, enqueued_poll_jobs.size           # 그 기록으로 정확히 1회 인큐
+    assert_equal [ tax_invoice.id ], enqueued_poll_jobs.last
+  end
+
+  # TAX-1 ⑦(Q50) — 자기 발행(공급받는자 = 공급자)은 가드 사슬의 최종 방어선에서 차단한다.
+  # 기록·바로빌 호출 없음(결제 전에도 막히지만 결제 뒤 경로의 이중 방어다).
+  test "가드(TAX-1 ⑦): 자기 발행(거래처 번호 = 회원 번호)은 GuardFailed다 — 기록·호출 없음" do
+    @invoice.client.update!(business_number: "123-45-67890")   # 하이픈 섞인 입력도 같은 번호로 판정
+
+    error = assert_raises(TaxInvoices::IssueService::GuardFailed) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: @client).call
+    end
+
+    assert_equal TaxInvoice::SELF_ISSUED_NOTICE, error.message
+    assert_nil TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_empty @client.calls.values.flatten
+  end
+
+  # TAX-2(Q50) — 휴폐업 조회 오류는 발행 요청을 보내지 않았으므로 무조건 failed 확정.
+  # 음수 코드·SOAP 전송 오류 어느 쪽이든 상태를 알 수 없어도 발행은 시작 전이다.
+  test "TAX-2: 휴폐업 조회 오류(음수 코드)는 기록 failed·발행 요청 없음·폴링 인큐 없다" do
+    before = enqueued_poll_jobs.size
+    client = FakeBaroBillClient.new(raise_on: { get_corp_state:
+      BaroBill::ClientService::ApiError.new(code: "-50009", message: "조회 실패") })
+
+    assert_raises(BaroBill::ClientService::ApiError) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: client).call
+    end
+
+    tax_invoice = TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_not_nil tax_invoice
+    assert_predicate tax_invoice, :failed?
+    assert_empty client.calls[:regist_and_issue_tax_invoice]
+    assert_equal before, enqueued_poll_jobs.size
+  end
+
+  test "TAX-2: 휴폐업 조회 오류(SOAP)도 기록 failed·발행 요청 없음·폴링 인큐 없다" do
+    before = enqueued_poll_jobs.size
+    client = FakeBaroBillClient.new(raise_on: { get_corp_state:
+      BaroBill::ClientService::ApiError.new(code: "SOAP", message: "전송 오류") })
+
+    assert_raises(BaroBill::ClientService::ApiError) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: client).call
+    end
+
+    assert_predicate TaxInvoice.find_by(invoice_id: @invoice.id), :failed?
+    assert_empty client.calls[:regist_and_issue_tax_invoice]
+    assert_equal before, enqueued_poll_jobs.size
   end
 
   private

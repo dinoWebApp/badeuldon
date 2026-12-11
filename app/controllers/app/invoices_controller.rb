@@ -244,12 +244,13 @@ class App::InvoicesController < App::BaseController
   # TAX-1/2 — paid 청구의 발행 컨텍스트. tax_invoice(기존 발행 기록)와 guard(U1이 지금 발행
   # 가능한지의 분기)를 산출한다: feature_disabled(TAX-4 — 기능 스위치 꺼짐)·tax_type_ineligible
   # (TAX-3 — 간이과세·면세사업자)·settings_missing(발행 설정·인증서 미완료)·client_missing
-  # (거래처 사업자번호 없음)·ready(발행 가능)·none(paid 이외 — 버튼 비노출).
+  # (거래처 사업자번호 없음)·self_issued(자기 발행 — TAX-1 ⑦ Q50)·ready(발행 가능)·
+  # none(paid 이외 — 버튼 비노출).
   # Phase 6 C-2 — 발행 레코드가 없어도 paid 주문이 있으면(결제 후 SOAP 실패) :paid_pending
   # 분기로 재결제 버튼을 노출하지 않고 기존 주문 상태 확인으로 유도한다.
   # TAX-3/4 판정 우선순위(리뷰 W-1) — 기존 발행 기록(있으면 그대로 표시) > paid_pending
   # (결제 완료·발행 기록 없음) > 꺼짐 > 자격 없음 > settings_missing > client_missing >
-  # ready. 돈을 낸 사용자(paid_pending)는 꺼짐·자격 안내에 가려지지 않고 주문 확인 링크를
+  # self_issued > ready. 돈을 낸 사용자(paid_pending)는 꺼짐·자격 안내에 가려지지 않고 주문 확인 링크를
   # 잃지 않는다(paid_pending 카드에는 발행 버튼이 없어 두 게이트가 약해지지 않는다).
   def set_tax_invoice_context
     @tax_invoice = @invoice.tax_invoice
@@ -270,6 +271,8 @@ class App::InvoicesController < App::BaseController
       :settings_missing
     elsif @invoice.client.corp_num.blank?
       :client_missing
+    elsif @invoice.tax_invoice_self_issued?
+      :self_issued
     else
       :ready
     end

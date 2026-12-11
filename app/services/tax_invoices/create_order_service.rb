@@ -8,10 +8,14 @@ module TaxInvoices
     # (컨트롤러가 잡아 안내 리다이렉트로 수렴시킨다 — 500이 되지 않게).
     IneligibleUser = Class.new(StandardError)
 
+    # TAX-1 ⑦(Q50) — 자기 발행(거래처 사업자번호 = 회원 사업자번호). 결제 전 차단 핵심 지점.
+    SelfRecipient = Class.new(StandardError)
+
     def self.call(user:, invoice:)
       # TAX-3 — 결제(300원)가 일어나기 전 차단하는 핵심 지점: 부적격 사용자의 주문은 만들지
       # 않는다(컨트롤러 가드의 이중 방어 — 호출 경로가 늘어도 결제가 시작되지 않는다).
       raise IneligibleUser, user.tax_invoice_ineligibility_notice unless user.tax_invoice_eligible?
+      raise SelfRecipient, TaxInvoice::SELF_ISSUED_NOTICE if invoice.tax_invoice_self_issued?
 
       user.orders.pending.tax_invoices
           .find_by("JSON_EXTRACT(metadata, '$.invoice_id') = ?", invoice.id) ||
