@@ -35,6 +35,8 @@ port ENV.fetch("PORT", 3000)
 plugin :tmp_restart
 
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
+# 규약 §11.3 — 워커 수(WEB_CONCURRENCY)를 2 이상으로 올리면 워커마다 감독자가 뜬다.
+# 그 전에 잡을 job role(bin/jobs)로 분리하고 이 플러그인은 끈다.
 plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
 
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
