@@ -1,71 +1,25 @@
-# 01_plan — 전자세금계산서: 자기 발행 결제 전 차단 · 결제 뒤 발행 실패 표시 (2026-12-11)
+# 01_plan — 바로빌 운영 키 결함 수정(A) + 웹·잡 통합(B) (2026-12-14)
 
-- 접수: 2026-12-11 사용자 승인("네, 진행해주세요") — 런칭 테스트 체크리스트 §8-8(코드 대조로 찾은 결함)
-- 직전 `_workspace` 루트 산출물(12-07 결정 필요 17건 배치)은 HEAD와 동일해 git 이력에 보존돼 있다.
-- 규모: **Full**(소스 9파일 — 3파일 기준) · **단일 태스크 직렬**(두 수정이 패널 뷰를 공유해 병렬 불가) · lite 프로필
-- Rule: **TAX-1**(PRD 253행)·**TAX-2**(254행) + 신규 결정 기록 **Q50**(§10 — Q49 다음 행)
+- 접수: 2026-12-14 07:59 운영 조회에서 발견(런칭 테스트 체크리스트 §7 94·차단) → 사용자 "둘다 진행해주세요"
+- 순서: **A → 커밋·배포·운영 검증 → B → 커밋·배포·옛 잡 컨테이너 삭제·검증**(따로 배포해 원인을 가릴 수 있게). 배포는 발송 시간대(평일 09:00~09:35·14:00~14:15·06:05~06:35 KST)를 피한다
+- 시작 상태: HEAD `6de845d`·운영 `321d07a`·미커밋 문서 4파일(`AGENTS.md`·`LAUNCH_TEST_CHECKLIST.md`·`docs/OPERATIONS_LOG.md` — §7 94 발견 기록, `ARCHITECTURE_CONVENTION.md` — 사용자 수정분 v1.2.0). 직전 `_workspace` 루트 산출물(12-11 전자세금계산서 작업)은 HEAD와 동일해 git 이력에 보존돼 있다.
 
-## 결함(현재)
+## A. 바로빌 운영 키 결함 — 규모 **Standard**(로직 버그 수정) · lite 프로필
 
-1. 거래처 사업자번호가 회원 사업자번호와 같아도 결제 전에 막는 곳이 없다 → 300원 결제 후 발행 실패.
-2. 결제 뒤 발행이 실패해도 "발행 처리 중"에 멈춘다.
-   - 바로빌이 발행 요청을 즉시 거절(음수 코드) → `tax_invoices.status`가 `pending`으로 남고 폴링 잡도 올라가지 않는다(`Orders::FulfillTaxInvoiceService#issue_after_payment`가 예외를 로그만 남기고 흡수).
-   - 발행 직전 차단(거래처 폐업)·휴폐업 조회 오류 → 기록이 생기지 않아 청구 상세가 `paid_pending`("발행 처리 확인")에 머문다.
-   - 화면은 실패 상태에서 승인번호란이 "승인 대기 중"이고 안내 문구가 없다.
+- 결함: `BaroBill::ClientService#default_auth_key`가 조건 없이 `credentials.barobill.test_auth_key`를 돌려준다. 생성자의 `release:` 기본값(`release_mode?` — 운영 = true)은 엔드포인트만 바꿔서 운영에서 RELEASE 호스트에 테스트 키가 간다 → 모든 호출 `-10002`(회원사 가입 첫 단계부터 실패). 앱 호출 지점 8곳이 전부 키를 넘기지 않는 기본 생성자를 쓴다. 자동 테스트는 `auth_key:`를 항상 직접 넘겨 통과했다.
+- 수정 1파일(`app/services/baro_bill/client_service.rb`): 생성자를 `initialize(auth_key: nil, release: release_mode?, keys: default_keys, savon_factory: …)`로 바꾸고 `@auth_key = auth_key || keys.fetch(release ? :release : :test)` — 기본 키가 **결정된 `release` 값**을 따르게 한다(래퍼 공통 패턴 "credentials 기본값 + 초기화 인자 주입"). `private def default_keys`는 `{ test: credentials.barobill&.test_auth_key, release: …release_auth_key }`. 머리 주석 갱신. 메모리 패치로 동작 검증 완료(운영 모드 → 운영 키·RELEASE, 아니면 테스트 키·TESTBED, 명시 키 우선).
+- 테스트(`test/services/baro_bill/client_service_test.rb`에 2건): ① 키 미지정 + `release: true` → `CERTKEY`가 운영 키·RELEASE WSDL ② 키 미지정 + `release: false` → 테스트 키·TESTBED WSDL. savon 대역만 쓴다(실호출 없음 — TEST_GUARD).
+- Rule: **TAX-1**(PRD 253행)·**TAX-4**(256행) — 규칙 변경 없음(구현 결함)이라 PRD 수정 없음
+- 경로: Developer-lite(단위 테스트 작성·실행 포함) → Reviewer-lite(필수) → Tester 생략(단위 테스트 있음, 통합 검증은 배포 뒤 운영 runner) → `bin/ci` → 커밋·push·`bin/kamal deploy` → 운영에서 `BaroBill::ClientService.new`로 `GetBalanceCostAmount` 11,000원 확인(읽기 전용·무료) → 체크리스트 §7 94 ☑·AGENTS.md ①·운영 로그
 
-## 설계
+## B. 웹·잡 통합(`SOLID_QUEUE_IN_PUMA`) — 규모 **Fast**(설정값·테스트·문서) · 메인 직접
 
-### ① 자기 발행(같은 사업자번호) 결제 전 차단 — TAX-3의 4지점 구조와 동일
+- 기준: `ARCHITECTURE_CONVENTION.md` v1.2.0(§11.3·§12)·서버 공용 `~/server-ops/DEPLOY_CONVENTION.md` §3. 같은 서버의 다른 앱이 이미 그 방식.
+- `config/deploy.yml`: `job:` role 주석 처리(분리 조건 명시), `env.clear`에 `SOLID_QUEUE_IN_PUMA: "true"`, 머리 주석. `config/puma.rb`는 플러그인 줄이 이미 있어 변경 없음(워커 수 주석만).
+- `test/config/deploy_env_test.rb`: 가드 — ① `SOLID_QUEUE_IN_PUMA`이 `"true"` ② `servers`에 `job` role이 없다(공존하면 잡이 두 벌) ③ `config/puma.rb`에 플러그인 줄
+- 문서: `AGENTS.md` 87행(운영 토폴로지·발송 시간대 배포 금지) · `docs/OPERATIONS_LOG.md` · `ARCHITECTURE_CONVENTION.md` §11.3에 "Puma 워커 수 2 이상" 조건 한 줄 · 서버 `~/server-ops`(README §5·PORTS §6 행과 변경 이력·`reference/badeuldon/config/deploy.yml`·MANIFEST — 편집 전 서버 pull·diff)
+- 경로: `bin/kamal config`(출력 미인쇄)·`bin/ci` → 커밋·push·배포 → **옛 `badeuldon-job-<SHA>` 컨테이너를 직접 중지·삭제**(Kamal은 없어진 role을 안 지움) → 웹 컨테이너 프로세스 트리(Puma + 감독자·디스패처·워커·스케줄러)·`/up` 200·반복 작업 재개·실패 Execution 0·메모리 확인 → 완료 보고
 
-- 단일 출처: `TaxInvoice::SELF_ISSUED_NOTICE` / `Invoice#tax_invoice_self_issued?`(`client.corp_num`이 있고 `user.corp_num`과 같다 — 둘 다 하이픈 제거 숫자)
-- 문구: "거래처 사업자번호가 회원님의 사업자번호와 같아 전자세금계산서를 발행할 수 없습니다. 거래처 정보를 확인해 주세요."
-- 차단 지점(판정 우선순위 — 거래처 사업자번호 없음 바로 뒤):
-  1. 청구 상세 패널: `App::InvoicesController#set_tax_invoice_context` → `:self_issued` → "전자세금계산서 발행 비대상" 안내 + 「거래처 정보 수정」(발행 링크 없음)
-  2. 발행 화면 진입(new·create): `App::TaxInvoicesController#issue_guard_message` → 청구 상세로 되돌림
-  3. 주문 생성(결제 전): `TaxInvoices::CreateOrderService` → `SelfRecipient` 예외(컨트롤러가 같은 문구로 흡수)
-  4. 발행 서비스 최종 방어: `TaxInvoices::IssueService#verify_guards!`
-  - pending 주문 상세(결제 화면): `TaxInvoiceGate#tax_invoice_payment_block_notice(invoice:)`가 같은 문구를 돌려주면 결제 위젯 대신 안내
+## 리스크
 
-### ② 결제 뒤 발행 실패를 "발행 실패"로 확정 — TAX-2
-
-- `IssueService#call` 순서: 가드 → **기록 생성(pending)** → 휴폐업 조회 → 발행 요청. 기록 생성 뒤 구간을 감싼다.
-  - 바로빌 음수 코드(명시 거절) → `failed`
-  - `GuardFailed`(거래처 폐업) → `failed`
-  - 휴폐업 조회 오류(음수 코드) → `failed`
-  - `ApiError.code == "SOAP"`(전송 실패 — 발행됐는지 알 수 없음) → 레코드는 `pending` 유지, `PollStateJob` 인큐(수신됐으면 상태 폴링으로 issued/failed 확정, 미수신이면 재시도 소진 뒤 failed)
-  - 모든 경우 예외는 그대로 올려 기존 로그(`[TAX-1] 발행 실패`)를 유지
-  - 가드 위반(기록 생성 전)은 기존대로 기록 없음(로그 추적)
-- 화면: 청구 상세 패널·주문 상세에 failed 안내 "발행에 실패했습니다. 재발행이 필요한 경우 고객지원(문의)으로 연락해 주세요." 승인번호란은 issued는 키·pending은 "승인 대기 중"·그 외 "-"(모델 헬퍼 `nts_send_key_display`)
-
-## 변경 파일
-
-| # | 파일 | 변경 |
-|:--|:--|:--|
-| 1 | `app/models/tax_invoice.rb` | `SELF_ISSUED_NOTICE`·`nts_send_key_display` |
-| 2 | `app/models/invoice.rb` | `tax_invoice_self_issued?` |
-| 3 | `app/controllers/app/invoices_controller.rb` | `set_tax_invoice_context` `:self_issued` 분기 |
-| 4 | `app/controllers/app/tax_invoices_controller.rb` | 진입 가드 문구·`SelfRecipient` 흡수·pending 상세 차단 안내 |
-| 5 | `app/controllers/concerns/tax_invoice_gate.rb` | `tax_invoice_payment_block_notice(invoice:)` |
-| 6 | `app/services/tax_invoices/create_order_service.rb` | `SelfRecipient` |
-| 7 | `app/services/tax_invoices/issue_service.rb` | 자기 발행 가드·실패 확정 |
-| 8 | `app/views/app/invoices/_tax_invoice_panel.html.erb` | `:self_issued` 분기·failed 안내·승인번호 표기 |
-| 9 | `app/views/app/tax_invoices/show.html.erb` | failed 안내·승인번호 표기 |
-
-스키마 변경 없음(실패 사유는 기존 로그로 추적).
-
-## 파이프라인
-
-Developer-lite(구현만) → Phase 4(`bin/rubocop`·`bin/rails zeitwerk:check`) → Reviewer-lite → Tester-lite(테스트 작성·실행 — `test/services/tax_invoices/issue_service_test.rb`·`test/services/orders/fulfill_tax_invoice_service_test.rb`·`test/controllers/app/tax_invoices_controller_test.rb`·`tax_invoice_gate_test.rb`·패널·주문 상세 시스템 테스트) → Phase 8(`bin/ci`).
-
-기존 테스트 영향: `fulfill_tax_invoice_service_test`의 "SOAP 실패(ApiError)도 흡수된다 … pending"(음수 코드 -871202를 SOAP 대신 쓰고 있음) → 기대를 `failed`로 바꾸고 진짜 SOAP(`code: "SOAP"`) 케이스를 추가한다.
-
-## 범위 밖(후속 결정)
-
-- 실패 수수료 자동 환불(관리자 콘솔 환불 경로 유지 — PLAN-9)
-- 실패 사유 컬럼·발행 실패 관리자 알림
-- 거래처 폐업의 미리보기 단계 사전 조회(건당 10원 과금)
-- 지점 사업장번호(공급자 번호와 다른 번호)는 다른 사업자로 취급 — 바로빌·국세청 판정에 맡김
-
-## Git
-
-작업 트리에 문서 4파일 미커밋(`.zcode/progress.json`·`AGENTS.md`·`LAUNCH_TEST_CHECKLIST.md`·`docs/OPERATIONS_LOG.md` — 소스 아님) → 그대로 두고 진행. 커밋·배포는 사용자 요청 시(`badeuldon-git-deploy`).
+- A: 운영 첫 호출은 잔액 조회뿐(발행 아님). B: 첫 배포 뒤 옛 잡 컨테이너를 지우지 않으면 옛 코드 감독자가 함께 돈다 — 삭제를 검증 목록에 넣었다. 통합 뒤에는 웹 재배포마다 잡이 재시작된다(중단된 잡은 실패로 남고 자동 재시도 없음) → 발송 시간대 배포 금지를 운영 규칙으로 적는다.
