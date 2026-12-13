@@ -36,13 +36,14 @@ module BaroBill
     ALREADY_MEMBER_CODE = "-32000"
 
     # credentials 키(:barobill)는 02_prd_update 이전에 사용자 등록 완료(2026-11-13 Phase 2).
-    # release 판정: 운영 환경 + release_auth_key 등록 시 RELEASE 엔드포인트·키 사용 — TESTBED가
-    # 기본이며(코드 완성 기준·운영 전환은 계약 후) 명시적 인자 override가 최우선이다.
-    def initialize(auth_key: default_auth_key, release: release_mode?,
+    # release 판정: 운영 환경 + release_auth_key 등록 시 RELEASE 엔드포인트·release_auth_key 사용,
+    # 아니면 TESTBED 엔드포인트·test_auth_key — 엔드포인트와 키가 같은 release 값을 따른다(TAX-4).
+    # 명시적 인자 override(auth_key:)가 최우선이다. 키 쌍은 keys:로 주입할 수 있다(테스트 대역 지점).
+    def initialize(auth_key: nil, release: release_mode?, keys: default_keys,
                    savon_factory: ->(wsdl) { Savon.client(wsdl:, convert_request_keys_to: :none,
                                                           open_timeout: TIMEOUT_SECONDS,
                                                           read_timeout: TIMEOUT_SECONDS, log: false) })
-      @auth_key = auth_key
+      @auth_key = auth_key || keys.fetch(release ? :release : :test)
       @release = release
       @savon_factory = savon_factory
     end
@@ -114,16 +115,13 @@ module BaroBill
 
     private
 
-    def default_auth_key
-      Rails.application.credentials.dig(:barobill, :test_auth_key)
+    def default_keys
+      credentials = Rails.application.credentials.barobill || {}
+      { test: credentials[:test_auth_key], release: credentials[:release_auth_key] }
     end
 
     def release_mode?
       Rails.env.production? && Rails.application.credentials.dig(:barobill, :release_auth_key).present?
-    end
-
-    def release_auth_key
-      Rails.application.credentials.dig(:barobill, :release_auth_key)
     end
 
     def wsdl(service)

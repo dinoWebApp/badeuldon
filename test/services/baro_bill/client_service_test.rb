@@ -35,6 +35,15 @@ class BaroBill::ClientServiceTest < ActiveSupport::TestCase
     [ client, -> { captured_wsdl } ]
   end
 
+  # 키를 넘기지 않은 생성자 — 기본 키 선택이 release 값을 따르는지 본다(TAX-4 운영 기본값 회귀).
+  def service_with_default_keys(release:)
+    captured_wsdl = nil
+    savon = FakeSavonClient.new(result_for: { regist_corp: 1 })
+    client = BaroBill::ClientService.new(release: release, keys: { test: "test-key", release: "release-key" },
+                                         savon_factory: ->(wsdl) { captured_wsdl = wsdl; savon })
+    [ client, savon, -> { captured_wsdl } ]
+  end
+
   test "register_corp 정상(1) — CERTKEY·CorpNum·ID가 메시지로 전송된다" do
     savon = FakeSavonClient.new(result_for: { regist_corp: 1 })
     client, wsdl = service(savon)
@@ -138,5 +147,27 @@ class BaroBill::ClientServiceTest < ActiveSupport::TestCase
                          barobill_id: "bd1", barobill_pwd: "pw", tel: "010", email: "e@e")
 
     assert_match(%r{\Ahttps://ws\.baroservice\.com/TI\.asmx}, wsdl.call)
+  end
+
+  test "키를 넘기지 않으면 release 값에 맞는 키를 쓴다 — 운영 모드는 release 키·RELEASE WSDL (TAX-4)" do
+    client, savon, wsdl = service_with_default_keys(release: true)
+
+    client.register_corp(corp_num: "1234567890", corp_name: "g", ceo_name: "k",
+                         biz_type: "s", biz_class: "f", addr1: "a", member_name: "m",
+                         barobill_id: "bd1", barobill_pwd: "pw", tel: "010", email: "e@e")
+
+    assert_equal "release-key", savon.calls[:regist_corp].sole[:message][:CERTKEY]
+    assert_match(%r{\Ahttps://ws\.baroservice\.com/TI\.asmx}, wsdl.call)
+  end
+
+  test "키를 넘기지 않으면 release 값에 맞는 키를 쓴다 — release 아님이면 test 키·TESTBED WSDL" do
+    client, savon, wsdl = service_with_default_keys(release: false)
+
+    client.register_corp(corp_num: "1234567890", corp_name: "g", ceo_name: "k",
+                         biz_type: "s", biz_class: "f", addr1: "a", member_name: "m",
+                         barobill_id: "bd1", barobill_pwd: "pw", tel: "010", email: "e@e")
+
+    assert_equal "test-key", savon.calls[:regist_corp].sole[:message][:CERTKEY]
+    assert_match(%r{\Ahttps://testws\.baroservice\.com/TI\.asmx}, wsdl.call)
   end
 end
