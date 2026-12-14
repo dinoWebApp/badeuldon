@@ -47,7 +47,7 @@
             <%= form.label :due_on, "만기일", class: "block text-sm font-medium text-stone-700" %>
             <%= form.date_field :due_on, required: true,
                   class: form_input_classes(invoice, :due_on) %>
-            <p class="mt-1.5 text-xs text-stone-500">기본값은 30일 후입니다(INV-3).</p>
+            <p class="mt-1.5 text-xs text-stone-500">기본값은 30일 후입니다.</p>
             <% if form_error_message(invoice, :due_on) %>
               <p class="mt-1.5 text-xs font-medium text-red-600"><%= form_error_message(invoice, :due_on) %></p>
             <% end %>
