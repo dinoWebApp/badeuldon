@@ -27,13 +27,14 @@
   <%# ── 1단계 — 사업자 정보(RegistCorp) ── %>
   <section class="mt-8 rounded-2xl border border-stone-200 bg-white p-5 shadow-sm sm:p-6">
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-base font-bold text-stone-800">1. 사업자 정보</h2>
+      <h2 class="text-base font-bold text-stone-800">1. 내 사업자 정보 (세금계산서 발행용)</h2>
       <span class="inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold <%= Current.user.corp_num.present? ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-500" %>">
         <%= Current.user.corp_num.present? ? "저장됨" : "미설정" %>
       </span>
     </div>
     <p class="mt-1.5 text-xs leading-relaxed text-stone-500">
-      저장 시 제휴사 바로빌에 회원사로 가입되며, 연동 아이디는 받을돈이 자동 발급합니다.
+      세금계산서에 공급자로 기재되는 <strong class="font-semibold text-stone-700">나(발행인)의 사업자등록증 정보</strong>를 입력해 주세요.
+      거래처 사업자 정보는 거래처 메뉴에 등록합니다. 저장 시 제휴사 바로빌에 회원사로 등록됩니다.
     </p>
 
     <%= form_with model: Current.user, url: app_tax_invoice_setting_path,
@@ -51,7 +52,7 @@
       <div>
         <%= form.label :corp_name, "상호", class: "block text-sm font-medium text-stone-700" %>
         <%= form.text_field :corp_name, required: true, maxlength: 50,
-              placeholder: "예) (주)받을돈",
+              placeholder: "예) 디자인스튜디오 김디자인",
               class: form_input_classes(Current.user, :corp_name) %>
       </div>
       <div>
@@ -63,20 +64,23 @@
       <div>
         <%= form.label :corp_addr, "사업장 주소", class: "block text-sm font-medium text-stone-700" %>
         <%= form.text_field :corp_addr, required: true, maxlength: 200,
-              placeholder: "세금계산서에 기재되는 주소입니다.",
+              placeholder: "사업자등록증에 적힌 주소를 입력해 주세요.",
               class: form_input_classes(Current.user, :corp_addr) %>
       </div>
       <div>
         <%= form.label :contact_name, "담당자명", class: "block text-sm font-medium text-stone-700" %>
         <%= form.text_field :contact_name, required: true, maxlength: 20,
+              placeholder: "예) 김디자인",
               class: form_input_classes(Current.user, :contact_name) %>
+        <p class="mt-1.5 text-xs text-stone-500">세금계산서 발행 담당자 이름입니다. 1인 사업자라면 대표자명과 같게 입력해 주세요.</p>
       </div>
       <div>
         <%# W-4 — RegistCorp TEL 필수: 더미 연락처 대신 실제 보유 번호(사용자 전화)를 수집한다. %>
         <%= form.label :phone, "연락처", class: "block text-sm font-medium text-stone-700" %>
         <%= form.text_field :phone, required: true, maxlength: 15, inputmode: "tel",
-              placeholder: "바로빌 회원사 연락처로 사용됩니다. 예) 02-1234-5678",
+              placeholder: "예) 010-1234-5678",
               class: form_input_classes(Current.user, :phone) %>
+        <p class="mt-1.5 text-xs text-stone-500">바로빌 회원사 등록 연락처로 사용되며, 세금계산서에는 기재되지 않습니다.</p>
         <% if form_error_message(Current.user, :phone) %>
           <p class="mt-1.5 text-xs font-medium text-red-600"><%= form_error_message(Current.user, :phone) %></p>
         <% end %>
