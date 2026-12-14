@@ -49,13 +49,15 @@ module App
     # 상한 배지는 미수 청구에만 붙인다 — 완납·무효 청구는 발송 대상이 아니다.
     def reminder_state_badges(invoice, cap_reached: false)
       badges = []
+      active = invoice.unsettled?
       if invoice.client.refused?
         badges << [ "수신 거부", "bg-orange-50 text-orange-600 ring-1 ring-inset ring-orange-200" ]
       end
-      if invoice.reminders_suspended? || invoice.client.reminders_suspended?
+      if active && (invoice.reminders_suspended? || invoice.client.reminders_suspended?)
         badges << [ "보류", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ]
       end
-      badges << [ "종결", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ] if invoice.sequence_finished?
+      # Q51 — 수금 완료 청구는 발송 대상이 아니므로 보류·종결 배지를 내지 않는다(수신 거부는 유지).
+      badges << [ "종결", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ] if active && invoice.sequence_finished?
       badges << [ "상한 도달", "bg-stone-100 text-stone-600 ring-1 ring-inset ring-stone-200" ] if cap_reached && invoice.unsettled?
       if badges.empty? && invoice.unsettled? && invoice.reminders_active?
         badges << [ "자동 안내 중", "bg-green-50 text-green-700 ring-1 ring-inset ring-green-200" ]

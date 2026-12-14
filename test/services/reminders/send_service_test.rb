@@ -400,6 +400,41 @@ module Reminders
       assert_empty @fake.calls
     end
 
+    test "청구·거래처 보류 중에도 paid_thanks는 발송된다 (PAY-4·Q51)" do
+      suspended_invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                                  due_on: Date.new(2026, 11, 9), status: :paid)
+      suspended_invoice.update_column(:reminders_suspended_at, Time.current)
+
+      travel_to(TUESDAY_10AM) do
+        assert_equal :sent, send_debtor(suspended_invoice, "paid_thanks")
+        # 보류 자체는 풀리지 않는다 — 시퀀스 단계는 여전히 SUSPENDED로 차단된다
+        assert_equal :skipped, send_debtor(suspended_invoice, "confirm_d1")
+        assert_equal "SUSPENDED", debtor_logs(suspended_invoice).where(template_key: "confirm_d1").sole.error_code
+      end
+      assert_equal "paid_thanks", @fake.calls.last[:template_key]
+
+      client_suspended_invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                                         due_on: Date.new(2026, 11, 9), status: :paid)
+      client_suspended_invoice.client.update_column(:reminders_suspended_at, Time.current)
+      travel_to(TUESDAY_10AM) do
+        assert_equal :sent, send_debtor(client_suspended_invoice, "paid_thanks")
+      end
+      assert_equal 2, @fake.calls.size
+      assert_equal "paid_thanks", @fake.calls.last[:template_key]
+    end
+
+    test "수신 거부 거래처의 paid_thanks는 계속 REFUSED로 차단된다 (VIEW-7·Q51)" do
+      invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                        due_on: Date.new(2026, 11, 9), status: :paid)
+      mark_refused(invoice.client, at: Time.zone.parse("2026-11-09 15:00"))
+
+      travel_to(TUESDAY_10AM) do
+        assert_equal :skipped, send_debtor(invoice, "paid_thanks")
+      end
+      assert_equal "REFUSED", debtor_logs(invoice).sole.error_code
+      assert_empty @fake.calls
+    end
+
     test "종결 가드는 시퀀스성에만 적용되고 paid_thanks는 종결 상태에서도 발송된다 (B-1 회귀)" do
       invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
                                         due_on: Date.new(2026, 11, 9), status: :paid)

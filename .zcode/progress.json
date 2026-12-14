@@ -1,47 +1,57 @@
 {
-  "domain": null,
-  "currentPhase": null,
-  "pipelineType": null,
+  "domain": "수금 마감 감사 안내(paid_thanks) 보류 차단 및 마감 후 보류 표시 결함 수정 (PAY-4·PROMISE-7·REM-7·VIEW-7·Q51)",
+  "currentPhase": "8_deploy_verify",
+  "pipelineType": "standard",
   "context": {
-    "lastCompleted": "2026-12-14 A. 바로빌 운영 키 결함 수정(2f4affa·08:30 운영 배포·기본 생성자 잔액 11,000원 확인) + B. 웹·잡 통합 SOLID_QUEUE_IN_PUMA(d0a0ce7·08:34 운영 배포·옛 잡 컨테이너 삭제·단일 웹 컨테이너 4프로세스 및 08:38 반복 작업 재개 확인·서버 ~/server-ops 동기화)",
-    "nextPending": "런칭 전 사용자 몫 — ① 솔라피 충전(예치금 5,838원) ② 세금계산서 실제 1건 발행 확인(K-07-12~20) ③ 테스트 계정 U1-N 삭제(세금계산서 실측 후) · 오늘 09:30 주간 수금 요약(통합 후 첫 실제 반복 발송, 14:10 자동화 확인)"
+    "plan": "_workspace/01_plan.md",
+    "rules": "PAY-4(PRD 195행)·PROMISE-7(188행)·REM-7(168행)·VIEW-7(228행)·Q51(514행)",
+    "files": "app/services/reminders/send_service.rb, app/views/app/invoices/show.html.erb, app/helpers/app/reminders_helper.rb, test/services/reminders/send_service_test.rb, test/controllers/app/invoices_reminders_test.rb",
+    "constraints": "Standard·lite · REFUSED는 paid_thanks도 차단 유지 · 발송 시간대(평일 09:00~09:35·14:00~14:15·06:05~06:35) 배포 금지 · 운영 #48의 기존 skipped 감사 안내는 자동 재발송하지 않는다"
   },
   "phaseHistory": [
     {
+      "phase": "0-1",
+      "status": "done",
+      "note": "운영 #48 실측 + 코드·기존 테스트 대조 → _workspace/01_plan.md",
+      "at": "2026-12-14T10:14:00+09:00"
+    },
+    {
       "phase": "awaiting_approval",
-      "note": "2026-12-14 플랜 보고 → '승인 — 계속 진행'(A+B 커밋·push·배포 포함, 재승인 없음)",
-      "at": "2026-12-14T08:19:02+09:00"
+      "status": "done",
+      "note": "플랜 보고 → '승인 — 계속 진행'(수정·검증·운영 배포 포함, 재승인 없음)",
+      "at": "2026-12-14T10:18:00+09:00"
     },
     {
-      "phase": "3_implementation_A",
-      "note": "Developer-lite DONE — client_service.rb·client_service_test.rb 2파일, rubocop 0·클라이언트 테스트 10건·관련 66건 통과",
-      "at": "2026-12-14T08:22:00+09:00"
+      "phase": "2",
+      "status": "done",
+      "note": "PRD v0.58 — PAY-4 보류 예외 문언·Q51 신설, AGENTS.md PROMISE/PAY 행",
+      "at": "2026-12-14T10:20:00+09:00"
     },
     {
-      "phase": "5_review_A",
-      "note": "Reviewer-lite APPROVED(호출부 7곳 무인자 기본 생성자·KeyError 경로 없음·테스트 10 runs 0 failures)",
-      "at": "2026-12-14T08:27:00+09:00"
+      "phase": "3",
+      "status": "done",
+      "note": "Developer-lite — 구현 3파일 + 테스트 4건(A·B 서비스, C·D 컨트롤러), 후속 2회(완료 문구 '단계별' 한정·테스트 B mark_refused 헬퍼) rubocop 0",
+      "at": "2026-12-14T10:58:00+09:00"
     },
     {
-      "phase": "8_deploy_verify_A",
-      "note": "bin/ci 통과(2,241 runs 0 failures) → 커밋 2f4affa push·08:30 운영 배포 완료·원격 CI 그린·운영 기본 생성자 잔액 11,000원 확인(§7 94 ☑)",
-      "at": "2026-12-14T08:30:00+09:00"
+      "phase": "4",
+      "status": "done",
+      "note": "bin/rubocop 501파일 0건·bin/rails zeitwerk:check OK",
+      "at": "2026-12-14T11:00:00+09:00"
     },
     {
-      "phase": "3_to_8_fast_B",
-      "note": "Fast(메인 직접) — deploy.yml(job role 주석·SOLID_QUEUE_IN_PUMA)·deploy_env_test.rb(가드 2건 추가)·puma.rb·ARCHITECTURE_CONVENTION v1.2.1·문서 → bin/ci 2,243 runs 0 failures → 커밋 d0a0ce7 push·08:34 운영 배포 완료(26.8s)·원격 CI 그린",
-      "at": "2026-12-14T08:34:43+09:00"
+      "phase": "5",
+      "status": "done",
+      "note": "Reviewer-lite 판정 APPROVED — REFUSED 우선 유지·상한 집계 오염 없음·미수 청구 배지 불변·partial_paid 보류 차단 유지는 모순 없음",
+      "at": "2026-12-14T10:50:00+09:00"
     },
     {
-      "phase": "8_verify_B",
-      "note": "옛 badeuldon-job-2f4affaf 중지·삭제(claimed=0·ready=0) → 단일 웹 컨테이너 4프로세스·317.2MiB·/up 200·08:38 BlogPosts::PublishScheduledJob 단독 실행(50.25ms)·신규 실패 0·BaroBill 기본 생성자 11,000원 유지·서버 ~/server-ops 동기화 완료",
-      "at": "2026-12-14T08:39:00+09:00"
-    },
-    {
-      "phase": "9_close",
-      "note": "운영 로그·AGENTS.md·체크리스트·메모리 갱신, progress 리셋 및 최종 문서 커밋·push",
-      "at": "2026-12-14T08:40:00+09:00"
+      "phase": "7-8",
+      "status": "done",
+      "note": "Tester 생략(단위 테스트 4건 있음·기존 재예약·partial_paid·마감 후 재입금 테스트로 갈음) · bin/ci 2,247 runs 0 failures · 시스템 테스트 32 runs 0 failures",
+      "at": "2026-12-14T11:03:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-14T08:40:00+09:00"
+  "next": "커밋·push·bin/kamal deploy → 운영 검증(컨테이너 SHA·/up·#48 화면 분기·guard_failure 읽기 확인·원격 CI) → 운영 로그·AGENTS.md·메모리 갱신 → progress 리셋·완료 보고",
+  "lastUpdated": "2026-12-14T11:04:00+09:00"
 }

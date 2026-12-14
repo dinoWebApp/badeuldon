@@ -194,7 +194,9 @@ module Reminders
     # issue_notice는 issued 전환 직후, partial_paid는 partially_paid 상태, paid_thanks는
     # paid 전환 직후다(B-1 — unsettled?·종결 판정은 발송 전제와 양립 불가). 자격(REM-8)은
     # 자동 시퀀스성 발송에 한정된다 — 수동 발송은 Free 포함 플랜 무관(REM-8·PLAN-1)이고,
-    # 1회성 3종은 자격 제한 명세가 없다.
+    # 1회성 3종은 자격 제한 명세가 없다. 보류(SUSPENDED)는 독촉을 멈추는 장치이고 paid_thanks
+    # (PAY-4·Q51)는 회원이 마감 시 직접 켜고 보내는 관계 마무리 알림이라 보류에 막히지 않으며,
+    # 수신 거부(REFUSED·VIEW-7)는 paid_thanks도 그대로 차단한다.
     # Q37(T1 리뷰 C-1·C-2) — DATE_BOUND 단계의 기준일이 오늘인지 실행 계층에서 다시 본다.
     # DispatchService의 판정만으로는 창 밖 재예약·재예약된 옛 약속 슬롯을 못 가린다.
     def date_bound_passed?
@@ -217,7 +219,9 @@ module Reminders
     def guard_failure
       if debtor?
         return "REFUSED" if @invoice.client.refused?
-        return "SUSPENDED" if @invoice.reminders_suspended? || @invoice.client.reminders_suspended?
+        # paid_thanks(PAY-4·Q51)는 회원이 마감 시 직접 켜고 보내는 관계 마무리 알림이라
+        # 독촉 정지 목적의 보류에 막히지 않는다. 수신 거부(REFUSED·VIEW-7)는 그대로 차단한다.
+        return "SUSPENDED" if @template_key != "paid_thanks" && (@invoice.reminders_suspended? || @invoice.client.reminders_suspended?)
         return "FINISHED" if sequence_step? && @invoice.sequence_finished?
         return "INVALID_STATUS" if sequence_step? && !@invoice.unsettled?
         return "INELIGIBLE_PLAN" if auto_sequence_step? && !@invoice.user.reminder_eligible?

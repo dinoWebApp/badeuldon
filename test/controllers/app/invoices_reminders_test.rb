@@ -854,6 +854,39 @@ class App::InvoicesRemindersTest < ActionDispatch::IntegrationTest
     assert_no_match(/안내 다시 보내기/, response.body)
   end
 
+  # ── Q51 — 수금 완료 청구의 자동 안내 현황 문구 분기 ──
+
+  test "수금 완료 청구 상세는 완료 전용 안내를 보이고 보류·종결 안내가 없다 (Q51)" do
+    sign_in_as users(:delta)
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 11, 9), status: :paid)
+    invoice.update_column(:reminders_suspended_at, Time.zone.parse("2026-11-09 14:00"))
+    invoice.update_column(:sequence_finished_at, Time.zone.parse("2026-11-09 14:00"))
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_match(/수금이 완료된 청구서입니다 — 단계별 자동 안내는 더 이상 발송되지 않습니다\./, response.body)
+    assert_no_match(/자동 안내가 보류 중입니다/, response.body)
+    assert_no_match(/재개하면 다음 단계/, response.body)
+    assert_no_match(/정기 안내를 마무리했습니다/, response.body)
+    assert_select "span", text: "보류", count: 0
+    assert_select "span", text: "종결", count: 0
+    assert_select "button", text: "안내 재개하기", count: 0
+    assert_select "button", text: "안내 다시 보내기", count: 0
+  end
+
+  test "수금 완료 + 수신 거부 청구 상세는 수신 거부 안내가 우선한다 (VIEW-7·Q51)" do
+    sign_in_as users(:delta)
+    invoice = create_reminder_invoice(user: users(:delta), client: clients(:delta_main),
+                                      due_on: Date.new(2026, 11, 9), status: :paid)
+    mark_refused(invoice.client, at: Time.zone.parse("2026-11-09 15:00"))
+
+    get app_invoice_path(invoice)
+    assert_response :ok
+    assert_match(/이 거래처가 추가 안내 수신을 거부했습니다/, response.body)
+    assert_no_match(/수금이 완료된 청구서입니다/, response.body)
+  end
+
   # ── Q46(2026-12-07) — 마지막 단계를 보낸 청구는 수동 발송 버튼·경로가 막힌다 ──
 
   test "마지막 단계(final_d14)를 보낸 청구 상세에는 지금 1통 보내기 버튼이 없고 종결 문구가 있다 (Q46)" do
