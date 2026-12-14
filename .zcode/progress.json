@@ -1,57 +1,37 @@
 {
-  "domain": "수금 마감 감사 안내(paid_thanks) 보류 차단 및 마감 후 보류 표시 결함 수정 (PAY-4·PROMISE-7·REM-7·VIEW-7·Q51)",
-  "currentPhase": "8_deploy_verify",
-  "pipelineType": "standard",
+  "domain": null,
+  "currentPhase": null,
+  "pipelineType": null,
   "context": {
-    "plan": "_workspace/01_plan.md",
-    "rules": "PAY-4(PRD 195행)·PROMISE-7(188행)·REM-7(168행)·VIEW-7(228행)·Q51(514행)",
-    "files": "app/services/reminders/send_service.rb, app/views/app/invoices/show.html.erb, app/helpers/app/reminders_helper.rb, test/services/reminders/send_service_test.rb, test/controllers/app/invoices_reminders_test.rb",
-    "constraints": "Standard·lite · REFUSED는 paid_thanks도 차단 유지 · 발송 시간대(평일 09:00~09:35·14:00~14:15·06:05~06:35) 배포 금지 · 운영 #48의 기존 skipped 감사 안내는 자동 재발송하지 않는다"
+    "lastCompleted": "2026-12-14 마감 감사 안내(paid_thanks) 보류 차단·마감 청구 보류 표시 결함 수정(PAY-4·PROMISE-7·REM-7·VIEW-7·PRD v0.58 Q51) — 커밋 346c692·11:04 운영 배포·운영 #48 검증 완료. 같은 날 앞서 청구서 품목 행 2줄 레이아웃(88d64a8·10:02), 웹·잡 통합(d0a0ce7·08:34), 바로빌 운영 키(2f4affa·08:30) 배포",
+    "nextPending": "런칭 전 사용자 몫 — ① 솔라피 충전(예치금 5,838원) ② 세금계산서 실제 1건 발행 확인(K-07-12~20) ③ 테스트 계정 U1-N 삭제(세금계산서 실측 후) · 14:10 예정 확인 자동화(오늘 09:30 주간 수금 요약, 내일 #39 final_d14) · 런칭 뒤 §7 13 문구 4건·§7 90·§7 92"
   },
   "phaseHistory": [
     {
-      "phase": "0-1",
-      "status": "done",
-      "note": "운영 #48 실측 + 코드·기존 테스트 대조 → _workspace/01_plan.md",
-      "at": "2026-12-14T10:14:00+09:00"
-    },
-    {
       "phase": "awaiting_approval",
-      "status": "done",
-      "note": "플랜 보고 → '승인 — 계속 진행'(수정·검증·운영 배포 포함, 재승인 없음)",
+      "note": "2026-12-14 플랜 보고 → '승인 — 계속 진행'(수정·검증·운영 배포 포함, 재승인 없음)",
       "at": "2026-12-14T10:18:00+09:00"
     },
     {
       "phase": "2",
-      "status": "done",
       "note": "PRD v0.58 — PAY-4 보류 예외 문언·Q51 신설, AGENTS.md PROMISE/PAY 행",
       "at": "2026-12-14T10:20:00+09:00"
     },
     {
-      "phase": "3",
-      "status": "done",
-      "note": "Developer-lite — 구현 3파일 + 테스트 4건(A·B 서비스, C·D 컨트롤러), 후속 2회(완료 문구 '단계별' 한정·테스트 B mark_refused 헬퍼) rubocop 0",
+      "phase": "3-5",
+      "note": "Developer-lite(구현 3파일·테스트 4건) → Reviewer-lite APPROVED",
       "at": "2026-12-14T10:58:00+09:00"
     },
     {
-      "phase": "4",
-      "status": "done",
-      "note": "bin/rubocop 501파일 0건·bin/rails zeitwerk:check OK",
-      "at": "2026-12-14T11:00:00+09:00"
-    },
-    {
-      "phase": "5",
-      "status": "done",
-      "note": "Reviewer-lite 판정 APPROVED — REFUSED 우선 유지·상한 집계 오염 없음·미수 청구 배지 불변·partial_paid 보류 차단 유지는 모순 없음",
-      "at": "2026-12-14T10:50:00+09:00"
-    },
-    {
       "phase": "7-8",
-      "status": "done",
-      "note": "Tester 생략(단위 테스트 4건 있음·기존 재예약·partial_paid·마감 후 재입금 테스트로 갈음) · bin/ci 2,247 runs 0 failures · 시스템 테스트 32 runs 0 failures",
-      "at": "2026-12-14T11:03:00+09:00"
+      "note": "bin/ci 2,247 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 346c692 push·11:04 운영 배포·운영 #48 검증(배지 없음·paid_thanks 가드 통과)·원격 CI 그린",
+      "at": "2026-12-14T11:06:00+09:00"
+    },
+    {
+      "phase": "9",
+      "note": "운영 로그·AGENTS.md·메모리 갱신, progress 리셋",
+      "at": "2026-12-14T11:08:00+09:00"
     }
   ],
-  "next": "커밋·push·bin/kamal deploy → 운영 검증(컨테이너 SHA·/up·#48 화면 분기·guard_failure 읽기 확인·원격 CI) → 운영 로그·AGENTS.md·메모리 갱신 → progress 리셋·완료 보고",
-  "lastUpdated": "2026-12-14T11:04:00+09:00"
+  "lastUpdated": "2026-12-14T11:08:00+09:00"
 }
