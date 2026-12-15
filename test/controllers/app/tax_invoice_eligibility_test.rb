@@ -44,6 +44,8 @@ class App::TaxInvoiceEligibilityTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_no_match(/지원하지 않습니다/, response.body)
     assert_match(/인증서 등록 팝업 열기/, response.body)       # 2단계 안내 유지
+    assert_match(/등록 전에 확인해 주세요/, response.body)     # Q54 사전 안내(Windows PC·인증서 종류)
+    assert_match(/Windows PC/, response.body)
 
     with_baro_bill_client(FakeBaroBillClient.new(returns: { check_cert_is_valid: true })) do
       post confirm_certificate_app_tax_invoice_setting_path
@@ -159,6 +161,7 @@ class App::TaxInvoiceEligibilityTest < ActionDispatch::IntegrationTest
     assert_match(@user.tax_invoice_ineligibility_notice, response.body)
     assert_no_match(/인증서 등록 팝업 열기/, response.body)     # 2단계 안내·버튼 숨김
     assert_no_match(/등록 완료 확인/, response.body)
+    assert_no_match(/등록 전에 확인해 주세요/, response.body)  # Q54 사전 안내도 함께 숨김
   end
 
   test "예외(간이과세): 저장 성공 플래시에 인증서 등록 다음 단계 문언이 없다 (리뷰 W-3)" do

@@ -1,37 +1,28 @@
 {
-  "domain": null,
-  "currentPhase": null,
-  "pipelineType": null,
+  "domain": "TAX-1",
+  "currentPhase": "8",
+  "pipelineType": "Fast",
   "context": {
-    "lastCompleted": "2026-12-15 세금계산서(TAX-1 ⑧⑨·PRD v0.59 Q52·Q53) — 기존 바로빌 가입 회원사 계정 추가(AddUserToCorp)·예치금 부족 결제 전 차단(DepositGuard) + 바로빌 TEST_GUARD: 커밋 e4a8ae4·10:57 운영 배포·운영 확인(예치금 가드 ok — 잔액 11,000원·필요액 121원)·원격 CI 그린",
-    "nextPending": "런칭 전 사용자 몫 — ① 벨로루프 계정(user 11)에서 발행 설정을 다시 저장(AddUserToCorp가 그때 실행된다) → 인증서 등록 → 세금계산서 실제 1건 발행(K-07-12~20) ② 솔라피 충전(예치금 5,838원) ③ 테스트 계정 U1-N 삭제(세금계산서 실측 후) · 14:10 예정 확인 자동화(오늘 #39 final_d14) · 런칭 뒤 §7 13 문구 4건·§7 90·§7 92"
+    "lastCompleted": "2026-12-15 Fast — 공용 안내 partial(_cert_prep_note)·설정 2단계·팝업 안내 화면 문구, 컨트롤러 테스트 단언 2파일, PRD v0.60(TAX-1 ⑩·Q54)·AGENTS.md·운영 로그(11:30 계정 추가 운영 성공 반영). rubocop 504 files 0 offenses·관련 테스트 21 runs 0 failures·임시 시스템 테스트로 360·390·1280px 가로 넘침 없음 확인(임시 파일 삭제)",
+    "nextPending": "bin/ci + 시스템 테스트 통과 뒤 → 커밋·push·운영 배포(14:00~14:15 회피)·운영 화면 반영 확인 → 운영 로그·AGENTS.md 배포 결과·progress 리셋·완료 보고",
+    "incident": ""
   },
   "phaseHistory": [
     {
+      "phase": "1",
+      "note": "Fast 간이 플랜 — 뷰 문구·테스트 단언·PRD v0.60 Q54·AGENTS.md·운영 로그(계정 추가 운영 성공 포함)",
+      "at": "2026-12-15T11:47:00+09:00"
+    },
+    {
       "phase": "awaiting_approval",
-      "note": "2026-12-15 플랜 보고(_workspace/01_plan.md) → '승인 — 배포까지 진행'(재승인 없음)",
-      "at": "2026-12-15T10:24:00+09:00"
+      "note": "2026-12-15 플랜 보고 → '승인 — 배포까지 진행'",
+      "at": "2026-12-15T11:49:00+09:00"
     },
     {
-      "phase": "2",
-      "note": "PRD v0.59 — TAX-1 ⑧⑨ 문언·Q52·Q53 신설, AGENTS.md TAX 행",
-      "at": "2026-12-15T10:27:00+09:00"
-    },
-    {
-      "phase": "3-5",
-      "note": "Developer-lite 구현 11파일 + 바로빌 TEST_GUARD(테스트 중 테스트베드 읽기 실호출 26회 사고 뒤 추가), Reviewer-lite CHANGES_REQUESTED 3건",
-      "at": "2026-12-15T10:43:00+09:00"
-    },
-    {
-      "phase": "6-8",
-      "note": "리뷰 지적 3건 수정 → Tester-lite → bin/ci 2,277 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 e4a8ae4 push·10:57 운영 배포·운영 확인·원격 CI 그린",
-      "at": "2026-12-15T10:57:00+09:00"
-    },
-    {
-      "phase": "9",
-      "note": "운영 로그·AGENTS.md·HARNESS_CONVENTION.md·Tester 프로필 가드 문구·메모리 갱신, progress 리셋",
-      "at": "2026-12-15T11:06:00+09:00"
+      "phase": "3",
+      "note": "메인 직접 수정 — 뷰 3개(공용 partial 포함)·테스트 2파일·PRD·AGENTS.md·운영 로그, rubocop 0·관련 테스트 21 runs 0 failures·레이아웃 실측(360·390·1280px)",
+      "at": "2026-12-15T11:57:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-15T11:06:00+09:00"
+  "lastUpdated": "2026-12-15T11:57:00+09:00"
 }

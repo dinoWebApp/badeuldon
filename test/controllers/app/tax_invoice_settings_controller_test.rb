@@ -97,6 +97,11 @@ class App::TaxInvoiceSettingsControllerTest < ActionDispatch::IntegrationTest
 
     assert_response :ok
     assert_match(%r{https://cert\.example/POPUP}, response.body)
+    # TAX-1 ⑩(Q54) — 실행 환경·인증서 종류·발급 경로 사전 안내
+    assert_match(/등록 전에 확인해 주세요/, response.body)
+    assert_match(/Windows PC/, response.body)
+    assert_match(/사업자 범용·전자세금용·바로빌 전용/, response.body)
+    assert_match(/인증서 목록이 비어 있다면/, response.body)
   end
 
   test "인증서 확인: CheckCERTIsValid 성공 시에만 barobill_cert_registered 마킹한다" do
