@@ -1,16 +1,15 @@
 require "test_helper"
 
-# LEGAL-1·REF-1 배너 노출 경계(HTTP) — 청구서 상세 상단의 내용증명·추심 안내 배너는
-# 만기 +30일 "초과" unsettled 청구에만 노출된다(legal_target? 단일 출처·referral_banner
-# 동일 조건). 배너가 임시 통합 테스트로만 검증됐던 회귀를 정식 테스트로 고정한다.
+# LEGAL-1 배너 노출 경계(HTTP) — 청구서 상세 상단의 내용증명 안내 배너는
+# 만기 +30일 "초과" unsettled 청구에만 노출된다(legal_target? 단일 출처).
 # 노출 여부는 배너 고유 문구로 응답 본문에서 판정한다(Assigns 폐기 — Rails 8).
-class App::InvoicesLegalReferralBannerTest < ActionDispatch::IntegrationTest
+class App::InvoicesLegalBannerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:delta)
     sign_in_as @user
   end
 
-  test "D+31 경과 unsettled 청구에는 내용증명·추심 배너가 모두 노출된다" do
+  test "D+31 경과 unsettled 청구에는 내용증명 안내만 노출된다" do
     invoice = travel_to(Time.zone.parse("2026-10-12 09:00")) do
       create_banner_invoice(due_on: Date.new(2026, 9, 11)) # 기준일에 31일 경과
     end
@@ -19,10 +18,12 @@ class App::InvoicesLegalReferralBannerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :success
-    assert_match "내용증명·추심 안내", response.body # legal 배너(LEGAL-1)
-    assert_match "내용증명 양식 발급", response.body # new 진입 링크 헬퍼(3-S 결선)
-    assert_match "장기 미수금 안내", response.body   # referral 배너(REF-1)
-    assert_match "우체국", response.body             # LEGAL-4 직접 발송 고지
+    assert_match "내용증명 안내", response.body    # legal 배너(LEGAL-1)
+    assert_match "내용증명 양식 발급", response.body # new 진입 링크
+    assert_no_match "전문 추심 상담 안내", response.body
+    assert_no_match "추심 안내", response.body
+    assert_no_match "/app/referrals", response.body
+    assert_match "우체국", response.body           # LEGAL-4 직접 발송 고지
   end
 
   test "D+30 당일·29일 경과 청구에는 배너가 노출되지 않는다 (초과 경계)" do
@@ -38,8 +39,7 @@ class App::InvoicesLegalReferralBannerTest < ActionDispatch::IntegrationTest
         get app_invoice_path(invoice)
       end
       assert_response :success
-      assert_no_match "내용증명·추심 안내", response.body
-      assert_no_match "장기 미수금 안내", response.body
+      assert_no_match "내용증명 안내", response.body
     end
   end
 
@@ -56,14 +56,18 @@ class App::InvoicesLegalReferralBannerTest < ActionDispatch::IntegrationTest
         get app_invoice_path(invoice)
       end
       assert_response :success
-      assert_no_match "내용증명·추심 안내", response.body
-      assert_no_match "장기 미수금 안내", response.body
+      assert_no_match "내용증명 안내", response.body
     end
+  end
+
+  test "제거된 추심 상담 소개 경로(/app/referrals)는 404로 흡수된다" do
+    get "/app/referrals"
+    assert_response :not_found
   end
 
   private
 
-  # 배너 경계 검증용 최소 청구 생성 — referrals_controller_test 헬퍼와 동일 구성(INV-1 통과).
+  # 배너 경계 검증용 최소 청구 생성(INV-1 통과).
   def create_banner_invoice(status: :overdue, due_on:)
     invoice = Invoice.new(
       user: @user,

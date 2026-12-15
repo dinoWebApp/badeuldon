@@ -101,10 +101,6 @@ Rails.application.routes.draw do
       member { get :download }
     end
 
-    # ── F-REF(REF-1~4·P5·Q13) — 추심 상담 소개 화면(소개 제공만 — 채권 수임·중개 비수행).
-    # 소개 화면 단일 진입이라 index만 노출한다.
-    resources :referrals, only: :index
-
     # ── TAX-1 — 전자세금계산서 발행 설정(단일 리소스 — 1인 1설정). 인증서 등록 팝업 URL 발급
     # (register_certificate)·등록 완료 자체 갱신(confirm_certificate)은 설정 플로우의 단계
     # 상태 전이라 collection POST로 정당화한다.

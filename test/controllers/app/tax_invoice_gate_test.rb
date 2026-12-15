@@ -36,7 +36,7 @@ class App::TaxInvoiceGateTest < ActionDispatch::IntegrationTest
     assert_no_match(/전자세금계산서/, sidebar_nav)
   end
 
-  test "켜짐이면 전자세금계산서 메뉴가 '추심 안내'와 '공지' 사이에 있다 (TAX-4 켜짐 회귀)" do
+  test "켜짐이면 전자세금계산서 메뉴가 '공지' 앞에 있다 (TAX-4 켜짐 회귀)" do
     sign_in_as users(:gamma)
 
     get app_root_path
@@ -44,7 +44,7 @@ class App::TaxInvoiceGateTest < ActionDispatch::IntegrationTest
     assert_response :ok
     nav = sidebar_nav
     assert_match(/전자세금계산서/, nav)
-    assert_operator nav.index("추심 안내"), :<, nav.index("전자세금계산서")
+    assert_no_match(/추심 안내/, nav)
     assert_operator nav.index("전자세금계산서"), :<, nav.index("공지")
   end
 

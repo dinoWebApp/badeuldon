@@ -21,7 +21,8 @@ module LegalDocuments
     # 발송 이력 표기 상한(양식 1매 분량 가드 — 최근순)
     MESSAGE_LOG_LIMIT = 10
 
-    # D+30 초과 판정(LEG-1 — REF 배너·App::ReferralsController와 동일 조건: due_on+30 < 오늘).
+    # D+30 초과 판정(LEGAL-1 — 청구 상세 내용증명 배너가 같은 조건을 쓴다: due_on+30 < 오늘.
+    # 같은 조건을 쓰던 추심 상담 소개 배너·App::ReferralsController는 2026-12-15 제거 — Q56).
     def self.legal_target?(invoice, today: Date.current)
       invoice.unsettled? && invoice.due_on.present? && invoice.due_on + 30 < today
     end

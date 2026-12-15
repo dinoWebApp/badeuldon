@@ -1,42 +1,37 @@
-# 01_plan.md — 세금계산서(TAX-1) 발급 결함 수정: 거래처 필수 정보 결제 전 차단 + 공급받는자 관리번호 제거 (2026-12-15)
+# 01_plan.md — 추심 상담 소개(REF-1~4) 제거 + 세금계산서 노출 결정 (2026-12-15)
 
-- 계기: 사용자가 공동인증서 발급을 못 해 운영 실발행을 못 하는 상태에서 바로빌 **테스트베드**(로컬 development·테스트 키)로 실제 서비스·잡을 태워 발행 요청까지 실측했다. 자동 테스트(2,277건, 전부 대역)는 전부 통과하던 경로에서 실제 API가 **-11203(공급받는자 대표자명이 잘못되었습니다)**로 거절했다. 항목 검증을 통과하면 **-26001(발행에 필요한 공동인증서가 등록되어 있지 않습니다)** — 테스트베드도 인증서 없이는 실제 발급이 안 된다(2009년 공지 "테스트베드 발행 시 공인인증서 확인 제거"는 더 이상 사실이 아님).
-- 규모·실행: **Full(직렬) · 절약(lite)** — Developer-lite(구현만) → Reviewer-lite(필수) → Tester-lite(테스트 전담) → `bin/ci`+시스템 테스트. 돈 경로(300원 결제 뒤 실패)라 리뷰를 둔다.
+- 계기: 사용자 결정 — "추심은 안 할 것이라 제거해도 될 것 같습니다", "테스트(테스트베드)로 세금계산서 검증이 다 됐으면 바로 런칭".
+- 사실 확인(2026-12-15): 세금계산서 **실제 발급 성공 경로는 미검증** — 테스트베드도 인증서 없이는 -26001로 거절되어 항목 검증까지만 확인됐다(같은 날 TAX-1 ⑪·Q55). 운영은 발행 0회·주문 0건·사업자 정보를 넣은 회원 1명(인증서 등록 없음).
+- 규모·실행: **Standard(직렬) · 절약(lite)** — Developer-lite(코드·테스트 수정) → Reviewer-lite(필수) → Tester-lite(단위 테스트가 있으면 생략, 라우트 404·메뉴 수 회귀는 Developer가 단위 테스트로 포함) → `bin/ci`+시스템 테스트 → 커밋·push·운영 배포.
 
-## 바로빌 스펙(개발자센터 세금계산서 API 레퍼런스·오류코드표 — 2026-12-15 ego-browser로 읽음 + 테스트베드 실측)
+## ① 추심 상담 소개 제거 (REF-1~4)
 
-- `InvoiceParty` 필수(O): `CorpNum`·`CorpName`·**`CEOName`**·**`Addr`**·`ContactName`. `MgtNum`은 △ "정발급: 공급자 필수"(공급받는자에 넣지 않는다 — -11028 "공급자와 공급받는자의 관리번호(MgtKey)는 동일할 수 없습니다"). `ContactID`·`Email`은 △ 정발급 공급자 필수.
-- 오류코드: -11203 공급받는자 대표자명 · -11204 공급받는자 주소 · -11202 상호 · -11207 담당자명 · -11028 관리번호 동일 · -26001 인증서 미등록. 검사 순서는 **항목 검증 먼저, 인증서 확인은 그 뒤**.
-- `RegistAndIssueTaxInvoice` 반환 1(성공)·음수(실패). "성공 시 공급받는자에게 이메일이 발송됩니다"(공급받는자 Email이 있는 경우 바로빌이 보냄).
+- **지운다**:
+  - 라우트 `resources :referrals, only: :index`(`config/routes.rb`)와 주석 — `/app/referrals`는 미매칭(로그인 회원은 404)이 된다.
+  - `app/controllers/app/referrals_controller.rb`·`app/views/app/referrals/`(삭제).
+  - 청구 상세: `app/views/app/invoices/_referral_banner.html.erb`(삭제), `show.html.erb`의 렌더 2줄, `App::InvoicesController`의 `before_action :set_referral_banner`와 `set_referral_banner`(D+30 배너 판정)·주석.
+  - 내용증명 배너(`_legal_banner.html.erb`): 제목 "내용증명·추심 안내" → "내용증명 안내", "전문 추심 상담 안내" 링크와 그 설명 문구 제거(내용증명 링크만 남김).
+  - 앱 메뉴(`app/helpers/app/base_helper.rb`): "추심 안내" 항목 제거(메뉴 12 → 11).
+  - 테스트: `test/controllers/app/referrals_controller_test.rb` 삭제, `invoices_legal_referral_banner_test.rb`(배너는 내용증명만·D+30 경계 유지), `tax_invoice_gate_test.rb`(메뉴 순서 단언), `dashboards_controller_test.rb`(메뉴 수·주석) 수정, `/app/referrals` 404 회귀 1건 추가.
+- **남긴다**: 내용증명(LEGAL-1~2, 5,000원) 전부, "받을돈은 추심 서비스가 아닙니다" 포지셔닝·FAQ·뷰어 고지문(VIEW-5)·이용약관 문구(P5 규제 경계 고지 — 추심을 하지 않는다는 뜻이라 제거 대상이 아니다). 영업 추천 코드(`sales_referral_codes`·`referral_code`)는 다른 기능(F-SALES)이라 건드리지 않는다.
+- **문서**: `PRD.md` v0.62 — REF-1~4에 "2026-12-15 제거(Q56)" 표기, 위험 표 450행 갱신, §10에 Q56 행. `AGENTS.md` LEGAL 행(89줄 유지). 운영 로그.
 
-## 현재 코드의 결함
+## ② 세금계산서 노출 (사용자 선택)
 
-1. **거래처 대표자명·주소 미검증**: `IssueService#build_tax_invoice_payload`가 `client.ceo_name.to_s`·`client.corp_addr.to_s`(빈 문자열 허용)를 보내고, 가드는 `client.corp_num.blank?`만 본다(`App::InvoicesController#set_tax_invoice_context` :client_missing, `App::TaxInvoicesController#issue_guard_message`, `IssueService#verify_guards!`). 거래처 입력 화면에는 두 칸이 있지만 "선택 입력" → **비어 있으면 300원 결제 뒤 "발행 실패"**(Q50·자동 환불 없음).
-2. **공급받는자 관리번호**: 양쪽 `MgtNum: generate_mgt_num`으로 같은 값을 넣는다(스펙상 공급자만).
-3. `IssueService` 테스트가 요청 본문을 단언하지 않고 `FakeBaroBillClient`은 무엇이든 받는다.
-
-## 수정 범위
-
-- **① 거래처 정보 가드(결제 전 차단)** — 단일 출처: `Client`에 누락 항목 판정(사업자번호·대표자명·사업장 주소)과 안내 문구(`TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE` — "거래처의 대표자명·사업장 주소를 등록해야 세금계산서를 발행할 수 있습니다. 거래처 정보를 먼저 등록해 주세요."). 사업자번호 없음은 기존 문구·상태 유지.
-  차단 지점(Q50·Q53과 같은 구조): ① `App::InvoicesController#set_tax_invoice_context` — `:client_missing` 바로 뒤 `:client_info_incomplete` ② `app/views/app/invoices/_tax_invoice_panel.html.erb` — 카드(문구 + 「거래처 정보 수정」 링크 `edit_app_client_path`) ③ `App::TaxInvoicesController#issue_guard_message` ④ `TaxInvoices::CreateOrderService.call` — `ClientInfoIncomplete` 예외(컨트롤러가 안내로 수렴) ⑤ `TaxInvoiceGate#tax_invoice_payment_block_notice`(pending 주문 결제 화면) ⑥ `IssueService#verify_guards!`(최종 방어선)
-- **② 요청 본문**: 공급받는자에서 `MgtNum` 제거.
-- **③ 거래처 입력 화면**: 두 칸의 도움말을 "선택 입력입니다…" → "세금계산서를 발행하려면 필요합니다…"로(입력 자체는 계속 선택 — 세금계산서를 안 내는 거래처도 있으므로).
-- **④ 테스트(Tester-lite 전담)**: `IssueService` 요청 본문 단언(공급받는자 키에 MgtNum 없음·CEOName/Addr/ContactName 반영), 가드 6지점(대표자명 누락·주소 누락·둘 다 있음 통과), 패널 카드·링크, `FakeBaroBillClient#regist_and_issue_tax_invoice`가 실제 API처럼 공급받는자 CEOName/Addr 누락을 -11203/-11204로 거절하게 변경(회귀 방지).
-- **⑤ 문서**: `PRD.md` v0.61 — TAX-1 ⑪(공급받는자 필수 정보·관리번호·실측 근거)·`Q55`, `AGENTS.md` TAX 행(89줄 유지), 운영 로그.
+- **끄고 런칭(권장)**: `config/deploy.yml`의 `TAX_INVOICE_ENABLED: "false"` → 청구 상세 패널은 "준비 중" 안내, 메뉴 숨김. 랜딩 FAQ "전자세금계산서도 발행할 수 있나요?" 항목이 켜졌을 때만 나오게 바꾼다(꺼진 채로 안내하면 약속과 다르다). 실제 발행 1건이 검증되면 다시 켠다(설정 1줄·배포).
+- **켠 채로 런칭**: 변경 없음. 인증서를 등록한 회원이 300원을 결제할 수 있고, 마지막 구간(발급 성공 응답 → 상태 조회 → 승인번호 표시 → 회원 알림)이 미검증이라 실패 시 "발행 실패"로 보이고 환불은 관리자 콘솔에서 수동.
 
 ## 검증
 
-- Developer: `bin/rubocop`, `bin/rails zeitwerk:check`, 관련 단위 테스트 — 깨지는 기존 테스트는 고치지 말고 목록만 보고.
-- Phase 4 점검(오케스트레이터): 수정 뒤 **테스트베드에 수정된 본문을 그대로 보내 -26001(인증서 미등록)까지만 도달하는지** 확인(항목 검증 통과의 증거 — 인증서 없이 가능한 마지막 확인). 로컬 실호출은 안전 패턴(잡 adapter :test·솔라피/메일 대역·포트원 raise)으로만.
-- Phase 8: `bin/ci` + `bin/rails test:system`.
+- Developer: `bin/rubocop`·`bin/rails zeitwerk:check`·관련 테스트(라우팅·메뉴·배너·랜딩·대시보드).
+- Phase 8: `bin/ci` + `bin/rails test:system` → 민감값 스캔 → 커밋·push → `bin/kamal deploy`(발송 시간대 06:05~06:35·09:00~09:35·14:00~14:15 회피) → 운영 확인(컨테이너·`/up`·메뉴·`/app/referrals` 404·스위치 값) → 원격 CI.
 
 ## 리스크·주의
 
-- 실제 발급 성공(3014·NTS 4·승인번호·121원 차감)은 여전히 **공동인증서가 있어야만** 검증된다 — 이 수정은 "결제 뒤 실패"의 알려진 원인을 없앤다.
-- 바로빌이 발행 성공 시 거래처 이메일로 안내 메일을 보낸다(현재 코드는 `client.email`을 넘김) — 이번 범위에서 바꾸지 않는다(거래처가 세금계산서를 받는 경로). 사용자 확인 사항.
-- 테스트베드 쓰기(발급 요청)는 모두 -26001로 거절되어 테스트베드에 문서가 남지 않는다.
-- 배포 시각은 발송 시간대(평일 09:00~09:35·14:00~14:15·06:05~06:35)를 피한다.
+- `/app/referrals`로 들어오는 오래된 링크는 404가 된다(외부 배포 사실 없음 — 랜딩·뷰어엔 링크 없음).
+- D+30 미수 청구는 내용증명 안내만 남는다.
+- 추심 관련 고지(P5)를 지우지 않도록 리뷰에서 확인한다.
 
 ## PRD 참조 범위
 
-- `PRD.md` 253행(TAX-1 ⑦~⑩)·255행(TAX-3)·513행(Q50)·517행(Q54).
+- `PRD.md` 246~249행(REF-1~4)·450행(위험 표)·255행(TAX-3/4 — 스위치)·518행(Q55 다음에 Q56).

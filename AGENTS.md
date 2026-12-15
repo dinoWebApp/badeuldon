@@ -52,7 +52,7 @@ bin/jobs                         # Solid Queue 잡 프로세스
 | PLAN | Free(3건/5거래처)·Plus(9,900원 선불 Q34)·수금 패스(10건, 사용 시 환불 불가 Q35), 포트원 채널 키 분리(`PortOne::ChannelKey`)·재조회 확정(`PaymentVerifier`/`BillingKeyVerifier`)·PC QR 카드 등록(Q40), 관리자 환불(PLAN-9 — 사용한 수금 패스는 확인창에서 차단), 해지 강등은 다음 날 06:05 잡(안내 문구 일치) |
 | VIEW | 비로그인·인앱 QA(VIEW-1)·마케팅/③→① 링크 금지(VIEW-8·SURF-4)·수신 거부 재개 불가 & 회원 내 번호 단위 `refused_phone` 고정(VIEW-7·Q30) |
 | DASH / SALES | 오늘의 액션 5종(DASH-2)·지연/신고 리포트(DASH-5/6), 영업 추천 이원화(sales 20% 12m / officer 15% 무기한)·주간 코드·첫결제 20%(Q24) |
-| LEGAL / REF / TAX | D+30 내용증명 PDF(5,000원)·추심 소개(REF-2), 전자세금계산서 바로빌(300원·Q21)·자격 차단(TAX-3)·스위치 `TAX_INVOICE_ENABLED`(기본 꺼짐·운영은 `2026-12-08`부터 켬, TAX-4)·자기 발행 차단·결제 뒤 실패 표시(Q50)·기존 바로빌 가입 회원사는 `AddUserToCorp` 계정 추가(Q52)·예치금 부족은 결제 전 차단 + 소유자 관리자 메일(Q53 — 과금은 파트너 결제 방식)·인증서 등록은 Windows PC + 사업자 범용·전자세금용·바로빌 전용만(Q54 사전 안내)·거래처 대표자명·주소가 없으면 결제 전 차단 + 공급받는자엔 관리번호 없음(Q55) |
+| LEGAL / REF / TAX | D+30 내용증명 PDF(5,000원), 추심 상담 소개는 제거·고지만 유지(Q56), 전자세금계산서 바로빌(300원·Q21)·자격 차단(TAX-3)·스위치 `TAX_INVOICE_ENABLED`(기본 꺼짐·운영은 `2026-12-08`부터 켬, TAX-4)·자기 발행 차단·결제 뒤 실패 표시(Q50)·기존 바로빌 가입 회원사는 `AddUserToCorp` 계정 추가(Q52)·예치금 부족은 결제 전 차단 + 소유자 관리자 메일(Q53 — 과금은 파트너 결제 방식)·인증서 등록은 Windows PC + 사업자 범용·전자세금용·바로빌 전용만(Q54 사전 안내)·거래처 대표자명·주소가 없으면 결제 전 차단 + 공급받는자엔 관리번호 없음(Q55) |
 | ADMIN / SEC / SURF | 2FA·감사 로그(`ClientIp.of(request)` 전원 기록, ADMIN-2·Q32)·환불(owner, ADMIN-11)·데이터 내보내기 CSV `/app/exports`(SEC-4)·발송 멱등(SEC-5)·`/app`/`/b/*`/`/admin`/`/card_registrations/*` noindex(SURF-3)·블로그/도구 색인 허용 |
 
 ## 라우팅 · 코딩 · UI · 테스트 필수 가드레일
