@@ -102,6 +102,9 @@ class App::TaxInvoiceSettingsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/Windows PC/, response.body)
     assert_match(/사업자 범용·전자세금용·바로빌 전용/, response.body)
     assert_match(/인증서 목록이 비어 있다면/, response.body)
+    # 발급 경로는 중립적으로 — 특정 사업자의 발급 버튼에 묶이지 않는다(2026-12-15 사용자 지적)
+    assert_match(/홈택스·은행·공동인증센터 등에서 발급받을 수 있습니다/, response.body)
+    assert_no_match(/바로빌 인증서 신청/, response.body)
   end
 
   test "인증서 확인: CheckCERTIsValid 성공 시에만 barobill_cert_registered 마킹한다" do

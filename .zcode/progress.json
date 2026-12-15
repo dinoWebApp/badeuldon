@@ -1,37 +1,18 @@
 {
-  "domain": null,
-  "currentPhase": null,
-  "pipelineType": null,
+  "domain": "TAX-1",
+  "currentPhase": "3",
+  "pipelineType": "Fast",
   "context": {
-    "lastCompleted": "2026-12-15 공동인증서 등록 사전 안내(TAX-1 ⑩·PRD v0.60 Q54) — 커밋 6bb281b·11:58 운영 배포·운영 확인(partial·두 뷰 반영, /up 200). 같은 날 앞서 계정 추가·예치금 가드(e4a8ae4·10:57)와 11:30 AddUserToCorp 운영 성공",
-    "nextPending": "런칭 전 사용자 몫 — ① Windows에서 벨로루프 명의 공동인증서 발급·등록(사업자 범용·전자세금용·바로빌 전용) → 받을돈 「등록 완료 확인」 → 세금계산서 실제 1건 발행(K-07-12~20) ② 솔라피 충전(예치금 5,838원) ③ 테스트 계정 U1-N 삭제(세금계산서 실측 후) · 14:10 예정 확인 자동화(오늘 #39 final_d14) · 기존 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음(정리 과제) · 런칭 뒤 §7 13 문구 4건·§7 90·§7 92"
+    "lastCompleted": "2026-12-15 공동인증서 등록 사전 안내(TAX-1 ⑩·Q54) 커밋 6bb281b·11:58 운영 배포·문서 62cb5fd. 뒤이은 사용자 지적 — 발급 경로를 「바로빌 인증서 신청」으로 한정한 문구를 중립적으로 바꾸는 후속 Fast(승인: 제안 문구로 배포까지)",
+    "nextPending": "partial·PRD·운영 로그 문구 수정 → rubocop·관련 테스트·bin/ci·시스템 테스트 → 커밋·push·운영 배포(14:00~14:15 회피)·운영 확인 → 배포 결과 문서 커밋·progress 리셋",
+    "incident": ""
   },
   "phaseHistory": [
     {
       "phase": "1",
-      "note": "Fast 간이 플랜 — 뷰 문구·테스트 단언·PRD v0.60 Q54·AGENTS.md·운영 로그(계정 추가 운영 성공 포함)",
-      "at": "2026-12-15T11:47:00+09:00"
-    },
-    {
-      "phase": "awaiting_approval",
-      "note": "2026-12-15 플랜 보고 → '승인 — 배포까지 진행'(재승인 없음)",
-      "at": "2026-12-15T11:49:00+09:00"
-    },
-    {
-      "phase": "3",
-      "note": "메인 직접 수정 — 뷰 3개(공용 partial 포함)·테스트 2파일·PRD·AGENTS.md·운영 로그, rubocop 0·관련 테스트 21 runs 0 failures·레이아웃 실측(360·390·1280px)",
-      "at": "2026-12-15T11:57:00+09:00"
-    },
-    {
-      "phase": "8",
-      "note": "bin/ci 2,277 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 6bb281b push·11:58 운영 배포·운영 확인",
-      "at": "2026-12-15T11:58:00+09:00"
-    },
-    {
-      "phase": "9",
-      "note": "운영 로그·AGENTS.md·메모리 갱신, progress 리셋",
-      "at": "2026-12-15T12:01:00+09:00"
+      "note": "Fast 후속 — 발급 경로 문구 중립화(홈택스·은행·공동인증센터 등), 플랜 보고 후 '승인 — 제안 문구로 배포'",
+      "at": "2026-12-15T12:04:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-15T12:01:00+09:00"
+  "lastUpdated": "2026-12-15T12:04:00+09:00"
 }
