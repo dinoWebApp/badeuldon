@@ -1,40 +1,52 @@
-# 01_plan — 수금 마감 감사 안내 보류 차단 및 마감 후 보류 표시 결함 수정 (2026-12-14)
+# 01_plan.md — 세금계산서(TAX-1) 수정 2건: 기존 바로빌 가입자 계정 추가 + 예치금 부족 결제 전 차단 (2026-12-15)
 
-- 접수: 2026-12-14 10:10 운영 청구 #48 실측 — 거래처가 「이미 입금했어요」(`paid_report`) 회신(10:09) → 회원이 「수금 마감」(10:10) 시 ① `paid_thanks`가 `SUSPENDED`("안내가 보류 중이어서 발송하지 않았습니다")로 제외되고 ② 마감(`paid`)된 청구 상세에 「보류」 배지와 "자동 안내가 보류 중입니다 / 재개하면 다음 단계 안내부터 이어집니다." 배너가 남음.
-- 규모·모드: **Standard · lite** (`badeuldon-developer-lite` → `badeuldon-reviewer-lite` 필수 → `bin/ci` + 시스템 테스트 → 커밋·push·운영 배포). 스키마 변경 없음.
-- Rule ID: `PAY-4` (PRD 195행) · `PROMISE-7` (188행) · `REM-7` (168행) · `VIEW-7` (228행) · 결정 기록 **Q51** 신설(Phase 2).
+- 요청: `2026-12-15` 사용자 선택 — ① `-24005` 수정 `진행` ② 예치금 가드 `함께 진행`
+- 규모·실행: **Full(직렬) · 절약(lite) 프로필** — Developer-lite(구현만) → Reviewer-lite(필수) → Tester-lite(테스트 작성 전담) → `bin/ci`+시스템 테스트
+- 배경(운영 실측 `2026-12-15` 10:05): 바로빌 과금은 파트너 결제 방식 — 파트너 예치금(`GetBalanceCostAmountOfInterOPEx`) 11,000원·회원사 지갑 0원·단가 세금계산서(코드 1) 110원 + 휴폐업조회(건, 코드 51) 11원 = **건당 121원 ≈ 90건**. 운영 발행 이력 0건. 과금 전환 때문에 바꿀 코드는 없다(모든 호출이 이미 CERTKEY+회원사 사업자번호).
 
-## 수정 범위 (3 구현 파일 + 2 테스트 파일)
+## ① 기존 바로빌 가입 사업자번호 → 계정 추가(Q52)
 
-1. **`app/services/reminders/send_service.rb`** (`guard_failure`, 220행 · 주석 190~197행)
-   - `return "SUSPENDED" if @template_key != "paid_thanks" && (@invoice.reminders_suspended? || @invoice.client.reminders_suspended?)`
-   - `paid_thanks`(PAY-4, 마감 폼에서 회원이 직접 체크/해제하는 관계 마무리 감사 안내)는 청구·거래처 보류(`SUSPENDED`)에서 제외해 `PROMISE-7` 입금 회신 보류 뒤 정상 발송을 보장한다.
-   - `REFUSED`(거래처 수신 거부 — VIEW-7)는 기존대로 `paid_thanks` 포함 전 발송 차단 유지.
-   - `partial_paid`·시퀀스·수동 발송은 기존 `SUSPENDED` 차단 유지(기존 테스트 391행 보존).
+- 결함: `TaxInvoices::RegisterCorpService#register_with_barobill`가 `RegistCorp` `-32000`(이미 가입)을 성공으로 흡수 → 받을돈 아이디(`bd…011`)는 그 회원사에 실제로 없음 → `GetBaroBillURL`이 `-24005`(사업자번호와 아이디가 맞지 않음). 운영 user 11(벨로루프 5391403399)이 `2026-12-14` 15:53에 겪음.
+- 스펙(공통 API 문서·RELEASE WSDL 실측): `AddUserToCorp(CERTKEY, CorpNum, MemberName, JuminNum"", ID 6~20자, PWD 6~20자, Grade"", TEL, HP"", Email)` → `1` 성공. 오류코드 — `-32015` 해당 아이디는 이미 사용중 · `-10001` 해당 인증키와 연결된 연계사가 아닙니다(파트너 미연결 회원사 — 연결은 개발자센터 콘솔 「회원사 추가」로만 가능).
+- 수정 위치: `app/services/baro_bill/client_service.rb`(메서드 `add_user_to_corp`·상수 `ID_IN_USE_CODE`·`NOT_LINKED_MEMBER_CODE` 추가), `app/services/tax_invoices/register_corp_service.rb`(`call` 시작에 영속 아이디·사업자번호 백업 → `-32000` 분기를 `link_existing_member`로 교체), 관리자 메일(②의 공용 액션).
+- 분기: `AddUserToCorp` 1 → 통과(정상 가입과 같은 문구로 저장) · `-32015`(아이디 사용중)이면 **그 아이디가 해당 사업자번호에 등록돼 있는지 `GetBaroBillURL`(`certificate_register_url`)로 확인**해 성공하면 통과(재저장·외부 등록 뒤 로컬 저장 실패의 재시도 모두 — 리뷰 지적 반영, 영속값 비교 방식은 뒤로 미룸) · `-10001` 또는 `-32015`인데 확인 실패 → `errors.add(:base, "이미 바로빌에 가입된 사업자번호입니다. 고객지원(문의)으로 연락해 주시면 발행 설정을 연결해 드립니다.")` + 소유자 관리자 메일(회원 id·사업자번호 뒤 4자리·오류코드) · 그 외 → "바로빌 회원사 연결에 실패했습니다(오류코드 X). 잠시 후 다시 시도해 주세요."
+- 검증 한계: 5391403399에 대한 실제 `AddUserToCorp` 성공은 **배포 뒤 사용자가 발행 설정을 다시 저장할 때**만 확인된다(운영 실호출은 그 정상 경로로만 — runner로 미리 호출하지 않는다).
 
-2. **`app/views/app/invoices/show.html.erb`** (256~300행 「자동 안내 현황」 분기)
-   - `client.refused?` → `voided?` 바로 다음에 `elsif @invoice.paid?` 분기 추가:
-     - `"수금이 완료된 청구서입니다 — 추가 자동 안내는 발송되지 않습니다."` (`bg-stone-50 ring-stone-200`, 무효 안내와 동일 톤)
-   - 마감(`paid`)된 청구서에는 보류/종결 배너와 "재개하면 이어집니다"·"안내 다시 보내기" 문구가 노출되지 않도록 차단.
+## ② 예치금 부족 → 결제 전 차단 + 소유자 관리자 메일(Q53)
 
-3. **`app/helpers/app/reminders_helper.rb`** (`reminder_state_badges`, 50~64행)
-   - `보류`·`종결`·`상한 도달`·`자동 안내 중` 배지를 `invoice.unsettled?` 조건 안에서만 부여(이미 `paid`·`voided`인 청구서에 `보류`/`종결` 배지 미노출).
-   - `수신 거부` 배지는 거래처 단위 영구 상태(VIEW-7)이므로 `unsettled?` 밖에서 유지.
+- 단일 출처 문구: `TaxInvoice::DEPOSIT_SHORTAGE_NOTICE = "지금은 전자세금계산서 발행을 진행할 수 없습니다. 잠시 후 다시 시도해 주세요."` (`app/models/tax_invoice.rb`)
+- 신규 `app/services/tax_invoices/deposit_guard.rb` — `TaxInvoices::DepositGuard.new(user:, client: nil, cache: Rails.cache)`
+  - `blocked?`: 캐시(`tax_invoices:deposit_state`, TTL 60초)가 없으면 `check!` — 필요액 = `unit_cost(corp_num, 1) + unit_cost(corp_num, 51)`, 잔액 = `partner_balance` → `잔액 < 필요액`이면 차단(`:shortage`), `잔액 < 필요액 × 10`이면 저잔액(`:low_balance`, 차단 아님), API 실패(`BaroBill::ClientService::ApiError`)는 **차단(`:error`)** — 돈을 받은 뒤 실패하는 쪽보다 닫는 방향. 클라이언트는 호출 시점에 `BaroBill::ClientService.new`(늦은 생성 — `with_baro_bill_client` 스텁이 가로챈다).
+  - `cached_blocked?`: 캐시만 읽는다(외부 호출 없음 — 청구 상세 패널 표시용).
+  - 알림: 종류별 24시간 1회(`tax_invoices:deposit_alert:<kind>`) — `Admin.owners` 각각 `AdminMailer.operations_alert(admin, subject:, lines:).deliver_later`. 종류 `shortage`·`error`·`low_balance`(제목 예 — `[받을돈 관리자] 바로빌 예치금 부족`, 본문에 잔액·필요액·확인 시각 또는 오류코드).
+- `BaroBill::ClientService` 메서드: `partner_balance` → `GetBalanceCostAmountOfInterOPEx(CERTKEY)`, `unit_cost(corp_num:, charge_code:)` → `GetChargeUnitCostEx(CERTKEY, CorpNum, ChargeCode)` — 둘 다 double을 **문자열**(`"11000"`·`"110"`)로 돌려주므로 `.to_f`, 음수는 `ApiError`(공통 `call_common_number`).
+- 차단 지점(TAX-3·Q50 자기 발행과 같은 구조, 판정 순서는 `self_issued` 다음·`ready` 이전):
+  1. `App::InvoicesController#set_tax_invoice_context` — `elsif TaxInvoices::DepositGuard.new(user: Current.user).cached_blocked?` → `:deposit_shortage`
+  2. `app/views/app/invoices/_tax_invoice_panel.html.erb` — `:deposit_shortage` 카드(`TaxInvoice::DEPOSIT_SHORTAGE_NOTICE`, 발행 버튼 없음) + 머리 주석 갱신
+  3. `App::TaxInvoicesController#issue_guard_message` — `return TaxInvoice::DEPOSIT_SHORTAGE_NOTICE if …blocked?`("이미 발행 요청" 판정 앞), `create`의 `rescue`에 `TaxInvoices::DepositGuard::Shortage` 추가
+  4. `TaxInvoices::CreateOrderService.call` — `raise DepositGuard::Shortage, TaxInvoice::DEPOSIT_SHORTAGE_NOTICE if …blocked?`(**결제 전 차단 핵심 지점**, `SelfRecipient` 다음)
+  5. `TaxInvoiceGate#tax_invoice_payment_block_notice` — pending 주문 결제 화면도 같은 문구로 결제 위젯 대신 안내(`invoice.user`)
+- `IssueService#verify_guards!`에는 넣지 않는다(결제 완료 뒤 경로 — 실패는 Q50의 `failed` 표시를 따른다).
+- 메일: `AdminMailer.operations_alert(admin, subject:, lines:)` + `app/views/admin_mailer/operations_alert.html.erb`·`.text.erb`(기존 3종과 같은 형식·제목 접두 `[받을돈 관리자]`).
 
-4. **테스트 (`Standard` — Developer-lite가 단위/컨트롤러 회귀 테스트 포함 작성·실행)**
-   - `test/services/reminders/send_service_test.rb`:
-     - 청구 보류(`reminders_suspended_at` — 입금 완료 회신 포함)·거래처 보류 상태에서 `paid_thanks`는 `:sent`로 발송됨을 검증(단, `confirm_d1`·`partial_paid`는 기존대로 `SUSPENDED` 차단 유지)
-     - 수신 거부(`client.refused?`) 거래처에서는 `paid_thanks`가 계속 `REFUSED` 차단됨을 유지
-   - `test/controllers/app/invoices_reminders_test.rb`:
-     - 보류(`reminders_suspended_at`)·종결(`sequence_finished_at`) 마킹이 남은 `paid` 청구서 상세에서 `"수금이 완료된 청구서입니다 — 추가 자동 안내는 발송되지 않습니다."` 표시, `"자동 안내가 보류 중입니다"`·`"정기 안내를 마무리했습니다"`·`보류` 배지 미노출 검증
-     - `paid` + `client.refused?` 청구서에서는 수신 거부 안내가 우선 유지됨을 검증
+## 문서 현행화(Phase 2)
 
-## 검증·배포 계획
-- Developer-lite: `bin/rubocop`, `bin/rails zeitwerk:check`, 대상 테스트 2파일 + 결제/약속 관련 테스트 실행
-- Reviewer-lite(필수): `git diff + 1-hop` 리뷰 (`APPROVED` 확인)
-- 게이트: `bin/ci` 전체 + `bin/rails test:system` 통과
-- 배포: 발송 시간대(평일 09:00~09:35·14:00~14:15·06:05~06:35 KST) 회피 확인 후 커밋·push·`bin/kamal deploy` → 운영 검증(컨테이너 SHA, `/up` 200, 청구 #48 화면 렌더 확인, 원격 CI 그린)
+- `PRD.md` — 253행 TAX-1에 ⑧(기존 가입 회원사 계정 추가)·⑨(예치금 부족 결제 전 차단) 문언, 결정 기록 `Q52`·`Q53` 신설(514행 뒤), 버전 `v0.59`(5행). 해당 절: §6.15(251~256행)·§10(458행~).
+- `AGENTS.md` — LEGAL/REF/TAX 행에 Q52·Q53 요약(89줄 유지).
 
-## 리스크·비범위
-- 이미 10:10에 `skipped` 처리된 청구 #48의 `paid_thanks`는 사후 자동 재발송하지 않는다(필요 시 별도 판단).
-- `partial_paid`(부분입금 안내)는 미수 진행 중 안내이며 기존 테스트(391행)가 보류 차단을 고정하고 있어 이번 범위에서 제외한다.
+## PRD 참조 범위(서브에이전트 브리핑용)
+
+- `PRD.md` 253행(TAX-1 — ⑦ 자기 발행 차단의 결제 전 차단 구조 4지점)·255행(TAX-3)·256행(TAX-4)·513행(Q50).
+
+## 검증
+
+- Developer: `bin/rubocop`, `bin/rails zeitwerk:check` + 관련 단위 테스트(`test/services/baro_bill test/services/tax_invoices test/controllers/app/tax_invoice*_test.rb`) — 깨지는 기존 테스트는 **테스트 파일을 고치지 말고** 목록·원인만 보고(테스트는 Tester 전담)
+- Tester: `FakeBaroBillClient`에 `partner_balance`(기본 11_000)·`unit_cost`(charge_code 1→110, 51→11) 추가, 발행 미리보기·주문 생성·pending 주문 화면 경로 테스트를 `with_baro_bill_client`로 전부 감싸기(**바로빌 실호출 금지** — 가드가 새로 바로빌을 호출한다), 신규 시나리오(차단 4지점·저잔액·API 오류 fail-closed·알림 24시간 1회·-32000 분기 4종) — 메일은 `assert_emails`·외부 메일 스텁
+- Phase 8: `bin/ci` + `bin/rails test:system`
+
+## 리스크·주의
+
+- 가드는 **파트너 예치금** 기준이다 — 바로빌 과금이 회원사 결제 방식으로 돌아가면 전부 막힌다(의도 — 다른 사용자의 발행이 어차피 실패하는 구조).
+- 바로빌 점검·오류 동안엔 발행 결제가 60초 단위로 막힌다(fail-closed) — 사용자 문구는 원인을 드러내지 않는 일시 중단 안내.
+- 커밋 전 워크트리에 문서 미커밋 변경 3개(`AGENTS.md`·`docs/OPERATIONS_LOG.md`·`LAUNCH_TEST_CHECKLIST.md`)가 이미 있다 — 코드와 문서 커밋을 나눠 처리한다.
+- 미커밋 소스 변경 없음(`git status` 확인). 배포 시각은 발송 시간대(평일 09:00~09:35·14:00~14:15·06:05~06:35)를 피한다.

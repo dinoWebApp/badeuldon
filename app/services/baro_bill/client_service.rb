@@ -34,18 +34,26 @@ module BaroBill
     # -32000 — 이미 가입된 회원사(/tmp/barobill_join.txt 프로세스: 가입 여부 확인 후 RegistCorp,
     # -32000 재호출은 정상 시나리오로 흡수 — RegisterCorpService가 이 상수로 판정).
     ALREADY_MEMBER_CODE = "-32000"
+    # -32015 — 해당 아이디는 이미 사용중입니다(AddUserToCorp 재호출 판정 — Q52).
+    ID_IN_USE_CODE = "-32015"
+    # -10001 — 해당 인증키와 연결된 연계사가 아닙니다: 파트너와 연결되지 않은 회원사.
+    NOT_LINKED_MEMBER_CODE = "-10001"
+    # 기본 Savon 클라이언트 팩토리 — 테스트는 savon_factory:로 대역을 주입한다(client_service_test).
+    DEFAULT_SAVON_FACTORY = ->(wsdl) {
+      Savon.client(wsdl:, convert_request_keys_to: :none,
+                   open_timeout: TIMEOUT_SECONDS, read_timeout: TIMEOUT_SECONDS, log: false)
+    }.freeze
 
     # credentials 키(:barobill)는 02_prd_update 이전에 사용자 등록 완료(2026-11-13 Phase 2).
     # release 판정: 운영 환경 + release_auth_key 등록 시 RELEASE 엔드포인트·release_auth_key 사용,
     # 아니면 TESTBED 엔드포인트·test_auth_key — 엔드포인트와 키가 같은 release 값을 따른다(TAX-4).
     # 명시적 인자 override(auth_key:)가 최우선이다. 키 쌍은 keys:로 주입할 수 있다(테스트 대역 지점).
     def initialize(auth_key: nil, release: release_mode?, keys: default_keys,
-                   savon_factory: ->(wsdl) { Savon.client(wsdl:, convert_request_keys_to: :none,
-                                                          open_timeout: TIMEOUT_SECONDS,
-                                                          read_timeout: TIMEOUT_SECONDS, log: false) })
+                   savon_factory: DEFAULT_SAVON_FACTORY)
       @auth_key = auth_key || keys.fetch(release ? :release : :test)
       @release = release
       @savon_factory = savon_factory
+      @real_call_blocked = Rails.env.test? && savon_factory.equal?(DEFAULT_SAVON_FACTORY)
     end
 
     # ── 회원사 가입(공통 API RegistCorp) ────────────────────────────────────
@@ -71,6 +79,28 @@ module BaroBill
     # "등록 완료" 판정의 실시간 근거로 사용한다(문서에 전용 등록완료 콜백은 없다 — 런 리스크 #1).
     def check_cert_is_valid(corp_num:)
       call_common(:check_cert_is_valid, CERTKEY: @auth_key, CorpNum: corp_num) == 1
+    end
+
+    # ── 기존 가입 회원사 계정 추가(공통 API AddUserToCorp — Q52) ─────────────
+    # RegistCorp -32000(이미 가입) 시 파트너가 해당 회원사에 아이디를 추가해 연결한다.
+    # 성공 1·음수는 ApiError.
+    def add_user_to_corp(corp_num:, member_name:, barobill_id:, barobill_pwd:, tel:, email:)
+      call_common(:add_user_to_corp, CERTKEY: @auth_key, CorpNum: corp_num, MemberName: member_name,
+                  JuminNum: "", ID: barobill_id, PWD: barobill_pwd, Grade: "", TEL: tel, HP: "",
+                  Email: email)
+    end
+
+    # ── 파트너(연동사) 예치금 잔액(공통 API GetBalanceCostAmountOfInterOpEx — Q53) ──
+    # 파트너 결제 방식이라 모든 회원의 발행비가 이 예치금에서 나간다.
+    def partner_balance
+      call_common_number(:get_balance_cost_amount_of_inter_op_ex, CERTKEY: @auth_key)
+    end
+
+    # ── 건당 단가 조회(공통 API GetChargeUnitCostEx) ────────────────────────
+    # charge_code: 1 세금계산서·51 휴폐업조회(건). 이 Ex API들은 double을 문자열("11000")로 돌려준다.
+    def unit_cost(corp_num:, charge_code:)
+      call_common_number(:get_charge_unit_cost_ex, CERTKEY: @auth_key, CorpNum: corp_num,
+                         ChargeCode: charge_code)
     end
 
     # ── 휴폐업 조회(사업자등록 상태조회 API GetCorpStateEx) ─────────────────
@@ -142,6 +172,16 @@ module BaroBill
       result.to_i
     end
 
+    # Ex 계열 잔액·단가 조회 결과 정규화 — double을 문자열("11000")로 돌려준다. 음수 문자열은
+    # 오류코드로 ApiError(fail-fast).
+    def call_common_number(method, message)
+      result = soap_result(wsdl("TI"), method, message)
+      # 빈 응답은 0원으로 보면 가드가 풀리므로 오류로 처리한다(fail-closed).
+      raise_api_error!(method, result) if result.nil? || result.to_s.strip.empty?
+      raise_api_error!(method, result) if result.to_s.match?(/\A-\d+(\.\d+)?\z/)
+      result.to_f
+    end
+
     def call_common_returning_url(method, message)
       raw = soap_result(wsdl("TI"), method, message)
       value = raw.to_s
@@ -173,6 +213,13 @@ module BaroBill
     end
 
     def client(service_wsdl)
+      # TEST 환경 실호출 원천 차단(2026-12-15 — 스텁 누락 테스트가 테스트베드에 실호출한 사고 계기).
+      # with_baro_bill_client(생성자 교체) 또는 savon_factory 주입 경유 시에만 통과한다
+      # (솔라피·포트원·메일 perform 가드와 같은 방식).
+      if @real_call_blocked
+        raise ApiError.new(code: "TEST_GUARD", message: "test 환경 실호출 차단 — with_baro_bill_client 또는 savon_factory stub 필요")
+      end
+
       @clients ||= {}
       @clients[service_wsdl] ||= @savon_factory.call(service_wsdl)
     end

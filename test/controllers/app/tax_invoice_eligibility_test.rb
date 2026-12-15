@@ -26,7 +26,9 @@ class App::TaxInvoiceEligibilityTest < ActionDispatch::IntegrationTest
     sign_in_as @user
     make_ready!
 
-    get new_app_tax_invoice_path(invoice_id: @invoice.id)
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      get new_app_tax_invoice_path(invoice_id: @invoice.id)
+    end
 
     assert_response :ok
     assert_match(/수수료 결제하고 발행 요청/, response.body)

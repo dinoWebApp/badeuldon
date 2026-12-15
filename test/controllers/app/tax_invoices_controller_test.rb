@@ -50,7 +50,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_match(/noindex/, response.body)
 
     make_ready!
-    get new_app_tax_invoice_path(invoice_id: @invoice.id)
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      get new_app_tax_invoice_path(invoice_id: @invoice.id)
+    end
     assert_response :ok
     assert_match(/noindex/, response.body)
   end
@@ -81,7 +83,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     make_ready!
 
     assert_difference -> { @user.orders.tax_invoices.count }, 1 do
-      post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      with_baro_bill_client(FakeBaroBillClient.new) do
+        post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      end
     end
 
     assert_response :redirect
@@ -122,7 +126,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
                        supply_total: 100_000, tax_total: 10_000, grand_total: 110_000)
 
     assert_no_difference -> { @user.orders.count } do
-      post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      with_baro_bill_client(FakeBaroBillClient.new) do
+        post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      end
     end
 
     assert_match(/이미 발행 요청된 청구서입니다/, flash[:alert])
@@ -136,7 +142,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     @user.orders.update_all(status: :paid)
 
     assert_no_difference -> { @user.orders.count } do
-      post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      with_baro_bill_client(FakeBaroBillClient.new) do
+        post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      end
     end
 
     assert_redirected_to app_tax_invoice_path(paid_order)
@@ -159,7 +167,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     make_ready!
     order = create_tax_order
 
-    get app_tax_invoice_path(order, params: { payment_failed: "1" })
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      get app_tax_invoice_path(order, params: { payment_failed: "1" })
+    end
 
     assert_response :ok
     assert_match(/결제가 승인되지 않았습니다/, response.body)
@@ -296,8 +306,10 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     make_ready!
     order = create_tax_order
 
-    with_portone_channel_keys(normal: nil) do
-      get app_tax_invoice_path(order)
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      with_portone_channel_keys(normal: nil) do
+        get app_tax_invoice_path(order)
+      end
     end
 
     assert_response :success
@@ -311,8 +323,10 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     make_ready!
     order = create_tax_order
 
-    with_portone_channel_keys(normal: "test-channel-normal-sentinel") do
-      get app_tax_invoice_path(order)
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      with_portone_channel_keys(normal: "test-channel-normal-sentinel") do
+        get app_tax_invoice_path(order)
+      end
     end
 
     assert_response :success
@@ -320,8 +334,10 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "[data-portone-payment-channel-key-value=test-channel-normal-sentinel]", count: 1
 
     @user.update!(phone: nil)
-    with_portone_channel_keys(normal: "test-channel-normal-sentinel") do
-      get app_tax_invoice_path(order)
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      with_portone_channel_keys(normal: "test-channel-normal-sentinel") do
+        get app_tax_invoice_path(order)
+      end
     end
 
     assert_response :success
@@ -376,7 +392,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     create_tax_order  # 대기 주문이 함께 있어도 검증 실패 주문이 우선이다(paid 가드보다 앞)
 
     assert_no_difference -> { @user.orders.count } do
-      post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      with_baro_bill_client(FakeBaroBillClient.new) do
+        post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      end
     end
 
     assert_response :redirect
@@ -390,7 +408,9 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     order = create_tax_order
     order.update!(metadata: order.metadata.merge("pending_recovery" => true))
 
-    get app_tax_invoice_path(order, params: { payment_failed: "1" })
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      get app_tax_invoice_path(order, params: { payment_failed: "1" })
+    end
 
     assert_response :success
     assert_match "결제 확인이 지연되고 있습니다. 승인 결과는 잠시 후 자동으로 반영됩니다.", response.body
@@ -479,5 +499,109 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_match "발행 실패", response.body
     assert_match "발행에 실패했습니다. 재발행이 필요한 경우 고객지원(문의)으로 연락해 주세요.", response.body
     assert_no_match "승인 대기 중", response.body              # failed는 "-" 표기 — 대기 문구 없음
+  end
+
+  # ── TAX-1 ⑨(Q53) — 예치금 부족 결제 전 차단 5지점 중 컨트롤러 3지점 ──
+  # 잔액 100원(필요액 121원 미만) 대역으로 fail-closed 차단을 검증한다. 정상 경로는
+  # 앞 테스트들의 with_baro_bill_client(잔액 여유 11,000원)가 담당한다.
+
+  def with_short_deposit
+    with_baro_bill_client(FakeBaroBillClient.new(returns: { partner_balance: 100 })) do
+      yield
+    end
+  end
+
+  test "Q53: 예치금 부족이면 new는 청구 상세로 303 되돌리고 DEPOSIT_SHORTAGE_NOTICE로 차단한다" do
+    sign_in_as @user
+    make_ready!
+
+    with_short_deposit do
+      get new_app_tax_invoice_path(invoice_id: @invoice.id)
+    end
+
+    assert_redirected_to app_invoice_path(@invoice)
+    assert_equal TaxInvoice::DEPOSIT_SHORTAGE_NOTICE, flash[:alert]
+  end
+
+  test "Q53: 예치금 부족이면 create는 주문을 만들지 않고 청구 상세로 되돌린다" do
+    sign_in_as @user
+    make_ready!
+
+    assert_no_difference -> { @user.orders.tax_invoices.count } do
+      with_short_deposit do
+        post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      end
+    end
+
+    assert_redirected_to app_invoice_path(@invoice)
+    assert_equal TaxInvoice::DEPOSIT_SHORTAGE_NOTICE, flash[:alert]
+  end
+
+  test "Q53: 예치금 부족이면 pending 주문 상세는 결제 위젯 대신 안내를 보여준다" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order
+
+    with_short_deposit do
+      get app_tax_invoice_path(order)
+    end
+
+    assert_response :ok
+    assert_match(TaxInvoice::DEPOSIT_SHORTAGE_NOTICE, response.body)
+    assert_select "button", text: "결제하기", count: 0
+  end
+
+  test "Q53: CreateOrderService는 예치금 부족에서 주문 없이 Shortage를 던진다" do
+    sign_in_as @user
+    make_ready!
+
+    error = nil
+    with_short_deposit do
+      error = assert_raises(TaxInvoices::DepositGuard::Shortage) do
+        TaxInvoices::CreateOrderService.call(user: @user, invoice: @invoice)
+      end
+    end
+
+    assert_equal TaxInvoice::DEPOSIT_SHORTAGE_NOTICE, error.message
+    assert_empty @user.orders.tax_invoices
+  end
+
+  # ── TAX-1 ⑨(Q53) — 청구 상세 패널 차단 카드(4지점 중 1지점) ──
+  # 테스트 캐시는 :null_store라 이 테스트만 MemoryStore로 교체한다(블록 최소화 — 병렬 영향 회피).
+  test "Q53: 캐시에 차단 상태가 있으면 패널은 일시 중단 카드를 보여주고 발행 링크가 없다" do
+    sign_in_as @user
+    make_ready!
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    begin
+      TaxInvoices::DepositGuard.new(
+        user: @user,
+        client: FakeBaroBillClient.new(returns: { partner_balance: 100 }),
+        cache: Rails.cache
+      ).blocked?
+
+      get app_invoice_path(@invoice)
+
+      assert_response :ok
+      assert_match("전자세금계산서 발행 일시 중단", response.body)
+      assert_no_match(new_app_tax_invoice_path(invoice_id: @invoice.id), response.body)
+    ensure
+      Rails.cache = original_cache
+    end
+  end
+
+  test "Q53: 캐시에 차단 상태가 없으면 패널은 발행 버튼을 그대로 보여준다" do
+    sign_in_as @user
+    make_ready!
+    original_cache = Rails.cache
+    Rails.cache = ActiveSupport::Cache::MemoryStore.new
+    begin
+      get app_invoice_path(@invoice)
+
+      assert_response :ok
+      assert_match(new_app_tax_invoice_path(invoice_id: @invoice.id), response.body)
+    ensure
+      Rails.cache = original_cache
+    end
   end
 end

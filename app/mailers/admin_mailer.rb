@@ -18,4 +18,11 @@ class AdminMailer < ApplicationMailer
     @token_url = token_url
     mail subject: "[받을돈 관리자] 비밀번호 재설정 안내", to: admin.email
   end
+
+  # 운영 알림(Q52·Q53) — 제목·본문 줄 배열을 받는 공용 액션(예치금 부족·확인 실패·기존 가입 회원사 연결 요청).
+  def operations_alert(admin, subject:, lines:)
+    @admin = admin
+    @lines = lines
+    mail subject:, to: admin.email
+  end
 end

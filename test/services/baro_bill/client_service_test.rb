@@ -170,4 +170,81 @@ class BaroBill::ClientServiceTest < ActiveSupport::TestCase
     assert_equal "test-key", savon.calls[:regist_corp].sole[:message][:CERTKEY]
     assert_match(%r{\Ahttps://testws\.baroservice\.com/TI\.asmx}, wsdl.call)
   end
+
+  # ── Q52·Q53 신규 공통 API — AddUserToCorp·잔액·단가·TEST_GUARD ──
+
+  test "add_user_to_corp — CorpNum·ID·MemberName이 메시지로 전송되고 1을 돌려준다 (Q52)" do
+    savon = FakeSavonClient.new(result_for: { add_user_to_corp: 1 })
+    client, = service(savon)
+
+    result = client.add_user_to_corp(corp_num: "1234567890", member_name: "김감마",
+                                     barobill_id: "bd000000000000000001", barobill_pwd: "pw",
+                                     tel: "010-9876-5432", email: "g@example.com")
+
+    assert_equal 1, result
+    message = savon.calls[:add_user_to_corp].sole[:message]
+    assert_equal "1234567890", message[:CorpNum]
+    assert_equal "bd000000000000000001", message[:ID]
+    assert_equal "김감마", message[:MemberName]
+  end
+
+  test "partner_balance — double 문자열(\"11000\")을 11000.0으로 정규화한다 (Q53)" do
+    savon = FakeSavonClient.new(result_for: { get_balance_cost_amount_of_inter_op_ex: "11000" })
+    client, = service(savon)
+
+    assert_equal 11_000.0, client.partner_balance
+    assert_equal({ CERTKEY: "test-key" },
+                 savon.calls[:get_balance_cost_amount_of_inter_op_ex].sole[:message])
+  end
+
+  test "unit_cost — ChargeCode를 심고 \"110\"을 110.0으로 정규화한다 (Q53)" do
+    savon = FakeSavonClient.new(result_for: { get_charge_unit_cost_ex: "110" })
+    client, = service(savon)
+
+    assert_equal 110.0, client.unit_cost(corp_num: "1234567890", charge_code: 1)
+    message = savon.calls[:get_charge_unit_cost_ex].sole[:message]
+    assert_equal 1, message[:ChargeCode]
+    assert_equal "1234567890", message[:CorpNum]
+  end
+
+  test "call_common_number — 음수 문자열(\"-10002\")은 코드 보존 ApiError다" do
+    savon = FakeSavonClient.new(result_for: { get_charge_unit_cost_ex: "-10002" })
+    client, = service(savon)
+
+    error = assert_raises(BaroBill::ClientService::ApiError) do
+      client.unit_cost(corp_num: "1234567890", charge_code: 51)
+    end
+
+    assert_equal "-10002", error.code
+  end
+
+  test "call_common_number — 응답이 nil이면 0원이 아니라 ApiError로 fail-closed한다 (Q53)" do
+    savon = FakeSavonClient.new(result_for: { get_balance_cost_amount_of_inter_op_ex: nil })
+    client, = service(savon)
+
+    error = assert_raises(BaroBill::ClientService::ApiError) do
+      client.partner_balance
+    end
+
+    assert_equal "", error.code                                   # 받은 값 그대로의 문자열
+  end
+
+  test "call_common_number — 빈 문자열 응답도 0.0이 아니라 ApiError로 fail-closed한다 (Q53)" do
+    savon = FakeSavonClient.new(result_for: { get_charge_unit_cost_ex: "" })
+    client, = service(savon)
+
+    assert_raises(BaroBill::ClientService::ApiError) do
+      client.unit_cost(corp_num: "1234567890", charge_code: 1)
+    end
+  end
+
+  test "TEST_GUARD — 기본 팩토리 인스턴스는 test 환경에서 네트워크 없이 ApiError(code: TEST_GUARD)다" do
+    client = BaroBill::ClientService.new(auth_key: "test-key")
+
+    error = assert_raises(BaroBill::ClientService::ApiError) do
+      client.partner_balance
+    end
+
+    assert_equal "TEST_GUARD", error.code
+  end
 end

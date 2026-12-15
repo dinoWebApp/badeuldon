@@ -16,6 +16,8 @@ module TaxInvoices
       # 않는다(컨트롤러 가드의 이중 방어 — 호출 경로가 늘어도 결제가 시작되지 않는다).
       raise IneligibleUser, user.tax_invoice_ineligibility_notice unless user.tax_invoice_eligible?
       raise SelfRecipient, TaxInvoice::SELF_ISSUED_NOTICE if invoice.tax_invoice_self_issued?
+      # TAX-1 ⑨(Q53) — 결제 전 차단 핵심 지점: 예치금 부족·확인 실패면 주문을 만들지 않는다.
+      raise DepositGuard::Shortage, TaxInvoice::DEPOSIT_SHORTAGE_NOTICE if TaxInvoices::DepositGuard.new(user: user).blocked?
 
       user.orders.pending.tax_invoices
           .find_by("JSON_EXTRACT(metadata, '$.invoice_id') = ?", invoice.id) ||

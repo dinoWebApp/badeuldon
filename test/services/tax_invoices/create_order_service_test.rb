@@ -1,14 +1,23 @@
 require "test_helper"
+require_relative "../../test_helpers/baro_bill_stubbing"
+require_relative "../../test_helpers/fake_baro_bill_client"
 
 # 발행 수수료 주문 생성(TaxInvoices::CreateOrderService — Q21·W-2) 테스트.
 # 300원 고정(Q21 상수 단일 출처)·pending 주문 재사용 멱등·metadata.invoice_id 결합·
 # TAX-3 부적격 사용자 주문 미생성(결제 전 차단 — ③ 핵심 지점)을 검증한다.
 class TaxInvoices::CreateOrderServiceTest < ActiveSupport::TestCase
+  include BaroBillStubbing
+
+  # Q53 — CreateOrderService가 결제 전 DepositGuard로 예치금을 확인한다. 잔액 여유(11,000원)
+  # 대역으로 감싸 기존 주문 생성·멱등 단언은 그대로 유지한다.
   test "300원 tax_invoice 주문을 만들고 metadata에 invoice_id를 기록한다 (Q21)" do
     user = users(:gamma)
     invoice = invoices(:delta_paid)
 
-    order = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+    order = nil
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      order = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+    end
 
     assert_predicate order, :pending?
     assert_predicate order, :tax_invoice?
@@ -20,10 +29,16 @@ class TaxInvoices::CreateOrderServiceTest < ActiveSupport::TestCase
   test "대기 주문이 있으면 재사용한다 — 연타에도 주문이 누적되지 않는다 (멱등)" do
     user = users(:gamma)
     invoice = invoices(:delta_paid)
-    first = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+    first = nil
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      first = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+    end
 
     assert_no_difference -> { user.orders.count } do
-      second = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+      second = nil
+      with_baro_bill_client(FakeBaroBillClient.new) do
+        second = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice)
+      end
       assert_equal first.id, second.id
     end
   end
@@ -32,9 +47,15 @@ class TaxInvoices::CreateOrderServiceTest < ActiveSupport::TestCase
     user = users(:delta)
     invoice_a = invoices(:delta_paid)
     invoice_b = invoices(:delta_partially_paid)
-    first = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice_a)
+    first = nil
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      first = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice_a)
+    end
 
-    second = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice_b)
+    second = nil
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      second = TaxInvoices::CreateOrderService.call(user: user, invoice: invoice_b)
+    end
 
     assert_not_equal first.id, second.id
     assert_equal invoice_b.id, second.metadata["invoice_id"]

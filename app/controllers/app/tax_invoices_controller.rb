@@ -37,7 +37,8 @@ class App::TaxInvoicesController < App::BaseController
     @order = TaxInvoices::CreateOrderService.call(user: Current.user, invoice: @invoice)
     redirect_to app_tax_invoice_path(@order), status: :see_other,
                 notice: "주문이 생성되었습니다. 결제를 진행해 주세요."
-  rescue TaxInvoices::CreateOrderService::IneligibleUser, TaxInvoices::CreateOrderService::SelfRecipient => e
+  rescue TaxInvoices::CreateOrderService::IneligibleUser, TaxInvoices::CreateOrderService::SelfRecipient,
+         TaxInvoices::DepositGuard::Shortage => e
     redirect_guard_message(e.message)
   end
 
@@ -123,6 +124,8 @@ class App::TaxInvoicesController < App::BaseController
     return "전자세금계산서 발행 설정을 먼저 완료해 주세요." unless Current.user.tax_invoice_ready?
     return "거래처 사업자번호가 없어 발행할 수 없습니다(개인 거래처는 비대상입니다)." if invoice.client.corp_num.blank?
     return TaxInvoice::SELF_ISSUED_NOTICE if invoice.tax_invoice_self_issued?
+    # TAX-1 ⑨(Q53) — 바로빌 예치금 부족·확인 실패도 결제 전에 막는다(외부 호출 — blocked?).
+    return TaxInvoice::DEPOSIT_SHORTAGE_NOTICE if TaxInvoices::DepositGuard.new(user: Current.user).blocked?
     return "이미 발행 요청된 청구서입니다." if TaxInvoice.for_invoice(invoice).exists?
 
     nil
