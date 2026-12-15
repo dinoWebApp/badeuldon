@@ -1,6 +1,7 @@
 <%# TAX-1 — 전자세금계산서 발행 전 확인 미리보기. 공급자/공급받는자/품목/금액을 세금계산서
     기재 내용과 동일 구성으로 보여 오발행을 막고(취소도 과금 전제 — 사용자 확정), 확인 후
     결제(Q21 — 건당 300원)로 진행한다. %>
+<% content_for :title, "전자세금계산서 발행 — 받을돈" %>
 <div class="mx-auto max-w-2xl py-12">
   <p class="text-sm">
     <%= link_to "← 청구서로 돌아가기", app_invoice_path(@invoice), class: "font-semibold text-stone-500 transition hover:text-stone-800" %>

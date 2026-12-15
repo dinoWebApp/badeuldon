@@ -1,6 +1,7 @@
 <%# TAX-1 — 공동인증서 등록 안내. GetBaroBillURL(CERT)로 발급받은 팝업 URL은 60초만 유효하므로
     (바로빌 공통 API 규격) 즉시 새 탭으로 열어 등록을 진행하게 안내하고, 등록 후 돌아와
     "등록 완료 확인"으로 상태를 갱신하게 한다(전용 등록완료 콜백 부재 — 컨트롤러 주석 참조). %>
+<% content_for :title, "공동인증서 등록 — 받을돈" %>
 <div class="mx-auto w-full max-w-xl py-12">
   <p class="text-sm">
     <%= link_to "← 발행 설정", app_tax_invoice_setting_path, class: "font-semibold text-stone-500 transition hover:text-stone-800" %>

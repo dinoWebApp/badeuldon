@@ -331,6 +331,7 @@ class App::LegalDocumentsControllerTest < ActionDispatch::IntegrationTest
     get app_legal_document_path(order)
 
     assert_response :success
+    assert_select "title", "내용증명 양식 — 받을돈"                # 런칭 테스트 §7 13 — 페이지 제목
     assert_match "새로 주문해 주세요", response.body
     assert_match "새 양식 발급", response.body                  # 재주문 버튼 유지
     assert_no_match "다시 결제하지 말고 고객지원", response.body
@@ -405,11 +406,13 @@ class App::LegalDocumentsControllerTest < ActionDispatch::IntegrationTest
 
     get app_legal_documents_path
     assert_response :success
+    assert_select "title", "내용증명 — 받을돈"                    # 런칭 테스트 §7 13 — 페이지 제목
     assert_match "만기일로부터 30일이 지난(31일째부터)", response.body
     assert_no_match "30일 이상", response.body
 
     get new_app_legal_document_path
     assert_response :success
+    assert_select "title", "내용증명 양식 발급 — 받을돈"
     assert_match "만기일로부터 30일이 지난(31일째부터)", response.body
     assert_no_match "30일 이상", response.body
   end

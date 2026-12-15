@@ -13,7 +13,7 @@ class ViewerTest < ApplicationSystemTestCase
     assert_text "BD-20260901-001"                                    # 청구번호
     assert_text "웹 개발"                                             # 품목
     assert_text "220,000원"                                          # 청구 총액
-    assert_text "입금 시 입금자명을 '델타파트너스'으로 입력해 주세요."     # PAY-3
+    assert_text "입금 시 입금자명을 거래처 이름(델타파트너스)으로 입력해 주세요."   # PAY-3
     assert_text "본 서비스는 채권 추심 업무를 수행하지 않습니다."          # VIEW-5 고지문
 
     # VIEW-8·SURF-4 — 뷰어 DOM에 링크 앵커가 없다(③→① 유출·가입 유도 차단)

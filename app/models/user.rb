@@ -78,12 +78,12 @@ class User < ApplicationRecord
   # 형식은 하이픈 허용(정규화 이전 저장분 레거시 호환 — 신규 저장은 하이픈 제거 숫자만).
   validates :phone, uniqueness: { allow_blank: true, message: "이미 가입된 휴대폰 번호입니다" },
                     format: { with: /\A\d{2,3}-?\d{3,4}-?\d{4}\z/,
-                              message: "은(는) 휴대폰 번호 형식이어야 합니다" },
+                              message: "휴대폰 번호 형식이 올바르지 않습니다. 예) 010-1234-5678" },
                     if: -> { phone.present? }
   # TAX-1 — 사업자번호는 하이픈 제외 숫자만 저장(바로빌 CorpNum 규격 — 정규화는
   # TaxInvoices::RegisterCorpService가 수행하고 여기선 저장 정합 검증만).
   validates :corp_num, allow_blank: true, format: { with: /\A\d{10}\z/,
-                                                    message: "은(는) 하이픈 없는 10자리 숫자여야 합니다" }
+                                                    message: "사업자번호는 하이픈 없이 10자리 숫자로 입력해 주세요" }
 
   # F-PLAN(PLAN-1) — 가입 시 Free 구독 행을 보장한다. RegistrationsController뿐 아니라
   # 모든 생성 경로(콘솔·러너)에서 1인 1구독 불변식을 유지하기 위해 모델 콜백으로 둔다.
@@ -208,14 +208,14 @@ class User < ApplicationRecord
     list = remind_allowed_wdays.to_s.split(",").map(&:to_i)
     return if list.any? && list.all? { |d| REMIND_ALLOWED_WDAYS.include?(d) }
 
-    errors.add(:remind_allowed_wdays, "은(는) 월~금 중 최소 1일 이상 선택해야 합니다")
+    errors.add(:remind_allowed_wdays, "발송 허용 요일은 월~금 중 최소 1일 이상 선택해야 합니다")
   end
 
   def remind_start_before_end
     return if remind_start_hour.blank? || remind_end_hour.blank?
     return if remind_start_hour < remind_end_hour
 
-    errors.add(:remind_end_hour, "은(는) 시작 시각보다 늦어야 합니다")
+    errors.add(:remind_end_hour, "발송 종료 시각은 시작 시각보다 늦어야 합니다")
   end
 
   def create_free_subscription

@@ -1,6 +1,7 @@
 <%# 요금제(F-PLAN — 표면 ②) — 현재 플랜·플랜 비교(PLAN-1/2)·카드 등록·수금 패스(PLAN-4).
     포트원 결제 UI는 SDK 스크립트 + Stimulus(portone_payment·portone_billing)가 담당하며
     주문 생성·승인·빌링키 발급은 모두 서버가 수행한다(PLAN-5 — 클라이언트 값 신뢰 금지). %>
+<% content_for :title, "요금제 — 받을돈" %>
 
 <% content_for :head do %>
   <%= tag.script(src: "https://cdn.portone.io/v2/browser-sdk.js") %>
@@ -252,6 +253,6 @@
 
   <%# PLAN-6 — 이용권·패스권 환불 불가 고지 %>
   <p class="mt-6 text-xs leading-relaxed text-stone-500">
-    구독료·이용권·패스권은 환불되지 않습니다(약관 고지). 결제 상태 변경은 포트원 웹훅으로 반영됩니다.
+    구독료·이용권·패스권은 환불되지 않습니다(약관 고지). 결제 결과는 결제가 끝난 뒤 자동으로 반영됩니다.
   </p>
 </div>

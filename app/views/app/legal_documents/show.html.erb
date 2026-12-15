@@ -2,6 +2,7 @@
     (수금 패스 _checkout 선례 — portone_payment Stimulus 재사용), 결제 완료 주문은 다운로드
     버튼을 노출한다. 콜백은 기존 App::OrdersController#callback을 재사용하며 컨트롤러가
     legal_doc 주문을 내용증명 상세로 되돌려보낸다. %>
+<% content_for :title, "내용증명 양식 — 받을돈" %>
 
 <% content_for :head do %>
   <%= tag.script(src: "https://cdn.portone.io/v2/browser-sdk.js") %>

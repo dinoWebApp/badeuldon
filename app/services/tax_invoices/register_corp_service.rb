@@ -70,7 +70,7 @@ module TaxInvoices
     def validate_corp_num_format
       return if @user.corp_num.blank? || @user.corp_num.match?(/\A\d{10}\z/)
 
-      @user.errors.add(:corp_num, "은(는) 하이픈 없이 10자리 숫자로 입력해 주세요")
+      @user.errors.add(:corp_num, "사업자번호는 하이픈 없이 10자리 숫자로 입력해 주세요")
     end
 
     def register_with_barobill

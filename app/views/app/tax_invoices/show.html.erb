@@ -1,6 +1,7 @@
 <%# TAX-1/2 — 발행 주문 상세. 결제 대기는 포트원 위젯 체크아웃(legal_documents/show 선례 —
     portone_payment Stimulus 재사용), 결제 완료 후는 발행 상태(TAX-2 — 국세청 승인번호)와
     취소 버튼을 노출한다. %>
+<% content_for :title, "전자세금계산서 발행 — 받을돈" %>
 
 <% content_for :head do %>
   <%= tag.script(src: "https://cdn.portone.io/v2/browser-sdk.js") %>

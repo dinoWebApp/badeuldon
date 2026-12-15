@@ -36,6 +36,6 @@ class SalesReferralCode < ApplicationRecord
     return if valid_until.blank? || valid_from.blank?
     return if valid_until >= valid_from
 
-    errors.add(:valid_until, "은(는) 유효 시작일보다 이전일 수 없습니다")
+    errors.add(:valid_until, "유효 종료일은 유효 시작일보다 이전일 수 없습니다")
   end
 end

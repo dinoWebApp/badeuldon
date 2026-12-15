@@ -22,6 +22,7 @@ class App::BillingsControllerTest < ActionDispatch::IntegrationTest
 
       assert_response :success
       assert_select "h1", text: "요금제"
+      assert_select "title", "요금제 — 받을돈"                    # 런칭 테스트 §7 13 — 페이지 제목
       assert_select "span", text: "Free 이용 중", count: 1
       assert_select "p", text: /월 청구 3건 · 거래처 5개 한도로 이용 중입니다/, count: 1
       assert_select "button[type=submit]", text: "Plus 14일 무료 체험 시작", count: 1

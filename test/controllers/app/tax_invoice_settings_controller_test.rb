@@ -96,6 +96,7 @@ class App::TaxInvoiceSettingsControllerTest < ActionDispatch::IntegrationTest
     end
 
     assert_response :ok
+    assert_select "title", "공동인증서 등록 — 받을돈"              # 런칭 테스트 §7 13 — 페이지 제목
     assert_match(%r{https://cert\.example/POPUP}, response.body)
     # TAX-1 ⑩(Q54) — 실행 환경·인증서 종류·발급 경로 사전 안내
     assert_match(/등록 전에 확인해 주세요/, response.body)

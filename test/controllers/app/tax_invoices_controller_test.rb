@@ -49,6 +49,7 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     get app_tax_invoice_setting_path
     assert_response :ok
     assert_match(/noindex/, response.body)
+    assert_select "title", "전자세금계산서 발행 설정 — 받을돈"    # 런칭 테스트 §7 13 — 페이지 제목
 
     make_ready!
     with_baro_bill_client(FakeBaroBillClient.new) do
@@ -56,6 +57,20 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     end
     assert_response :ok
     assert_match(/noindex/, response.body)
+    assert_select "title", "전자세금계산서 발행 — 받을돈"
+  end
+
+  test "발행 주문 상세 화면은 페이지 제목을 가진다 (런칭 테스트 §7 13)" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order
+
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      get app_tax_invoice_path(order)
+    end
+
+    assert_response :ok
+    assert_select "title", "전자세금계산서 발행 — 받을돈"
   end
 
   # ── new(미리보기) ──

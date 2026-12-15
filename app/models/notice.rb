@@ -28,6 +28,6 @@ class Notice < ApplicationRecord
 
   def expires_at_after_published_at
     return if expires_at.blank? || published_at.blank?
-    errors.add(:expires_at, "는 게시 시작 시각 이후여야 합니다") if expires_at <= published_at
+    errors.add(:expires_at, "게시 종료 시각은 게시 시작 시각 이후여야 합니다") if expires_at <= published_at
   end
 end

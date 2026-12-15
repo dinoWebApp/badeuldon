@@ -22,6 +22,7 @@ class App::ProfilesControllerTest < ActionDispatch::IntegrationTest
     get edit_app_profile_path
     assert_response :success
     assert_select "h1", text: "프로필 설정"
+    assert_select "title", "프로필 설정 — 받을돈"                  # 런칭 테스트 §7 13 — 페이지 제목
     assert_select "input[name='user[display_name]']"
     # 탈퇴 안내의 결제 기록 보존 고지(Q33 — 방침 §3과 화면의 투명성 정합)
     assert_includes response.body, "결제 기록은 관계 법령에 따라 회원과 연결되지 않는 형태로 5년간 보관됩니다 (개인정보처리방침 §3)."

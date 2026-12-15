@@ -41,7 +41,7 @@ class ViewerControllerTest < ActionDispatch::IntegrationTest
     assert_select "dd", text: "220,000원"
     # 계좌 카드 + PAY-3 입금자명 안내
     assert_select "section[aria-label='입금 계좌']", count: 1
-    assert_select "p", text: "입금 시 입금자명을 '델타파트너스'으로 입력해 주세요."
+    assert_select "p", text: "입금 시 입금자명을 거래처 이름(델타파트너스)으로 입력해 주세요."
     # VIEW-5 — 하단 고지(P5, 두 문장이 <br>로 구분된 단락)
     assert_select "p", text: /본 서비스는 채권 추심 업무를 수행하지 않습니다\./
   end

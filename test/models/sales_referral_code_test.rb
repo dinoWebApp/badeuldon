@@ -68,6 +68,6 @@ class SalesReferralCodeTest < ActiveSupport::TestCase
       code: "REVERSED", valid_from: Date.current, valid_until: Date.current - 1.day
     )
     assert_not row.valid?
-    assert_includes row.errors[:valid_until], "은(는) 유효 시작일보다 이전일 수 없습니다"
+    assert_includes row.errors[:valid_until], "유효 종료일은 유효 시작일보다 이전일 수 없습니다"
   end
 end

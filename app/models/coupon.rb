@@ -87,9 +87,9 @@ class Coupon < ApplicationRecord
     return if discount_value.blank? || !discount_value.is_a?(Integer)
 
     if percent?
-      errors.add(:discount_value, "은(는) 1~100 사이여야 합니다") unless discount_value.between?(1, 100)
+      errors.add(:discount_value, "할인율은 1~100(%) 사이여야 합니다") unless discount_value.between?(1, 100)
     elsif amount?
-      errors.add(:discount_value, "은(는) 1~#{MAX_AMOUNT_DISCOUNT} 사이여야 합니다") unless discount_value.between?(1, MAX_AMOUNT_DISCOUNT)
+      errors.add(:discount_value, "할인 금액은 1~#{MAX_AMOUNT_DISCOUNT} 사이여야 합니다") unless discount_value.between?(1, MAX_AMOUNT_DISCOUNT)
     end
   end
 end

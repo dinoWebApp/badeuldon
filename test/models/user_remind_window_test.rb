@@ -34,6 +34,16 @@ class UserRemindWindowTest < ActiveSupport::TestCase
     assert_not build_user(remind_start_hour: 17, remind_end_hour: 17).valid? # 시작 < 종료 위반
   end
 
+  test "발송 시각 오류 문구는 항목 이름을 포함한 문장이다 (런칭 테스트 §7 13)" do
+    reversed = build_user(remind_start_hour: 17, remind_end_hour: 17)
+    assert_not reversed.valid?
+    assert_includes reversed.errors[:remind_end_hour], "발송 종료 시각은 시작 시각보다 늦어야 합니다"
+
+    empty_wdays = build_user(remind_allowed_wdays: "")
+    assert_not empty_wdays.valid?
+    assert_includes empty_wdays.errors[:remind_allowed_wdays], "발송 허용 요일은 월~금 중 최소 1일 이상 선택해야 합니다"
+  end
+
   test "경계값(09·18·11~17 시작)은 유효하다" do
     assert build_user(remind_start_hour: 9, remind_end_hour: 10).valid?
     assert build_user(remind_start_hour: 17, remind_end_hour: 18).valid?
