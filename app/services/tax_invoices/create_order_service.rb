@@ -11,10 +11,16 @@ module TaxInvoices
     # TAX-1 ⑦(Q50) — 자기 발행(거래처 사업자번호 = 회원 사업자번호). 결제 전 차단 핵심 지점.
     SelfRecipient = Class.new(StandardError)
 
+    # TAX-1 ⑪(Q55) — 거래처(공급받는자) 대표자명·주소 미입력. 결제 전 차단 핵심 지점.
+    ClientInfoIncomplete = Class.new(StandardError)
+
     def self.call(user:, invoice:)
       # TAX-3 — 결제(300원)가 일어나기 전 차단하는 핵심 지점: 부적격 사용자의 주문은 만들지
       # 않는다(컨트롤러 가드의 이중 방어 — 호출 경로가 늘어도 결제가 시작되지 않는다).
       raise IneligibleUser, user.tax_invoice_ineligibility_notice unless user.tax_invoice_eligible?
+      # TAX-1 ⑪(Q55) — 결제 전 차단 핵심 지점: 대표자명·주소가 비면 바로빌이 -11203으로
+      # 거절하므로 주문을 만들지 않는다.
+      raise ClientInfoIncomplete, TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE if invoice.tax_invoice_client_info_incomplete?
       raise SelfRecipient, TaxInvoice::SELF_ISSUED_NOTICE if invoice.tax_invoice_self_issued?
       # TAX-1 ⑨(Q53) — 결제 전 차단 핵심 지점: 예치금 부족·확인 실패면 주문을 만들지 않는다.
       raise DepositGuard::Shortage, TaxInvoice::DEPOSIT_SHORTAGE_NOTICE if TaxInvoices::DepositGuard.new(user: user).blocked?

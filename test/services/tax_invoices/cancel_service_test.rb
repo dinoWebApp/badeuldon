@@ -68,6 +68,7 @@ class TaxInvoices::CancelServiceTest < ActiveSupport::TestCase
     @user.update!(corp_num: "1234567890", corp_name: "델타디자인", ceo_name: "김델타",
                   corp_addr: "서울시 강남구", contact_name: "김델타",
                   barobill_id: "bd001", barobill_cert_registered: true)
+    complete_client_tax_info!(@invoice.client)   # 발행 가능한 거래처 전제(TAX-1 ⑪)
     order = @user.orders.create!(product: :collection_pass, item_type: :tax_invoice,
                                  amount: TaxInvoice::ISSUE_FEE, pg_order_id: SecureRandom.uuid,
                                  status: :paid, metadata: { invoice_id: @invoice.id })

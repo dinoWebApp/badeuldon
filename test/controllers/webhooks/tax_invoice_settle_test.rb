@@ -17,6 +17,7 @@ class Webhooks::TaxInvoiceSettleTest < ActionDispatch::IntegrationTest
                   corp_addr: "서울시 강남구", contact_name: "김델타",
                   barobill_id: "bd#{format('%018d', @user.id)}", barobill_cert_registered: true)
     @invoice = invoices(:delta_paid)
+    complete_client_tax_info!(@invoice.client)   # 발행 가능한 거래처 전제(TAX-1 ⑪)
     @order = @user.orders.create!(product: :collection_pass, item_type: :tax_invoice,
                                   amount: TaxInvoice::ISSUE_FEE,
                                   pg_order_id: "order-webhook-ti-1",

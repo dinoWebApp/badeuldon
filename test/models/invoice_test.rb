@@ -625,4 +625,31 @@ class InvoiceTest < ActiveSupport::TestCase
     assert_equal "무효", Invoice.status_label(:voided)
     assert_equal "unknown_status", Invoice.status_label("unknown_status"), "미지 키는 원문 폴백이다"
   end
+
+  # ── TAX-1 ⑪(Q55) — 거래처 정보 미입력 판정 ──
+
+  test "TAX-1 ⑪: tax_invoice_client_info_incomplete? 진위표 — 사업자번호 있고 대표자명·주소 중 하나라도 비면 true다" do
+    invoice = invoices(:delta_paid)   # 거래처 delta_main
+
+    # 사업자번호 없음(대표자명·주소도 없음) — '비대상' 안내 영역이라 false
+    invoice.client.update!(business_number: nil, ceo_name: nil, corp_addr: nil)
+    assert_not invoice.tax_invoice_client_info_incomplete?
+
+    # 전부 있음 — false
+    invoice.client.update!(business_number: "888-88-88888", ceo_name: "델대표",
+                           corp_addr: "서울시 중구 세종대로 110")
+    assert_not invoice.tax_invoice_client_info_incomplete?
+
+    # 대표자명만 비움 — true
+    invoice.client.update!(ceo_name: nil)
+    assert invoice.tax_invoice_client_info_incomplete?
+
+    # 주소만 비움 — true
+    invoice.client.update!(ceo_name: "델대표", corp_addr: nil)
+    assert invoice.tax_invoice_client_info_incomplete?
+
+    # 둘 다 비움 — true
+    invoice.client.update!(ceo_name: nil, corp_addr: nil)
+    assert invoice.tax_invoice_client_info_incomplete?
+  end
 end

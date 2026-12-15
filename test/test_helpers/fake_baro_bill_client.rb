@@ -39,7 +39,6 @@ class FakeBaroBillClient
     check_cert_is_valid
     certificate_register_url
     get_corp_state
-    regist_and_issue_tax_invoice
     get_tax_invoice_state
     cancel_tax_invoice
     add_user_to_corp
@@ -51,5 +50,27 @@ class FakeBaroBillClient
 
       @returns.fetch(method_name)
     end
+  end
+
+  # TAX-1 ⑪(Q55) — 실제 바로빌은 공급받는자의 대표자명·주소가 비면 -11203·-11204로 거절한다.
+  # 가드(IssueService#verify_guards!)가 결제 전에 막아야 하므로 대역도 같은 거절을 재현한다.
+  # 테스트가 지정한 raise_on이 더 우선한다. 호출 기록(calls)은 정상 경로와 동일하게 남긴다.
+  def regist_and_issue_tax_invoice(corp_num:, invoice:)
+    @calls[:regist_and_issue_tax_invoice] << { corp_num:, invoice: }
+    raise @raise_on[:regist_and_issue_tax_invoice] if @raise_on[:regist_and_issue_tax_invoice]
+
+    invoicee = invoice[:InvoiceeParty]
+    if invoicee[:CEOName].blank?
+      raise BaroBill::ClientService::ApiError.new(
+        code: "-11203", message: "공급받는자 대표자명이 누락되었습니다"
+      )
+    end
+    if invoicee[:Addr].blank?
+      raise BaroBill::ClientService::ApiError.new(
+        code: "-11204", message: "공급받는자 주소가 누락되었습니다"
+      )
+    end
+
+    @returns.fetch(:regist_and_issue_tax_invoice)
   end
 end

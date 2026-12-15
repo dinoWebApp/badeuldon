@@ -8,6 +8,7 @@ class Orders::FulfillTaxInvoiceServiceTest < ActiveSupport::TestCase
   setup do
     @user = users(:delta)
     @invoice = invoices(:delta_paid)
+    complete_client_tax_info!(@invoice.client)   # 발행 가능한 거래처 전제(TAX-1 ⑪)
     @order = @user.orders.create!(product: :collection_pass, item_type: :tax_invoice,
                                   amount: TaxInvoice::ISSUE_FEE, pg_order_id: "order-fulfill-ti-1",
                                   metadata: { invoice_id: @invoice.id })

@@ -41,6 +41,18 @@ class App::ClientsControllerTest < ActionDispatch::IntegrationTest
     assert_equal "지급 마감은 매월 말일, 익월 10일 지급", client.memo
   end
 
+  # TAX-1 ⑪(Q55) — 세금계산서 발행에 필요한 대표자명·주소 도움말. 입력란은 선택이다.
+  test "거래처 등록 화면은 대표자명·사업장 주소의 세금계산서 도움말을 보여준다 (TAX-1 ⑪·Q55)" do
+    sign_in_as users(:gamma)
+    get new_app_client_path
+
+    assert_response :ok
+    assert_select "form" do
+      assert_select "p", text: "선택 입력입니다. 세금계산서를 발행하려면 필요합니다 — 전자세금계산서 공급받는자 대표자명으로 기재됩니다."
+      assert_select "p", text: "선택 입력입니다. 세금계산서를 발행하려면 필요합니다 — 전자세금계산서 공급받는자 주소로 기재됩니다."
+    end
+  end
+
   test "선택 3종 공백 등록은 303으로 성공한다 (CLIENT-1 — 선택 입력 허용)" do
     sign_in_as users(:gamma)
     post app_clients_path, params: { client: {

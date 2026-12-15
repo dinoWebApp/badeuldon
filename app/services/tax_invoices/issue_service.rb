@@ -67,13 +67,16 @@ module TaxInvoices
     private
 
     # 검증 사항 — 순서: ① TAX-3 발급 자격(간이과세·면세사업자 미발급 — 결제 완료 뒤 경로의
-    # 최종 방어선) ② U1 발행 설정 완료(공동인증서 포함) ③ 거래처 사업자번호 ④ 자기 발행
-    # (TAX-1 ⑦ Q50) ⑤ 결제 완료 ⑥ 1청구 1발행(tax_invoices 기존 레코드 없음 — canceled 포함)
-    # ⑦ 수금 마감.
+    # 최종 방어선) ② U1 발행 설정 완료(공동인증서 포함) ③ 거래처 사업자번호 ④ 거래처
+    # 대표자명·주소(TAX-1 ⑪ Q55) ⑤ 자기 발행(TAX-1 ⑦ Q50) ⑥ 결제 완료
+    # ⑦ 1청구 1발행(tax_invoices 기존 레코드 없음 — canceled 포함) ⑧ 수금 마감.
     def verify_guards!
       raise GuardFailed, @invoice.user.tax_invoice_ineligibility_notice unless @invoice.user.tax_invoice_eligible?
       raise GuardFailed, "전자세금계산서 발행 설정을 먼저 완료해 주세요." unless @invoice.user.tax_invoice_ready?
       raise GuardFailed, "거래처 사업자번호가 없어 발행할 수 없습니다(개인 거래처는 비대상입니다)." if @invoice.client.corp_num.blank?
+      # TAX-1 ⑪(Q55) — 대표자명·주소 미입력은 바로빌이 -11203으로 거절하므로 결제 뒤 실패가
+      # 되지 않게 최종 방어선에서도 막는다.
+      raise GuardFailed, TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE if @invoice.tax_invoice_client_info_incomplete?
       raise GuardFailed, TaxInvoice::SELF_ISSUED_NOTICE if @invoice.tax_invoice_self_issued?
       raise GuardFailed, "발행 수수료 결제가 완료되지 않았습니다." unless @order&.paid?
       raise GuardFailed, "이미 발행 요청된 청구서입니다." if TaxInvoice.for_invoice(@invoice).exists?
@@ -98,8 +101,8 @@ module TaxInvoices
         Addr: @invoice.user.corp_addr, ContactID: @invoice.user.barobill_id,
         ContactName: @invoice.user.contact_name, TEL: "", HP: "", Email: @invoice.user.email
       }
-      invoicee = {
-        MgtNum: generate_mgt_num, CorpNum: @invoice.client.corp_num,
+      invoicee = { # TAX-1 ⑪(Q55) — 관리번호는 정발급 공급자에만 넣는다(공급받는자에서 제외).
+        CorpNum: @invoice.client.corp_num,
         CorpName: sanitize_corp_name(@invoice.client.name),
         CEOName: @invoice.client.ceo_name.to_s, Addr: @invoice.client.corp_addr.to_s,
         ContactName: @invoice.client.contact_name.to_s, TEL: "", HP: "",

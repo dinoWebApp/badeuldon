@@ -148,6 +148,12 @@ class Invoice < ApplicationRecord
     user.corp_num.present? && client.corp_num == user.corp_num
   end
 
+  # TAX-1 ⑪(Q55) — 사업자번호 없음은 '비대상' 안내이고, 여기는 사업자번호는 있으나 바로빌
+  # 발급에 필수인 대표자명·주소가 비어 있는 경우다(결제 전 차단 — -11203 결제 뒤 실패 방지).
+  def tax_invoice_client_info_incomplete?
+    client.corp_num.present? && (client.ceo_name.blank? || client.corp_addr.blank?)
+  end
+
   # REM-7 — 청구 건 단위 발송 보류 여부(마킹은 PROMISE-7 입금 완료 회신 접수·U1 액션 경로)
   def reminders_suspended?
     reminders_suspended_at.present?

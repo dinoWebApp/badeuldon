@@ -15,6 +15,7 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:delta)
     @invoice = invoices(:delta_paid)                       # paid 청구 — 발행 대상
+    complete_client_tax_info!(@invoice.client)             # 발행 가능한 거래처 전제(TAX-1 ⑪)
     travel_to(Time.zone.parse("2026-10-12 09:00"))
   end
 
@@ -112,11 +113,30 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as @user
     make_ready!
     clients(:delta_main).update!(business_number: nil)
+    @invoice.client.reload
 
     post app_tax_invoices_path, params: { invoice_id: @invoice.id }
 
     assert_match(/개인 거래처는 비대상/, flash[:alert])
     assert_empty @user.orders.tax_invoices
+  end
+
+  # TAX-1 ⑪(Q55) — 거래처(공급받는자) 대표자명·주소 미입력은 결제 전 차단 핵심 지점이다.
+  test "TAX-1 ⑪: 거래처 대표자명·주소 미입력이면 new·create는 청구 상세로 되돌리고 주문을 만들지 않는다" do
+    sign_in_as @user
+    make_ready!
+
+    with_client_tax_info_incomplete(@invoice.client) do
+      get new_app_tax_invoice_path(invoice_id: @invoice.id)
+      assert_redirected_to app_invoice_path(@invoice)
+      assert_equal TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, flash[:alert]
+
+      assert_no_difference -> { @user.orders.tax_invoices.count } do
+        post app_tax_invoices_path, params: { invoice_id: @invoice.id }
+      end
+      assert_redirected_to app_invoice_path(@invoice)
+      assert_equal TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, flash[:alert]
+    end
   end
 
   test "가드: 이미 발행 요청된 청구는 안내로 차단된다 (1건 1발행 — TAX-1)" do
@@ -245,6 +265,7 @@ class App::TaxInvoicesControllerTest < ActionDispatch::IntegrationTest
     sign_in_as @user
     make_ready!
     clients(:delta_main).update!(business_number: nil)
+    @invoice.client.reload
 
     get app_invoice_path(@invoice)
 

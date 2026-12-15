@@ -16,6 +16,7 @@ class App::TaxInvoiceGateTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:delta)
     @invoice = invoices(:delta_paid)                       # paid 청구 — 패널·발행 대상
+    complete_client_tax_info!(@invoice.client)             # 발행 가능한 거래처 전제(TAX-1 ⑪)
     travel_to(Time.zone.parse("2026-10-12 09:00"))
   end
 
@@ -305,6 +306,7 @@ class App::TaxInvoiceGateTest < ActionDispatch::IntegrationTest
     sign_in_as @user
     make_ready!
     clients(:delta_main).update!(business_number: nil)
+    @invoice.client.reload
 
     get app_invoice_path(@invoice)                             # 켜짐 상태
 
@@ -323,6 +325,35 @@ class App::TaxInvoiceGateTest < ActionDispatch::IntegrationTest
     assert_match(new_app_tax_invoice_path(invoice_id: @invoice.id), response.body)
     assert_no_match(TaxInvoice::FEATURE_DISABLED_NOTICE, response.body)
     assert_no_match(/지원하지 않습니다/, response.body)
+  end
+
+  # ── TAX-1 ⑪(Q55) — pending 주문 결제 화면(⑤ TaxInvoiceGate#tax_invoice_payment_block_notice) ──
+  test "TAX-1 ⑪: pending 주문 결제 화면은 정보 미입력이면 결제 위젯 대신 안내를 보여준다" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order
+
+    with_client_tax_info_incomplete(@invoice.client) do
+      get app_tax_invoice_path(order)
+
+      assert_response :ok
+      assert_match(TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, response.body)
+      assert_select "button", text: "결제하기", count: 0
+      assert_no_match(/portone-payment/, response.body)
+    end
+  end
+
+  test "TAX-1 ⑪: 거래처에 대표자명·주소를 채우면 pending 주문 결제 화면에 위젯이 돌아온다" do
+    sign_in_as @user
+    make_ready!
+    order = create_tax_order
+
+    with_baro_bill_client(FakeBaroBillClient.new) do
+      get app_tax_invoice_path(order)
+    end
+
+    assert_response :ok
+    assert_no_match(TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, response.body)
   end
 
   private

@@ -9,6 +9,7 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
     @user = users(:delta)
     make_ready!(@user)
     @invoice = invoices(:delta_paid)                       # paid 청구(subtotal 100_000·tax 10_000)
+    complete_client_tax_info!(@invoice.client)             # 발행 가능한 거래처 전제(TAX-1 ⑪)
     @order = @user.orders.create!(product: :collection_pass, item_type: :tax_invoice,
                                   amount: TaxInvoice::ISSUE_FEE, pg_order_id: SecureRandom.uuid,
                                   status: :paid, metadata: { invoice_id: @invoice.id })
@@ -83,8 +84,62 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
     assert_no_match(/발행 설정을 먼저 완료/, error.message)
   end
 
+  # TAX-1 ⑪(Q55) — 거래처(공급받는자) 대표자명·주소 미입력은 결제 뒤 실패가 되지 않게
+  # 최종 방어선에서도 차단한다. 기록·바로빌 호출 없음.
+  test "가드(TAX-1 ⑪): 거래처 대표자명 누락은 GuardFailed다 — 기록·호출 없음" do
+    @invoice.client.update!(ceo_name: nil)
+
+    error = assert_raises(TaxInvoices::IssueService::GuardFailed) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: @client).call
+    end
+
+    assert_equal TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, error.message
+    assert_nil TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_empty @client.calls.values.flatten
+  end
+
+  test "가드(TAX-1 ⑪): 거래처 주소 누락도 GuardFailed다 — 기록·호출 없음" do
+    @invoice.client.update!(corp_addr: nil)
+
+    error = assert_raises(TaxInvoices::IssueService::GuardFailed) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: @client).call
+    end
+
+    assert_equal TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, error.message
+    assert_nil TaxInvoice.find_by(invoice_id: @invoice.id)
+    assert_empty @client.calls.values.flatten
+  end
+
+  # 판정 순서(브리핑 ③) — 거래처 사업자번호 없음 > 거래처 대표자명·주소 없음.
+  test "가드(TAX-1 ⑪): 거래처 사업자번호 없음 + 정보 미입력은 사업자번호 문구가 먼저다" do
+    @invoice.client.update!(business_number: nil, ceo_name: nil, corp_addr: nil)
+
+    error = assert_raises(TaxInvoices::IssueService::GuardFailed) do
+      TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: @client).call
+    end
+
+    assert_match(/개인 거래처는 비대상/, error.message)
+    assert_no_match(/거래처의 대표자명/, error.message)
+  end
+
+  # TAX-1 ⑪(Q55) — 정상 발행 요청 본문: 관리번호는 정발급 공급자에만 넣고, 공급받는자는
+  # 거래처 값을 그대로 실는다(바로빌 -11203 결제 뒤 실패 방지의 데이터 근거).
+  test "정상 발행 요청 본문 — InvoiceeParty에 MgtNum이 없고 거래처 값이 채워진다" do
+    TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: @client).call
+
+    payload = @client.calls[:regist_and_issue_tax_invoice].sole[:invoice]
+    assert_not payload[:InvoiceeParty].key?(:MgtNum)
+    assert_equal "TI#{@user.id}I#{@invoice.id}", payload[:InvoicerParty][:MgtNum]
+    client = @invoice.client
+    assert_equal client.corp_num, payload[:InvoiceeParty][:CorpNum]
+    assert_equal client.ceo_name, payload[:InvoiceeParty][:CEOName]
+    assert_equal client.corp_addr, payload[:InvoiceeParty][:Addr]
+    assert_equal client.contact_name, payload[:InvoiceeParty][:ContactName]
+  end
+
   test "가드: 거래처 사업자번호 없음(개인 거래처)은 GuardFailed다" do
     clients(:delta_main).update!(business_number: nil)
+    @invoice.client.reload
 
     error = assert_raises(TaxInvoices::IssueService::GuardFailed) do
       TaxInvoices::IssueService.new(invoice: @invoice, order: @order, client: @client).call

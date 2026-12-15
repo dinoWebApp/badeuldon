@@ -22,6 +22,7 @@ module TaxInvoiceGate
   def tax_invoice_payment_block_notice(invoice: nil)
     return TaxInvoice::FEATURE_DISABLED_NOTICE unless TaxInvoice.feature_enabled?
     return Current.user.tax_invoice_ineligibility_notice unless Current.user.tax_invoice_eligible?
+    return TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE if invoice&.tax_invoice_client_info_incomplete?
     return TaxInvoice::SELF_ISSUED_NOTICE if invoice&.tax_invoice_self_issued?
     return TaxInvoice::DEPOSIT_SHORTAGE_NOTICE if invoice && TaxInvoices::DepositGuard.new(user: invoice.user).blocked?
 

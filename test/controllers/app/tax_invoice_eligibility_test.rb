@@ -14,6 +14,7 @@ class App::TaxInvoiceEligibilityTest < ActionDispatch::IntegrationTest
   setup do
     @user = users(:delta)
     @invoice = invoices(:delta_paid)
+    complete_client_tax_info!(@invoice.client)   # 발행 가능한 거래처 전제(TAX-1 ⑪)
     travel_to(Time.zone.parse("2026-10-12 09:00"))
   end
 
@@ -52,6 +53,45 @@ class App::TaxInvoiceEligibilityTest < ActionDispatch::IntegrationTest
     end
 
     assert_match(/이제 전자세금계산서를 발행할 수 있습니다/, flash[:notice])
+  end
+
+  # ── TAX-1 ⑪(Q55) — 거래처 정보 미입력 패널 카드(① 지점)·기존 카드 우선순위 ──
+  test "TAX-1 ⑪: 패널은 거래처 정보 등록 필요 카드를 보여주고 발행 링크가 없다" do
+    sign_in_as @user
+    make_ready!
+
+    with_client_tax_info_incomplete(@invoice.client) do
+      get app_invoice_path(@invoice)
+
+      assert_match "거래처 정보 등록 필요", response.body
+      assert_match TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE, response.body
+      assert_match "거래처 정보 수정", response.body
+      assert_match(edit_app_client_path(@invoice.client), response.body)
+      assert_no_match(new_app_tax_invoice_path(invoice_id: @invoice.id), response.body)
+    end
+  end
+
+  # 판정 순서(브리핑 ①) — 거래처 사업자번호 없음·자기 발행의 기존 카드가 새 카드에 밀리지 않는다.
+  test "TAX-1 ⑪: 사업자번호 없음이 우선이고 정보 미입력 카드를 대신하지 않는다" do
+    sign_in_as @user
+    make_ready!
+    @invoice.client.update!(business_number: nil)              # 사업자번호·정보 모두 없는 상태
+
+    get app_invoice_path(@invoice)
+
+    assert_match(/사업자번호가 등록되어 있지 않습니다/, response.body)
+    assert_no_match "거래처 정보 등록 필요", response.body
+  end
+
+  test "TAX-1 ⑪: 자기 발행이 정보 미입력보다 뒤이고 정보가 채워지면 자기 발행 카드로 돌아온다" do
+    sign_in_as @user
+    make_ready!
+    @user.update!(corp_num: "8888888888")                      # 거래처 번호(8888888888)와 동일
+
+    get app_invoice_path(@invoice)
+
+    assert_match TaxInvoice::SELF_ISSUED_NOTICE, response.body
+    assert_no_match "거래처 정보 등록 필요", response.body
   end
 
   # ── TAX-3 경계 — 발행만 차단하고 나머지는 허용한다(Q25) ──
