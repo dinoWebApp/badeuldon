@@ -11,7 +11,7 @@
   - `app/controllers/app/referrals_controller.rb`·`app/views/app/referrals/`(삭제).
   - 청구 상세: `app/views/app/invoices/_referral_banner.html.erb`(삭제), `show.html.erb`의 렌더 2줄, `App::InvoicesController`의 `before_action :set_referral_banner`와 `set_referral_banner`(D+30 배너 판정)·주석.
   - 내용증명 배너(`_legal_banner.html.erb`): 제목 "내용증명·추심 안내" → "내용증명 안내", "전문 추심 상담 안내" 링크와 그 설명 문구 제거(내용증명 링크만 남김).
-  - 앱 메뉴(`app/helpers/app/base_helper.rb`): "추심 안내" 항목 제거(메뉴 12 → 11).
+  - 앱 메뉴(`app/helpers/app/base_helper.rb`): "추심 안내" 항목 제거(전체 메뉴 13 → 12, Free 잠금 링크 12 → 11 — 실행 뒤 실측으로 정정).
   - 테스트: `test/controllers/app/referrals_controller_test.rb` 삭제, `invoices_legal_referral_banner_test.rb`(배너는 내용증명만·D+30 경계 유지), `tax_invoice_gate_test.rb`(메뉴 순서 단언), `dashboards_controller_test.rb`(메뉴 수·주석) 수정, `/app/referrals` 404 회귀 1건 추가.
 - **남긴다**: 내용증명(LEGAL-1~2, 5,000원) 전부, "받을돈은 추심 서비스가 아닙니다" 포지셔닝·FAQ·뷰어 고지문(VIEW-5)·이용약관 문구(P5 규제 경계 고지 — 추심을 하지 않는다는 뜻이라 제거 대상이 아니다). 영업 추천 코드(`sales_referral_codes`·`referral_code`)는 다른 기능(F-SALES)이라 건드리지 않는다.
 - **문서**: `PRD.md` v0.62 — REF-1~4에 "2026-12-15 제거(Q56)" 표기, 위험 표 450행 갱신, §10에 Q56 행. `AGENTS.md` LEGAL 행(89줄 유지). 운영 로그.
