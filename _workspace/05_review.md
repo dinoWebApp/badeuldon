@@ -1,18 +1,14 @@
-# 05_review — 전자세금계산서 자기 발행 차단·결제 뒤 발행 실패 표시 (2026-12-11) · Phase 5 리뷰 기록
+# 05_review — 세금계산서 공급받는자 필수 정보 결제 전 차단·공급받는자 관리번호 제거 (2026-12-15) · Phase 5 리뷰 기록
 
-기준 커밋 `15b72a7` · 리뷰 프로필 reviewer-lite(읽기 전용) · 진입점 `git diff -- app`(9파일) + 1-hop(`Orders::FulfillTaxInvoiceService`·`TaxInvoices::PollStateJob`·`BaroBill::ClientService`·`Invoice`/`User`/`Client`·`new`/`show` 뷰) + PRD 253~254행·513행
+기준 커밋 `a92e611` · 리뷰 프로필 reviewer-lite(읽기 전용) · 진입점 `git diff -- app`(9파일, +44/−8) + 1-hop(`redirect_guard_message`·`Orders::FulfillTaxInvoiceService`·`show.html.erb` 결제 화면·`PollStateJob`·`CancelService`) + PRD 253행 ⑪·513행(Q50)·518행(Q55)
 
-## 판정: APPROVED (4줄 체크리스트)
+## 판정: CHANGES_REQUESTED → 2건 수정으로 해소 (BLOCKER·CRITICAL 0건, WARNING 2건)
 
-- **Rule ID 정합성**: TAX-1 ⑦ — 4지점(패널 `:self_issued`·`issue_guard_message`·`CreateOrderService#SelfRecipient`·`verify_guards!`)과 pending 주문 결제 화면(`tax_invoice_payment_block_notice(invoice:)`)이 모두 `SELF_ISSUED_NOTICE` 단일 문구로 막힌다. 우선순위 "거래처 사업자번호 없음 > 자기 발행 > ready"가 컨트롤러·게이트·서비스 3곳에서 일치하고 TAX-4 기존 우선순위도 보존됐다. 호출부 전수 검색으로 우회 경로 없음(발행 서비스 호출은 Fulfill 단일, 주문 생성은 create 액션 단일).
-- **엣지케이스·에러 처리**: TAX-2 — 기록 생성(with_lock 트랜잭션)이 휴폐업 조회·발행 요청보다 앞서고, 음수 코드·폐업(state 3)·조회 오류 → `mark_failed!`, `code == "SOAP"` → pending 유지 + `PollStateJob` 인큐. 성공·SOAP 경로 모두 폴링 인큐 1회(re-raise로 이중 인큐 없음), 예외 재발생으로 `[TAX-1] 발행 실패` 로그 유지, W-1 구조 불변. `tax_invoice_self_issued?`는 `user.corp_num.present?`로 설정 미완료를 오판하지 않고 정규화도 일치(User `\A\d{10}\z`·`Client#corp_num` 숫자). failed 기록은 기록 카드 분기가 paid_pending보다 우선해 재결제 버튼이 나오지 않는다. 잔여 경로는 create! 직후 프로세스 크래시(변경 전부터 있던 좁은 창).
-- **기존 타입·호출부 영향**: `tax_invoice_payment_block_notice`의 `invoice: nil` 기본값으로 기존 시그니처 호환(호출부 show 1곳). `nts_send_key_display`로 패널·주문 상세 2곳의 표기가 모델 단일 출처로 수렴. `SelfRecipient` rescue는 `IneligibleUser` 경로와 동일. 뷰는 `@변수`·상수만 사용, ERB 주석 안에 `<%` 없음, `self_issued` 패널 카드가 `client_missing`과 동일 클래스.
-- **판정: APPROVED**
+- **Rule ID 정합성**: TAX-1 ⑪(Q55) — 6지점(컨텍스트 `:client_info_incomplete`·패널 카드·`issue_guard_message`·`CreateOrderService#ClientInfoIncomplete`·`TaxInvoiceGate`·`verify_guards!`)이 모두 `Invoice#tax_invoice_client_info_incomplete?`·`TaxInvoice::CLIENT_INFO_INCOMPLETE_NOTICE` 단일 출처. 본문은 공급자 `MgtNum` 유지·공급받는자 제거. PRD ⑪·Q55·AGENTS.md TAX 행과 일치.
+- **엣지케이스·에러 처리**: 판정식은 `corp_num.present?` 전제로 사업자번호 없음과 안 겹치고 `Client` normalizes(strip)라 nil·공백 모두 `blank?`로 잡힌다. `name`·`contact_name`은 모델 presence 검증으로 항상 있어 제외가 맞다. `create`의 rescue → `redirect_guard_message`로 청구 상세 수렴. `verify_guards!`의 신규 가드도 `FulfillTaxInvoiceService`가 Q50 구조 그대로 GuardFailed로 처리한다. pending 주문 결제 화면은 요청마다 재판정이라 거래처 정보를 고치면 위젯이 돌아온다(Q50·Q53과 동등, 막다른 길 없음).
+- **기존 타입·호출부 영향**: `mgt_num`의 외부 의존은 전부 공급자 레코드(`tax_invoice.mgt_num` — 폴링·취소)라 공급받는자 `MgtNum` 제거의 영향이 없다. `TaxInvoiceGate`에 사업자번호 검사가 없는 것은 기존 구조(Q50·Q53 선례)이고 신규 판정식과 겹치지 않는다. 뷰 카드는 인접 카드와 class·이스케이프·링크 경로가 같고 ERB 주석 조기 종료 없음.
+- **지적 2건(WARNING — Phase 6에서 Developer-lite가 수정)**: ① `create_order_service.rb` — `SelfRecipient`가 `ClientInfoIncomplete`보다 앞에 있어 PRD ⑪ 우선순위와 달랐다 → 두 raise의 순서를 맞춤(자격 > 대표자명·주소 없음 > 자기 발행 > 예치금). ② `issue_service.rb` `verify_guards!` 머리 번호 주석이 코드(8단계)와 불일치 → 실제 순서로 갱신. 수정 뒤 rubocop 0위반·zeitwerk OK.
 
-## 비차단 지적 1건 → Phase 6 반영
-
-- WARNING — `TaxInvoice#nts_send_key_display`: `issued?`인데 키가 비면 이전 폴백 없이 빈 값이 렌더된다(스펙상 발생하지 않는 경우). → Developer-lite 후속으로 `return nts_send_key.presence || "-" if issued?` 반영.
-
-## Tester 권고(리뷰)
-
-SOAP 경로(pending 유지·폴링 인큐, 재시도 소진 뒤 failed)와 우선순위(`client_missing` 앞이 아닌 뒤의 `self_issued`) 단언을 추가할 것.
+## Tester 중점 제안(반영됨)
+- 복합 조건: 사업자번호 없음 + 정보 미입력(사업자번호 문구가 먼저)·정보 미입력 + 자기 발행(정보 미입력이 먼저)·pending 주문 보유 중 거래처 정보 수정 → 결제 위젯 복귀.
+- 대역: 공급받는자 대표자명·주소가 비면 거절하는 `FakeBaroBillClient`(-11203/-11204) + 공급받는자 `MgtNum` 없음 단언.

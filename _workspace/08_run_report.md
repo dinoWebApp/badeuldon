@@ -1,31 +1,25 @@
-# 08_run_report — 전자세금계산서 자기 발행 차단·결제 뒤 발행 실패 표시 (2026-12-11) 실행 보고
+# 08_run_report — 세금계산서 공급받는자 필수 정보 결제 전 차단·공급받는자 관리번호 제거 (2026-12-15) 실행 보고
 
 ## 결과 요약
-- **구현·리뷰·테스트 완료**(오케스트레이터 lite·Full 단일 태스크 직렬) — 기준 커밋 `15b72a7` → **커밋 `3f1b119`·`ab29bc4`·`321d07a`, 2026-12-11 10:48 운영 배포 완료**(아래 「운영 반영」).
-- 최종 `bin/ci`(2026-12-11 10:31): rubocop 501파일 0위반 · 젬 권고 DB 갱신·젬 감사 0 · importmap 감사 0 · Brakeman 경고 0 · **2,239 runs · 14,603 assertions · 0 failures · 0 errors** · 시드 통과. 시스템 테스트 **32 runs · 0 failures**.
+- **구현·리뷰·테스트·배포 완료**(오케스트레이터 Full·직렬·절약(lite)) — 기준 커밋 `a92e611` → **커밋 `b3dd4a9`, 2026-12-15 14:24 운영 배포 완료**(41.1초), 원격 CI 성공. 승인은 텍스트 "배포까지"(재승인 없음).
+- 최종 `bin/ci`(14:21): rubocop 504파일 0위반 · 젬 권고 0 · importmap 감사 0 · Brakeman 오류 0 · **2,292 runs · 14,868 assertions · 0 failures · 0 errors**. 시스템 테스트 **32 runs · 275 assertions · 0 failures**.
+- PRD v0.61 — TAX-1 ⑪·Q55. 스키마 변경 없음(`20261207030000` 불변).
 
 ## 단계별
-- Phase 0~1: 발행 경로 4지점 가드(`set_tax_invoice_context`·`issue_guard_message`·`CreateOrderService`·`IssueService#verify_guards!`)와 실패 경로(`FulfillTaxInvoiceService#issue_after_payment`가 예외를 로그만 남기고 흡수) 코드 대조 → `01_plan.md`.
-- Phase 2: PRD v0.57 — TAX-1 ⑦·TAX-2 결제 뒤 발행 실패 표시·Q50 신규, `AGENTS.md` TAX 행 → `02_prd_update.md`.
-- Phase 3 Developer-lite: 소스 9파일(모델 2·컨트롤러 3·서비스 2·뷰 2 — 96 insertions/19 deletions). rubocop 0건·zeitwerk OK. 기존 테스트 93 runs 중 기대가 바뀐 3건 실패(예상대로).
-- Phase 4: `bin/rubocop` 501파일 0건 · `bin/rails zeitwerk:check` OK.
-- Phase 5 Reviewer-lite: **APPROVED** — 4지점 단일 문구·우회 경로 없음·SOAP 인큐 1회·W-1 구조 불변. 비차단 WARNING 1건 → `05_review.md`.
-- Phase 6 Developer-lite 후속: `TaxInvoice#nts_send_key_display` — issued인데 승인번호가 빈 경우 "-".
-- Phase 7 Tester-lite: 기존 3건을 음수 코드·SOAP 6건으로 분리, 신규 시나리오(이슈 서비스 3·주문 생성 1·컨트롤러 6·모델 8·상수 1) → 대상 10파일 203 runs 0 failures · rubocop test/ 248파일 0건 · BUG 없음.
-- Phase 8: `bin/ci` 1회차 1실패·시스템 테스트 1회차 1실패 — 모두 이번 작업과 무관한 기존 테스트의 날짜·요일 폭탄(아래). Tester-lite가 테스트만 고쳐 재실행 통과.
+- Phase 0~1: 테스트베드 실측으로 찾은 결함 2건(거래처 대표자명·주소 미검증 → -11203 → 300원 결제 뒤 실패, 공급받는자 관리번호 중복)과 테스트 공백을 `01_plan.md`에 정리 — Full(직렬)·lite.
+- Phase 2: PRD v0.61(TAX-1 ⑪·Q55)·AGENTS.md TAX 행.
+- Phase 3(Developer-lite): 9파일 — 상수·판정식·가드 6지점·패널 카드·본문·거래처 입력 도움말. rubocop 0·zeitwerk OK. 기존 테스트 44건은 새 가드로 깨진 채 목록만 보고(고치지 않음).
+- Phase 4(오케스트레이터): 정적 점검 통과. 수정된 발급 본문을 테스트베드로 보내 **항목 검증 통과** — -24001(공급자 사업자번호와 아이디 불일치 — 점검용 임시 아이디가 테스트베드 미등록)에서 멈춤. **-26001까지 문자 그대로는 닿지 않았다.** 대조 요청(대표자명만 비움)은 -11203 → 항목 검증이 계정 확인보다 앞. 로컬 임시 자료는 삭제(원상태 확인).
+- Phase 5~6(Reviewer-lite): CHANGES_REQUESTED 2건(WARNING — `CreateOrderService` 검사 순서·`verify_guards!` 번호 주석) → Developer-lite 수정.
+- Phase 7(Tester-lite): 대역 거절 보강·새 테스트 16건·기존 44건 복구(`complete_client_tax_info!` 헬퍼 — 픽스처 수정 없음·단언 삭제 없음). `bin/rails test` 2,292 runs 0 failures. 앱 코드 변경 없음.
+- Phase 8: `bin/ci`·시스템 테스트 통과 → 민감값 스캔 없음 → 커밋 `b3dd4a9` push → 14:23 배포(발송 시간대 14:00~14:15 회피).
+- Phase 9: 운영 로그·AGENTS.md·메모리 갱신, progress 리셋.
 
-## 작업 범위 밖에서 고친 것(테스트만)
-1. `test/queries/admins/message_stats_query_test.rb` — setup이 `travel_to("2026-11-10 09:00")` 안에서 만든 발송 기록을 travel 밖(실제 오늘)에서 `30.days.ago.beginning_of_day` 창으로 조회해 **2026-12-11부터** 0건으로 실패(어제까지 통과 — 다음 푸시에서 원격 CI 빨강 예정이었다). 조회를 고정 시각 안으로 옮김.
-2. `test/system/viewer_refusal_test.rb:41` — travel 없이 「이번 주 내에 입금할게요」 라벨을 단언해 **금·토·일에만** 실패(Q48 — 라벨이 「다음 주까지 입금할게요」로 바뀐 뒤). 둘 다 허용하는 정규식 단언으로 교체.
+## 운영 반영(14:25 확인)
+- 컨테이너 `badeuldon-web-b3dd4a9…` · 솔리드 큐 프로세스 4 · 반복 작업 13 · 스키마 `20261207030000` 불변 · `/up`·`/` 200.
+- 컨테이너 안 소스 반영(상수·판정식·예외 클래스·뷰 2종·본문) · 새 패널 카드(제목·문구·수정 링크·발행 버튼 없음)와 인접 카드 2종 렌더 정상 · 거래처 입력 화면 렌더(도움말 2곳·두 입력란은 계속 선택) · 발급 본문 조립(공급받는자 `MgtNum` 없음·공급자 유지) — 모두 저장·전송 없는 읽기.
+- 로그 오류는 컨테이너 교체 중 `/up` 프록시 INFO 2줄뿐. 원격 CI 49470617424 success.
 
-## 운영 반영 전 확인할 것
-- 배포 전 커밋 필수(Kamal은 HEAD 클론 빌드). 스키마 변경 없음 — 배포 후 청구 상세(자기 발행 거래처) 패널과 세금계산서 주문 상세 화면이 정상 렌더되는지 1회 확인.
-- 운영에서 아직 자기 발행 시도·발행 실패 기록이 없어(`tax_invoices` 0건 — 첫 실발행 전) 과거 데이터 영향 없음.
-- 후속 결정: 실패 수수료 자동 환불 여부 · 실패 사유 컬럼·관리자 알림 · 거래처 폐업의 미리보기 단계 사전 조회(건당 10원).
-
-## 운영 반영(2026-12-11 10:46~10:54)
-- 사용자 요청("커밋 배포해주세요")으로 3커밋(기능 `3f1b119` → 테스트 `ab29bc4` → 문서 `321d07a`)을 main에 올리고 `bin/kamal deploy` — 종료 코드 0(133초), 운영 web·job 컨테이너 `321d07a`(이전 `15b72a7` 정지).
-- 운영 점검: `/`·`/session/new` 200, 가짜 뷰어 토큰 404 · 컨테이너 안 소스 일치(`SELF_ISSUED_NOTICE` 6파일·`tax_invoice_self_issued?`·`nts_send_key_display`) · 스키마 `20261207030000` 불변 · 반복 작업 13·프로세스(Dispatcher·Scheduler·Supervisor·Worker 각 1) · 세금계산서 스위치 on · `TaxInvoice` 0건 · 템플릿 지문 `115420293a02` 일치 · 원격 CI 48692881462 success.
-- 바뀐 뷰 2종을 운영 이미지에서 저장 없이 렌더(runner — `ApplicationController.render`에 저장하지 않은 주문·기록 전달): 청구 상세 패널 `self_issued`(안내 문구·「거래처 정보 수정」 링크)·`ready`·`client_missing`·`failed`(「발행 실패」·실패 안내·승인번호 "-"), 발행 주문 상세 `failed`·pending+자기 발행 차단(결제 위젯 없음)·paid+기록 없음 — 모두 정상.
-- 기존 것(이번 배포와 무관): 실패 잡 1건·미완료 잡 1건 — 2026-12-02 09:00 `Reminders::PrenoticeJob`의 솔라피 타임아웃(`Net::ReadTimeout`) 기록.
-- 러너 메모: `SolidQueue::Execution`은 테이블명이 없어(`table_name` nil) 그룹 집계가 실패한다 — 잡 상태는 `SolidQueue::Job`·`FailedExecution`·`ScheduledExecution`·`RecurringExecution`으로 읽는다.
+## 남은 것
+- 실제 발급 성공(3014·NTS 4·승인번호·파트너 예치금 121원 차감)은 공동인증서를 구한 뒤 운영 1건으로 확인(K-07-12~20) — 테스트베드에서도 인증서 없이는 불가(-26001).
+- 사용자 확인 사항 — 발행 성공 시 바로빌이 공급받는자(`client.email`)에게 안내 메일을 보낸다(이번 범위에서 바꾸지 않음).
