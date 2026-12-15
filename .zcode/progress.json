@@ -3,35 +3,35 @@
   "currentPhase": null,
   "pipelineType": null,
   "context": {
-    "lastCompleted": "2026-12-14 마감 감사 안내(paid_thanks) 보류 차단·마감 청구 보류 표시 결함 수정(PAY-4·PROMISE-7·REM-7·VIEW-7·PRD v0.58 Q51) — 커밋 346c692·11:04 운영 배포·운영 #48 검증 완료. 같은 날 앞서 청구서 품목 행 2줄 레이아웃(88d64a8·10:02), 웹·잡 통합(d0a0ce7·08:34), 바로빌 운영 키(2f4affa·08:30) 배포",
-    "nextPending": "런칭 전 사용자 몫 — ① 솔라피 충전(예치금 5,838원) ② 세금계산서 실제 1건 발행 확인(K-07-12~20) ③ 테스트 계정 U1-N 삭제(세금계산서 실측 후) · 14:10 예정 확인 자동화(오늘 09:30 주간 수금 요약, 내일 #39 final_d14) · 런칭 뒤 §7 13 문구 4건·§7 90·§7 92"
+    "lastCompleted": "2026-12-15 세금계산서(TAX-1 ⑧⑨·PRD v0.59 Q52·Q53) — 기존 바로빌 가입 회원사 계정 추가(AddUserToCorp)·예치금 부족 결제 전 차단(DepositGuard) + 바로빌 TEST_GUARD: 커밋 e4a8ae4·10:57 운영 배포·운영 확인(예치금 가드 ok — 잔액 11,000원·필요액 121원)·원격 CI 그린",
+    "nextPending": "런칭 전 사용자 몫 — ① 벨로루프 계정(user 11)에서 발행 설정을 다시 저장(AddUserToCorp가 그때 실행된다) → 인증서 등록 → 세금계산서 실제 1건 발행(K-07-12~20) ② 솔라피 충전(예치금 5,838원) ③ 테스트 계정 U1-N 삭제(세금계산서 실측 후) · 14:10 예정 확인 자동화(오늘 #39 final_d14) · 런칭 뒤 §7 13 문구 4건·§7 90·§7 92"
   },
   "phaseHistory": [
     {
       "phase": "awaiting_approval",
-      "note": "2026-12-14 플랜 보고 → '승인 — 계속 진행'(수정·검증·운영 배포 포함, 재승인 없음)",
-      "at": "2026-12-14T10:18:00+09:00"
+      "note": "2026-12-15 플랜 보고(_workspace/01_plan.md) → '승인 — 배포까지 진행'(재승인 없음)",
+      "at": "2026-12-15T10:24:00+09:00"
     },
     {
       "phase": "2",
-      "note": "PRD v0.58 — PAY-4 보류 예외 문언·Q51 신설, AGENTS.md PROMISE/PAY 행",
-      "at": "2026-12-14T10:20:00+09:00"
+      "note": "PRD v0.59 — TAX-1 ⑧⑨ 문언·Q52·Q53 신설, AGENTS.md TAX 행",
+      "at": "2026-12-15T10:27:00+09:00"
     },
     {
       "phase": "3-5",
-      "note": "Developer-lite(구현 3파일·테스트 4건) → Reviewer-lite APPROVED",
-      "at": "2026-12-14T10:58:00+09:00"
+      "note": "Developer-lite 구현 11파일 + 바로빌 TEST_GUARD(테스트 중 테스트베드 읽기 실호출 26회 사고 뒤 추가), Reviewer-lite CHANGES_REQUESTED 3건",
+      "at": "2026-12-15T10:43:00+09:00"
     },
     {
-      "phase": "7-8",
-      "note": "bin/ci 2,247 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 346c692 push·11:04 운영 배포·운영 #48 검증(배지 없음·paid_thanks 가드 통과)·원격 CI 그린",
-      "at": "2026-12-14T11:06:00+09:00"
+      "phase": "6-8",
+      "note": "리뷰 지적 3건 수정 → Tester-lite → bin/ci 2,277 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 e4a8ae4 push·10:57 운영 배포·운영 확인·원격 CI 그린",
+      "at": "2026-12-15T10:57:00+09:00"
     },
     {
       "phase": "9",
-      "note": "운영 로그·AGENTS.md·메모리 갱신, progress 리셋",
-      "at": "2026-12-14T11:08:00+09:00"
+      "note": "운영 로그·AGENTS.md·HARNESS_CONVENTION.md·Tester 프로필 가드 문구·메모리 갱신, progress 리셋",
+      "at": "2026-12-15T11:06:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-14T11:08:00+09:00"
+  "lastUpdated": "2026-12-15T11:06:00+09:00"
 }

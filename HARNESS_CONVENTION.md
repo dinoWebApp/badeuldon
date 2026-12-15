@@ -24,6 +24,6 @@
 | **규모별 파이프라인** | `Fast`(오타·문구·설정·테스트만): 승인 후 메인 직접 수정·검증(`_workspace/` 생략) · `Standard`(1~2파일 로직·버그): `01_plan.md` → Developer(변경분 단위 테스트 포함) → **Reviewer 필수** → Tester(통합/단위 부재 시 필수) · `Full`/병렬: Phase 0~9, 테스트 파일 작성 Tester 전담 |
 | **문서·컨텍스트 경량화** | `AGENTS.md`는 150~200줄 이내 인덱스로 유지하고 장문 이력·운영 노트는 `docs/OPERATIONS_LOG.md`로 분리. 모든 서브에이전트는 `PRD.md` 전문 읽기 금지(브리핑 절·행 범위만 부분 읽기) |
 | **Reviewer·Circuit Breaker** | Reviewer는 `git diff + 1-hop` 확인 후 `APPROVED` 시 4줄 체크리스트 / `CHANGES_REQUESTED` 시 지적 목록(`파일:라인`, `Rule ID`, 수정 근거) 반환. Developer 2회 연속 실패 `BLOCKED` → 1차 메인 직접 진단·재위임 → 난해·저추론 시 Reviewer 조언(최대 1회) → 사용자 에스컬레이션 |
-| **외부 API·테스트 가드** | 솔라피·메일·포트원 3종에 `TEST_GUARD` 내장(test 환경 실호출 차단) — 잡·결제 테스트는 `with_*_client` stub 필수. 전역 카운트 단언 금지, 픽스처 고정 미래 날짜 금지(`fixtures_no_future_date_test`) |
+| **외부 API·테스트 가드** | 솔라피·메일·포트원·바로빌 4종에 `TEST_GUARD` 내장(test 환경 실호출 차단) — 잡·결제·바로빌 테스트는 `with_*_client` stub 필수. 요청 경로에 외부 호출이 새로 생기는 변경은 가드·대역을 먼저. 전역 카운트 단언 금지, 픽스처 고정 미래 날짜 금지(`fixtures_no_future_date_test`) |
 | **병렬 안전 제약** | 소유권 화이트리스트, 자기 스코프 검증만, Developer 테스트 파일 작성 금지(7-P Tester 전담), **git 명령(`git show HEAD:`·`checkout`·`restore`·`stash`)으로 워크트리 쓰기·되돌림 금지**(Edit/Write만, 미커밋 배치 시 `tmp/backups/` tar 백업) |
 | **`effort` 실측 & 세션** | `effort` 실측은 최초 구성·모델 변경 직후 1회만 수행(이미 스폰된 유형의 프로필 변경은 새 세션부터 반영). Phase 9 완료 보고 마지막에 `.zcode/progress.json` 리셋 + **"다음 작업은 새 세션(⌘N)에서 시작하세요"** 고정 출력 |
