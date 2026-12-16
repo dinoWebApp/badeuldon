@@ -117,12 +117,47 @@ class BlogControllerTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
-  test "sitemap.xml은 published 게시글과 카테고리를 반영한다 (BLOG-2)" do
+  test "sitemap.xml은 정적 페이지 9개·글 있는 카테고리·published 게시글을 반영하고 정적 URL엔 lastmod가 없다 (BLOG-2·SURF-3)" do
     get sitemap_path
     assert_response :success
-    assert_match "urlset", response.body
-    assert_match blog_post_url(slug: "public-post"), response.body
-    assert_match "lastmod", response.body
+
+    static_urls = [ root_url, tools_url, reminder_generator_tool_url, tax_calculator_tool_url,
+                    invoice_template_tool_url, blog_url, terms_url, refund_url, privacy_url ]
+    static_urls.each do |url|
+      assert_includes response.body, "<loc>#{url}</loc></url>"
+    end
+
+    # setup의 발행 글은 기본 카테고리(scripts) — 해당 카테고리만 포함
+    assert_includes response.body, "<loc>#{blog_category_url('scripts')}</loc>"
+    %w[recovery docs tax stories].each do |key|
+      assert_not_includes response.body, "<loc>#{blog_category_url(key)}</loc>"
+    end
+
+    # 게시글은 lastmod 유지
+    assert_includes response.body, "<loc>#{blog_post_url(slug: 'public-post')}</loc><lastmod>"
+
+    # 글이 없는 카테고리(tax)에 초안만 있어도 카테고리 URL은 제외된다
+    BlogPost.create!(admin: @admin, title: "세금 초안", slug: "tax-draft", body_md: "내용", category: :tax)
+    get sitemap_path
+    assert_response :success
+    assert_not_includes response.body, "<loc>#{blog_category_url('tax')}</loc>"
+  end
+
+  test "글 상세 JSON-LD의 작성자·게시자가 랜딩 Organization @id를 가리키고 OG 이미지를 싣는다 (BLOG-2·SURF-3)" do
+    get blog_post_path(slug: @published.slug)
+    assert_response :success
+
+    scripts = css_select("head script[type='application/ld+json']")
+    assert_equal 1, scripts.size
+    data = JSON.parse(scripts.first.text)
+
+    og_image = css_select("head meta[property='og:image']").first["content"]
+    %w[author publisher].each do |role|
+      assert_equal "#{root_url}#organization", data[role]["@id"]
+      assert_equal root_url, data[role]["url"]
+      assert_equal "받을돈", data[role]["name"]
+    end
+    assert_equal og_image, data["image"]
   end
 
   private

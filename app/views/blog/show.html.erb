@@ -15,8 +15,9 @@
       "headline" => @post.title,
       "datePublished" => @post.display_published_at&.iso8601,
       "dateModified" => @post.updated_at.iso8601,
-      "author" => { "@type" => "Organization", "name" => "받을돈" },
-      "publisher" => { "@type" => "Organization", "name" => "받을돈" },
+      "author" => { "@type" => "Organization", "@id" => organization_id, "name" => SeoHelper::SITE_NAME, "url" => root_url },
+      "publisher" => { "@type" => "Organization", "@id" => organization_id, "name" => SeoHelper::SITE_NAME, "url" => root_url },
+      "image" => (url_for(@post.og_image) if @post.og_image.attached?),
       "mainEntityOfPage" => blog_post_url(slug: @post.slug),
       "description" => @post.meta_description.presence || @post.display_summary
     }.to_json) %>

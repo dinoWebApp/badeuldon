@@ -1,17 +1,18 @@
 <%# BLOG-3 — 블로그 목록(LP-11 허브의 공개 코어). 최신순·카테고리 필터·페이지네이션(12건).
     썸네일·제목·요약·발행일·카테고리 배지. 카테고리 필터 라벨은 BlogHelper(쿼리 없는 표현 함수).
-    LP-11 허브 레이어: 허브 헤더·5클러스터 카테고리 카드·무료 도구 3종·가입 CTA — 목록 위 보조 레이어. %>
+    LP-11 허브 레이어: 허브 헤더·5클러스터 카테고리 카드·무료 도구 3종·가입 CTA — 목록 위 보조 레이어.
+    머리 메타는 canonical에 OG·Twitter 카드를 더한 share_meta_tags(SURF-3 — SeoHelper). %>
 <% if @category.present? %>
   <% content_for :title, "#{category_label(@category)} — 받을돈 블로그" %>
   <% content_for :description, category_description(@category) %>
   <% content_for :head do %>
-    <link rel="canonical" href="<%= blog_category_url(@category) %>">
+    <%= share_meta_tags(url: blog_category_url(@category)) %>
   <% end %>
 <% else %>
   <% content_for :title, "프리랜서 수금 콘텐츠 — 받을돈 블로그" %>
   <% content_for :description, "독촉·수금 시나리오부터 미수금 대응, 청구서 양식과 프리랜서 세금까지 — 실무에 바로 쓰는 가이드." %>
   <% content_for :head do %>
-    <link rel="canonical" href="<%= blog_url %>">
+    <%= share_meta_tags(url: blog_url) %>
   <% end %>
 <% end %>
 <div class="max-w-5xl">

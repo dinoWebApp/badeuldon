@@ -4,6 +4,7 @@
     정적 마크업 — DB 쿼리·모델 호출 없음. 랜딩 동일 크롬(landing 레이아웃). %>
 <% content_for :title, "환불 정책 — 받을돈" %>
 <% content_for :description, "받을돈 환불 정책. 이용권·패스권의 환불 원칙, 전자상거래법 청약철회 예외, 환불 문의 방법을 안내합니다." %>
+<% content_for :head, share_meta_tags(url: refund_url) %>
 
 <section class="bg-cream">
   <div class="mx-auto max-w-3xl px-4 py-14 sm:px-6 sm:py-20">

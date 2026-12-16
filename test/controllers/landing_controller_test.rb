@@ -480,4 +480,35 @@ class LandingControllerTest < ActionDispatch::IntegrationTest
     assert_no_match(/회수율/, response.body)
     assert_no_match(/실패 없는/, response.body)
   end
+
+  test "랜딩 구조화 데이터는 Organization·WebSite를 한 @graph로 싣고 sameAs가 없다 (SURF-3)" do
+    get root_url
+    assert_response :success
+
+    scripts = css_select("head script[type='application/ld+json']")
+    assert_equal 1, scripts.size
+    data = JSON.parse(scripts.first.text)
+    assert_equal "https://schema.org", data["@context"]
+
+    graph = data["@graph"]
+    assert_equal 2, graph.size
+    organization = graph.first
+    website = graph.second
+
+    assert_equal "Organization", organization["@type"]
+    assert_equal "#{root_url}#organization", organization["@id"]
+    assert_equal "받을돈", organization["name"]
+    assert_equal "벨로루프", organization["legalName"]
+    assert_equal root_url, organization["url"]
+    assert_equal "#{root_url.sub(%r{/$}, "")}/icon.png", organization["logo"]
+    assert_not organization.key?("sameAs")
+
+    assert_equal "WebSite", website["@type"]
+    assert_equal "#{root_url}#website", website["@id"]
+    assert_equal "받을돈", website["name"]
+    assert_equal "받을돈 — 프리랜서 수금 자동화", website["alternateName"]
+    assert_equal root_url, website["url"]
+    assert_equal "ko-KR", website["inLanguage"]
+    assert_equal "#{root_url}#organization", website.dig("publisher", "@id")
+  end
 end
