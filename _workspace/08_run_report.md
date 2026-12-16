@@ -1,25 +1,23 @@
-# 08_run_report — 세금계산서 공급받는자 필수 정보 결제 전 차단·공급받는자 관리번호 제거 (2026-12-15) 실행 보고
+# 08_run_report — 표면 ① 검색 노출 3건 + 네이버 소유 확인 파일 (2026-12-16) 실행 보고
 
 ## 결과 요약
-- **구현·리뷰·테스트·배포 완료**(오케스트레이터 Full·직렬·절약(lite)) — 기준 커밋 `a92e611` → **커밋 `b3dd4a9`, 2026-12-15 14:24 운영 배포 완료**(41.1초), 원격 CI 성공. 승인은 텍스트 "배포까지"(재승인 없음).
-- 최종 `bin/ci`(14:21): rubocop 504파일 0위반 · 젬 권고 0 · importmap 감사 0 · Brakeman 오류 0 · **2,292 runs · 14,868 assertions · 0 failures · 0 errors**. 시스템 테스트 **32 runs · 275 assertions · 0 failures**.
-- PRD v0.61 — TAX-1 ⑪·Q55. 스키마 변경 없음(`20261207030000` 불변).
+- 오케스트레이터 Full·직렬·절약(lite). 승인은 `AskUserQuestion` — "승인 — 배포까지 진행" + 마케팅 문서 3개는 커밋에서 제외(재승인 없음).
+- 구현(Developer-lite 8파일) → Reviewer-lite **APPROVED(지적 0건, Phase 6 생략)** → Tester-lite(테스트 3파일) → 메인이 `landing_controller_test.rb`의 의도치 않은 줄바꿈 삭제 1곳을 복원.
+- 최종 `bin/ci`(2026-12-16 10:54~10:55): rubocop 503파일 0위반 · 젬 권고 0 · importmap 감사 0 · Brakeman 경고 0 · **2,294 runs · 15,021 assertions · 0 failures · 0 errors**. 시스템 테스트 **32 runs · 272 assertions · 0 failures**.
+- 라우트·마이그레이션·부트 영향 변경 없음 — 바뀐 뷰는 통합 테스트가 전부 렌더했다(랜딩·도구 4화면·블로그 허브·카테고리·법적 페이지 3종·글 상세·사이트맵).
 
-## 단계별
-- Phase 0~1: 테스트베드 실측으로 찾은 결함 2건(거래처 대표자명·주소 미검증 → -11203 → 300원 결제 뒤 실패, 공급받는자 관리번호 중복)과 테스트 공백을 `01_plan.md`에 정리 — Full(직렬)·lite.
-- Phase 2: PRD v0.61(TAX-1 ⑪·Q55)·AGENTS.md TAX 행.
-- Phase 3(Developer-lite): 9파일 — 상수·판정식·가드 6지점·패널 카드·본문·거래처 입력 도움말. rubocop 0·zeitwerk OK. 기존 테스트 44건은 새 가드로 깨진 채 목록만 보고(고치지 않음).
-- Phase 4(오케스트레이터): 정적 점검 통과. 수정된 발급 본문을 테스트베드로 보내 **항목 검증 통과** — -24001(공급자 사업자번호와 아이디 불일치 — 점검용 임시 아이디가 테스트베드 미등록)에서 멈춤. **-26001까지 문자 그대로는 닿지 않았다.** 대조 요청(대표자명만 비움)은 -11203 → 항목 검증이 계정 확인보다 앞. 로컬 임시 자료는 삭제(원상태 확인).
-- Phase 5~6(Reviewer-lite): CHANGES_REQUESTED 2건(WARNING — `CreateOrderService` 검사 순서·`verify_guards!` 번호 주석) → Developer-lite 수정.
-- Phase 7(Tester-lite): 대역 거절 보강·새 테스트 16건·기존 44건 복구(`complete_client_tax_info!` 헬퍼 — 픽스처 수정 없음·단언 삭제 없음). `bin/rails test` 2,292 runs 0 failures. 앱 코드 변경 없음.
-- Phase 8: `bin/ci`·시스템 테스트 통과 → 민감값 스캔 없음 → 커밋 `b3dd4a9` push → 14:23 배포(발송 시간대 14:00~14:15 회피).
-- Phase 9: 운영 로그·AGENTS.md·메모리 갱신, progress 리셋.
+## 산출 테스트(6건 추가·교체)
+- `test/controllers/blog_controller_test.rb` — 사이트맵 정적 9개(lastmod 없음)·글 있는 카테고리만·초안만 있는 카테고리 제외·글은 lastmod 유지 / 글 상세 JSON-LD의 author·publisher `@id`·`url`·`name`·`image`.
+- `test/integration/head_single_render_test.rb` — 랜딩 OG 7종·twitter:card·canonical·JSON-LD 각 1개와 제목·설명 일치 / 공개 9페이지 OG·canonical 각 1개 / 인증 화면·`/app`엔 OG·canonical 없음 / 글 상세 `og:site_name`·`og:locale` 1개.
+- `test/controllers/landing_controller_test.rb` — 랜딩 `@graph` Organization·WebSite 필드·`sameAs` 없음·publisher `@id`.
 
-## 운영 반영(14:25 확인)
-- 컨테이너 `badeuldon-web-b3dd4a9…` · 솔리드 큐 프로세스 4 · 반복 작업 13 · 스키마 `20261207030000` 불변 · `/up`·`/` 200.
-- 컨테이너 안 소스 반영(상수·판정식·예외 클래스·뷰 2종·본문) · 새 패널 카드(제목·문구·수정 링크·발행 버튼 없음)와 인접 카드 2종 렌더 정상 · 거래처 입력 화면 렌더(도움말 2곳·두 입력란은 계속 선택) · 발급 본문 조립(공급받는자 `MgtNum` 없음·공급자 유지) — 모두 저장·전송 없는 읽기.
-- 로그 오류는 컨테이너 교체 중 `/up` 프록시 INFO 2줄뿐. 원격 CI 49470617424 success.
-
-## 남은 것
-- 실제 발급 성공(3014·NTS 4·승인번호·파트너 예치금 121원 차감)은 공동인증서를 구한 뒤 운영 1건으로 확인(K-07-12~20) — 테스트베드에서도 인증서 없이는 불가(-26001).
-- 사용자 확인 사항 — 발행 성공 시 바로빌이 공급받는자(`client.email`)에게 안내 메일을 보낸다(이번 범위에서 바꾸지 않음).
+## 특기
+- 기본 미리보기 이미지 `public/og-default.png`는 아직 없음 → `og:image`는 `/icon.png?v=1`, `twitter:card`는 `summary`. 파일을 넣으면 자동으로 그 파일·`summary_large_image`로 바뀐다(이미지를 바꿀 때 `SeoHelper::IMAGE_VERSION`을 올린다).
+- `sameAs`(유튜브·인스타그램·네이버 블로그)는 채널 주소가 정해지면 `landing/index.html.erb`의 JSON-LD에 추가한다.
+## 배포·배포 뒤 확인(2026-12-16 10:57~11:05)
+- 커밋 `0ec36f5`(코드·테스트·PRD 14파일)·`eb01f4e`(네이버 소유 확인 파일) push → `bin/kamal deploy` exit 0, 251.7초, 11:01 종료. 새 컨테이너 `badeuldon-web-eb01f4e…`.
+- 공개 응답 — 사이트맵 `<loc>` 9개(정적 lastmod 0) · 랜딩 OG 7·canonical 1·JSON-LD 1·twitter:card `summary`(`og:image` `/icon.png?v=1`) · 도구 4화면·블로그·법적 3페이지 OG 7·canonical 1 · `/session/new`·`/registration/new`·`/app` OG·canonical 0 · 네이버 파일 `HTTP/2 200`(text/html, 본문 일치) · `/up`·`/`·`/sitemap.xml`·`/icon.png` 200.
+- 서버 — 컨테이너 안 소스 대조 일치(`seo_helper.rb`·랜딩·사이트맵·글 상세·naver 파일), 프로세스 5 ruby·1 thruster, 스키마 불변 `20261207030000`, 발행 글 0편, 반복 작업 13, 큐 대기 0(미완료 1건은 12-02 09:00의 옛 기록), Solid Queue Dispatcher·Scheduler·Supervisor·Worker 각 1.
+- 로그 오류 키워드 4줄 — 기동 중 `/up` 프록시 실패 2줄(INFO)·메인 검증이 없는 경로(`/login`)를 요청해 만든 RoutingError 2줄. 실제 오류 아님.
+- 원격 CI 49697248831 success(머리 커밋 `eb01f4e`).
+- 마케팅 문서 3개(`docs/MARKETING_TEAM_PROMPT.md`·`docs/marketing/*`)는 사용자 선택으로 커밋하지 않았다.

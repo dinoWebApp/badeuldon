@@ -3,10 +3,40 @@
   "currentPhase": null,
   "pipelineType": null,
   "context": {
-    "lastCompleted": "2026-12-15 전문 추심 상담 소개 제거(REF-1~4·PRD v0.62 Q56) — 커밋 525691a·16:11 운영 배포·운영 확인·원격 CI 그린. 같은 날 세금계산서 공급받는자 필수 정보 결제 전 차단(TAX-1 ⑪·Q55, b3dd4a9·14:24), 런칭 테스트 예정 확인 자동화 5회 종료(집계 통과 362·실패 4·보류 25·미실시 0 — S-2·S-4는 솔라피 충전으로, 정리-4는 카카오톡 채널 차단 없음 확인으로, 정리-1·3·7·N-03-4는 테스트 계정 U1-N 삭제로 통과 처리 — 2026-12-15 16:40, 감사 로그 #75; 같은 날 실행자 판정 '런칭 가능'). 같은 날 16:55 빈 테스트 회원 1·2·5·8·9 삭제(감사 로그 #76~#80 — 남은 회원은 벨로루프 하나, 관리자 owner·테스트 staff#3), 17:05 런칭 테스트 §7 13 화면 문구 4건 Fast 수정 → 2026-12-16 07:47 운영 배포 완료(코드 290dc07·기록 464f7cd, 원격 CI success)",
-    "nextPending": "사용자 결정 — 세금계산서 기능을 켠 채로 런칭(실제 발급 성공 경로는 미검증): 첫 실발행이 생기면 운영 MessageLog·TaxInvoice·바로빌 상태로 발급 성공 응답 → 상태 조회 → 승인번호 표시 → 회원 알림 구간을 확인하고, 실패하면 관리자 콘솔 환불(PLAN-9) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존 — 테스트 staff#3은 유지 중)·§7 90·§7 92"
+    "lastCompleted": "2026-12-16 표면 ① 검색 노출 3건(사이트맵 정적 9개·SeoHelper#share_meta_tags OG·canonical·랜딩·Article JSON-LD — 마케팅 팀 화면 수정 제안서, SURF-3·BLOG-2) + 네이버 서치어드바이저 소유 확인 파일 — 커밋 0ec36f5·eb01f4e, 11:01 운영 배포 완료(Kamal 251.7초), 운영 확인(사이트맵 9·랜딩 OG 7·JSON-LD 1·네이버 파일 200·스키마 불변), 원격 CI 49697248831 success, bin/ci 2,294 runs 0 failures·시스템 테스트 32 runs 0 failures",
+    "nextPending": "사람 몫(검색 노출) — public/og-default.png 1200×630 제작(넣고 배포하면 og:image·summary_large_image로 자동 전환, 교체 때 SeoHelper::IMAGE_VERSION 올림) · 채널 주소 3개(유튜브·인스타그램·네이버 블로그)가 정해지면 랜딩 JSON-LD에 sameAs 추가 · 메신저별 미리보기 실제 확인 · 검색 도구 사이트맵 제출(운영자 진행 중) · 마케팅 문서 3개(docs/MARKETING_TEAM_PROMPT.md·docs/marketing/)는 2026-12-16 기준 미커밋 · 사용자 결정 — 세금계산서 기능을 켠 채로 런칭(실제 발급 성공 경로는 미검증): 첫 실발행이 생기면 운영 MessageLog·TaxInvoice·바로빌 상태로 발급 성공 응답 → 상태 조회 → 승인번호 표시 → 회원 알림 구간을 확인하고, 실패하면 관리자 콘솔 환불(PLAN-9) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존 — 테스트 staff#3은 유지 중)·§7 90·§7 92"
   },
   "phaseHistory": [
+    {
+      "phase": "9",
+      "note": "bin/ci 2,294 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 0ec36f5(코드·테스트·PRD)·eb01f4e(네이버 파일) push → 10:57~11:01 Kamal 배포(251.7초)·운영 확인(사이트맵 9·랜딩 OG 7·canonical 1·JSON-LD 1·공개 8페이지 OG 7·noindex 화면 0·네이버 파일 200·컨테이너 소스 대조·스키마 불변·반복 작업 13·큐 대기 0) → 원격 CI success → 운영 로그·AGENTS.md 갱신, progress 리셋",
+      "at": "2026-12-16T11:12:00+09:00"
+    },
+    {
+      "phase": "7",
+      "note": "Tester-lite — 테스트 3파일(사이트맵 교체·Article JSON-LD 신규·머리 태그 단일 출력 3건·noindex 미출력·랜딩 @graph) 작성, 지정 6파일 78 runs 0 failures·rubocop 0. 메인이 landing_controller_test의 의도치 않은 줄바꿈 삭제 1곳을 원래대로 복원 → Phase 8 bin/ci + 시스템 테스트 실행 중",
+      "at": "2026-12-16T11:32:00+09:00"
+    },
+    {
+      "phase": "5",
+      "note": "Reviewer-lite APPROVED(지적 0건 — Phase 6 생략) → Tester-lite 위임(사이트맵·머리 태그 단일 출력·noindex 표면 미출력·랜딩·Article JSON-LD)",
+      "at": "2026-12-16T11:18:00+09:00"
+    },
+    {
+      "phase": "4",
+      "note": "Developer-lite 완료(구현 8파일, 기존 관련 테스트 73 runs 0 failures) → 메인 변경분 대조(설계 일치) → Phase 4 rubocop 503 files 0 offenses·zeitwerk 통과·brakeman 경고 0",
+      "at": "2026-12-16T11:12:00+09:00"
+    },
+    {
+      "phase": "3",
+      "note": "승인('승인 — 배포까지 진행' + 마케팅 문서 커밋 제외) → Phase 2 PRD 330·370행 구현 보강 → Developer-lite 위임(구현 8파일, 테스트 파일 수정 없음)",
+      "at": "2026-12-16T11:05:00+09:00"
+    },
+    {
+      "phase": "awaiting_approval",
+      "note": "마케팅 팀 → 개발팀 세션 전달(절약 모드) — _workspace/01_plan.md 플랜 보고 후 AskUserQuestion(승인 범위·마케팅 문서 커밋 여부). 구현 8파일+라 Full·lite, 신규 Rule ID 없음, 제안서 조각은 test env 실행으로 검증",
+      "at": "2026-12-16T10:55:00+09:00"
+    },
     {
       "phase": "8",
       "note": "2026-12-16 사용자 요청 '배포해주세요' — 재검증 bin/ci 2,289 runs 0 failures·시스템 32 runs 0 failures → 커밋 290dc07(코드·테스트)·464f7cd(기록) push → 07:47 Kamal 배포(68초)·운영 확인(컨테이너 소스 대조·오류 로그 0·스키마 불변)·원격 CI success",
@@ -58,5 +88,5 @@
       "at": "2026-12-15T16:16:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-16T07:55:00+09:00"
+  "lastUpdated": "2026-12-16T11:12:00+09:00"
 }
