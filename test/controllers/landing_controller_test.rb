@@ -101,7 +101,8 @@ class LandingControllerTest < ActionDispatch::IntegrationTest
     assert_select "meta[name=description]" do |metas|
       assert_equal 1, metas.size
       # 레이아웃 기본값이 아닌 랜딩 전용 description(content_for 전달 확인)
-      assert_match(/수금 루프/, metas.first["content"])
+      assert_match(/프리랜서 수금을 자동화합니다/, metas.first["content"])
+      assert_no_match(/3분 만에 시작/, metas.first["content"])
       # 리뷰 제안 — description 선두 문장도 신규 헤드라인(Q6)으로 일관 갱신 확인
       assert_match(/\A독촉하기 어려울 때, 받을돈이 대신합니다\./, metas.first["content"])
     end

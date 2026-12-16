@@ -17,9 +17,11 @@
       "dateModified" => @post.updated_at.iso8601,
       "author" => { "@type" => "Organization", "@id" => organization_id, "name" => SeoHelper::SITE_NAME, "url" => root_url },
       "publisher" => { "@type" => "Organization", "@id" => organization_id, "name" => SeoHelper::SITE_NAME, "url" => root_url },
-      "image" => (url_for(@post.og_image) if @post.og_image.attached?),
+      "image" => (rails_blob_url(@post.og_image) if @post.og_image.attached?),
       "mainEntityOfPage" => blog_post_url(slug: @post.slug),
-      "description" => @post.meta_description.presence || @post.display_summary
+      "description" => @post.meta_description.presence || @post.display_summary,
+      "articleSection" => category_label(@post.category),
+      "keywords" => @post.tags.to_s.split(",").map(&:strip).reject(&:blank?).join(", ")
     }.to_json) %>
   </script>
 <% end %>

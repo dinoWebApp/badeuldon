@@ -71,7 +71,7 @@ class Admin::BlogPostsControllerTest < ActionDispatch::IntegrationTest
 
     patch publish_admin_blog_post_path(post_record)
     assert_response :see_other
-    assert_equal "draft", post_record.reload.status # 썸네일·OG·메타 부족 — 거부
+    assert_equal "draft", post_record.reload.status # 썸네일·OG 부족 — 거부(메타는 자동 채움)
 
     post_record.thumbnail.attach(io: StringIO.new("x"), filename: "t.png", content_type: "image/png")
     post_record.og_image.attach(io: StringIO.new("x"), filename: "o.png", content_type: "image/png")
@@ -120,6 +120,7 @@ class Admin::BlogPostsControllerTest < ActionDispatch::IntegrationTest
     get new_admin_blog_post_path
     assert_response :success
     assert_match %r{enctype="multipart/form-data"}, response.body
+    assert_select "label[for=blog_post_meta_title]", text: /비워 두면 제목·본문 요약으로 자동 채움/
 
     post_record = BlogPost.create!(admin: @admin, title: "트리거 글", slug: "trigger-1", body_md: "내용")
     get edit_admin_blog_post_path(post_record)
@@ -159,6 +160,19 @@ class Admin::BlogPostsControllerTest < ActionDispatch::IntegrationTest
     record = post_record.reload
     assert_equal "draft", record.status
     assert_nil record.publish_at
+  end
+
+  test "메타 두 칸이 비어도 발행된다 — 자동 채움 (BLOG-5·Q58)" do
+    admin_login(@admin)
+    record = BlogPost.create!(admin: @admin, title: "메타 자동 글", slug: "meta-auto-1", body_md: "내용")
+    attach_publish_assets(record)
+
+    patch publish_admin_blog_post_path(record)
+    assert_response :see_other
+    record.reload
+    assert_equal "published", record.status
+    assert_equal record.title, record.meta_title
+    assert record.meta_description.present?
   end
 
   test "publish는 내부 링크 부재 시 경고를 덧붙이고 있으면 없다 (C-4·BLOG-6)" do

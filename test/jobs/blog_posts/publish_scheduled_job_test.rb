@@ -62,5 +62,20 @@ module BlogPosts
       assert post.reload.published?
       assert_equal first_published_at, post.reload.published_at
     end
+
+    test "메타 두 칸이 빈 예약 글도 발행 때 채워진다 (Q58)" do
+      post = BlogPost.create!(@valid_attrs.except(:meta_title, :meta_description)
+                                         .merge(slug: "scheduled-meta-blank", publish_at: 1.hour.ago,
+                                                status: :scheduled, meta_title: nil, meta_description: nil))
+      post.thumbnail.attach(io: StringIO.new("x"), filename: "t.png", content_type: "image/png")
+      post.og_image.attach(io: StringIO.new("x"), filename: "o.png", content_type: "image/png")
+      post.update_columns(meta_title: nil, meta_description: nil)
+
+      BlogPosts::PublishScheduledJob.perform_now
+      post.reload
+      assert post.published?
+      assert_equal post.title, post.meta_title
+      assert post.meta_description.present?
+    end
   end
 end

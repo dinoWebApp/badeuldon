@@ -160,6 +160,30 @@ class BlogControllerTest < ActionDispatch::IntegrationTest
       assert_equal "받을돈", data[role]["name"]
     end
     assert_equal og_image, data["image"]
+    assert_match %r{\Ahttps?://}, og_image
+    assert_match %r{/rails/active_storage/blobs/redirect/}, og_image
+    assert_equal BlogHelper::CATEGORY_LABELS.fetch(@published.category), data["articleSection"]
+    assert_equal "", data["keywords"]
+  end
+
+  test "글 상세 메타 태그 — 트위터 카드·발행일·키워드 (BLOG-2·Q58)" do
+    @published.update!(tags: "독촉, 청구서 ,미수금")
+
+    get blog_post_path(slug: @published.slug)
+    assert_response :success
+
+    assert_select "head meta[name='twitter:card'][content='summary_large_image']", count: 1
+    og_image = css_select("head meta[property='og:image']").first["content"]
+    assert_equal og_image, css_select("head meta[name='twitter:image']").first["content"]
+    assert_select "head meta[property='article:published_time'][content='#{@published.display_published_at.iso8601}']",
+                  count: 1
+    assert_select "head meta[property='article:modified_time'][content='#{@published.updated_at.iso8601}']", count: 1
+
+    scripts = css_select("head script[type='application/ld+json']")
+    data = JSON.parse(scripts.first.text)
+    assert_equal "독촉, 청구서, 미수금", data["keywords"]
+    assert_equal BlogHelper::CATEGORY_LABELS.fetch(@published.category), data["articleSection"]
+    assert_equal og_image, data["image"]
   end
 
   private

@@ -1,4 +1,4 @@
-<%# BLOG-2 — 상세 메타: OG 태그·canonical(JSON-LD는 아래 별도 스크립트). head의 yield :head로 출력. %>
+<%# BLOG-2 — 상세 메타: OG 태그·canonical(JSON-LD는 아래 별도 스크립트). head의 yield :head로 출력. 트위터 카드·발행일 태그 포함(Q58). %>
 <link rel="canonical" href="<%= blog_post_url(slug: @post.slug) %>">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="<%= SeoHelper::SITE_NAME %>">
@@ -7,5 +7,12 @@
 <meta property="og:description" content="<%= @post.meta_description.presence || @post.display_summary %>">
 <meta property="og:url" content="<%= blog_post_url(slug: @post.slug) %>">
 <% if @post.og_image.attached? %>
-  <meta property="og:image" content="<%= url_for(@post.og_image) %>">
+  <meta property="og:image" content="<%= rails_blob_url(@post.og_image) %>">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="<%= rails_blob_url(@post.og_image) %>">
+<% end %>
+<%# Q58 — 발행일 태그(일부 메신저가 발행일 표시에 쓴다) %>
+<% if @post.display_published_at %>
+  <meta property="article:published_time" content="<%= @post.display_published_at.iso8601 %>">
+  <meta property="article:modified_time" content="<%= @post.updated_at.iso8601 %>">
 <% end %>

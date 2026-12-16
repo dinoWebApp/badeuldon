@@ -27,6 +27,8 @@ class BlogPost < ApplicationRecord
                    format: { with: SLUG_FORMAT, message: "는 소문자 영숫자와 하이픈(-)만 사용할 수 있습니다" }
   validates :meta_title, :meta_description, length: { maximum: 255 }
 
+  # Q58 — 메타 제목·설명을 비워 두면 제목·본문 요약으로 채운다. 직접 쓴 값은 건드리지 않는다.
+  before_validation :fill_meta_defaults
   # 본문 변경 시마다 kramdown+sanitize 재렌더(BLOG-5 — 렌더 결과 DB 저장·요청 시 재렌더 금지)
   before_save :render_body
   # BLOG-1 — 슬러그 변경 시 이전 경로를 301 리다이렉트 테이블에 기록(공개 URL 영속성).
@@ -60,10 +62,11 @@ class BlogPost < ApplicationRecord
 
   scope :with_category, ->(key) { where(category: key) if key.in?(categories.keys) }
 
-  # 발행 가능 여부 검증 — AS 첨부·메타 2종 포함(BLOG-5 필수 필드). errors 채우고 true/false.
+  # 발행 가능 여부 검증 — AS 첨부 포함. 메타 2종은 비워 두면 자동 채움(Q58). errors 채우고 true/false.
   # 상태 전이 자체는 publish!가 담당한다.
   def publishable?
     errors.clear
+    fill_meta_defaults   # Q58 — 저장 전 단계에서도 빈 칸은 자동 값으로 판정한다
     errors.add(:title, :blank) if title.blank?
     errors.add(:slug, :blank) if slug.blank?
     errors.add(:body_md, :blank) if body_md.blank?
@@ -128,5 +131,10 @@ class BlogPost < ApplicationRecord
     result = BlogPosts::RenderService.call(body_md.to_s)
     self.body_html = result.html
     @toc = result.toc
+  end
+
+  def fill_meta_defaults
+    self.meta_title = title if meta_title.blank? && title.present?
+    self.meta_description = display_summary.to_s.truncate(100, separator: " ") if meta_description.blank? && body_md.present?
   end
 end

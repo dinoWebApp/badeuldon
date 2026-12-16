@@ -33,6 +33,11 @@ class HeadSingleRenderTest < ActionDispatch::IntegrationTest
     assert_select "head meta[property='og:site_name']", count: 1
     assert_select "head meta[property='og:locale']", count: 1
     assert_select "head script[type='application/ld+json']", count: 1
+    %w[og:image article:published_time article:modified_time].each do |property|
+      assert_select "head meta[property='#{property}']", count: 1
+    end
+    assert_select "head meta[name='twitter:card']", count: 1
+    assert_select "head meta[name='twitter:image']", count: 1
   end
 
   test "블로그 허브·카테고리 페이지의 title·description·canonical은 각각 정확히 1개다" do
@@ -83,6 +88,8 @@ class HeadSingleRenderTest < ActionDispatch::IntegrationTest
     assert_select "head meta[property='og:image']" do |metas|
       assert_match %r{\A.+/(og-default|icon)\.png\?v=\d+\z}, metas.first["content"]
     end
+    assert_select "head meta[property='og:image'][content='#{root_url}og-default.png?v=1']", count: 1
+    assert_select "head meta[name='twitter:card'][content='summary_large_image']", count: 1
 
     assert_select "head meta[name='robots']", count: 0
     assert_select "head script[type='application/ld+json']", count: 1
@@ -107,7 +114,7 @@ class HeadSingleRenderTest < ActionDispatch::IntegrationTest
       assert_select "head meta[property='og:url']", count: 1
       assert_select "head meta[property='og:type']", count: 1
       assert_select "head meta[property='og:image']", count: 1
-      assert_select "head meta[name='twitter:card']", count: 1
+      assert_select "head meta[name='twitter:card'][content='summary_large_image']", count: 1
       assert_select "head link[rel='canonical']", count: 1
 
       # og:title은 페이지 title과, og:url은 canonical href와 같다

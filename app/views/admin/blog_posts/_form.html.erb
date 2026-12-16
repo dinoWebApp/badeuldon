@@ -49,11 +49,11 @@
 
     <div class="flex gap-4">
       <div class="flex-1">
-        <label class="block text-xs text-stone-500 mb-1" for="blog_post_meta_title">메타 제목(발행 시 필수)</label>
+        <label class="block text-xs text-stone-500 mb-1" for="blog_post_meta_title">메타 제목(비워 두면 제목·본문 요약으로 자동 채움)</label>
         <%= f.text_field :meta_title, class: "w-full border border-stone-300 rounded px-3 py-2 text-sm" %>
       </div>
       <div class="flex-1">
-        <label class="block text-xs text-stone-500 mb-1" for="blog_post_meta_description">메타 설명(발행 시 필수)</label>
+        <label class="block text-xs text-stone-500 mb-1" for="blog_post_meta_description">메타 설명(비워 두면 제목·본문 요약으로 자동 채움)</label>
         <%= f.text_field :meta_description, class: "w-full border border-stone-300 rounded px-3 py-2 text-sm" %>
       </div>
     </div>

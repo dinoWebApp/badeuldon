@@ -55,15 +55,44 @@ class BlogPostTest < ActiveSupport::TestCase
     assert_equal 2, post.slug_redirects.count
   end
 
-  test "publish! — 필수 필드(썸네일·OG·메타 2종) 미충족 시 거부 (BLOG-5)" do
+  test "publish! — 썸네일·OG 미첨부 시 거부하고 메타 2종은 자동 채움된다 (BLOG-5·Q58)" do
     post = BlogPost.create!(@valid_attrs)
+    assert_equal post.title, post.meta_title
+    assert_equal post.display_summary, post.meta_description
+    assert post.meta_description.present?
     assert_not post.publish!
     assert_equal "draft", post.status
     assert post.errors.key?(:thumbnail)
     assert post.errors.key?(:og_image)
-    assert post.errors.key?(:meta_title)
-    assert post.errors.key?(:meta_description)
+    assert_not post.errors.key?(:meta_title)
+    assert_not post.errors.key?(:meta_description)
     assert_nil post.published_at
+  end
+
+  test "직접 쓴 메타 제목·설명은 자동 채움으로 바뀌지 않는다 (Q58)" do
+    post = BlogPost.create!(@valid_attrs.merge(meta_title: "직접 쓴 제목", meta_description: "직접 쓴 설명"))
+    assert_equal "직접 쓴 제목", post.meta_title
+    assert_equal "직접 쓴 설명", post.meta_description
+  end
+
+  test "저장을 거치지 않은 기존 초안(메타 비움)도 publish!에서 채워 저장된다 (Q58)" do
+    post = BlogPost.create!(@valid_attrs)
+    post.update_columns(meta_title: nil, meta_description: nil)
+    post.thumbnail.attach(io: StringIO.new("x"), filename: "t.png", content_type: "image/png")
+    post.og_image.attach(io: StringIO.new("x"), filename: "o.png", content_type: "image/png")
+
+    assert post.publish!
+    post.reload
+    assert_equal "published", post.status
+    assert_equal post.title, post.meta_title
+    assert_equal post.display_summary.to_s.truncate(100, separator: " "), post.meta_description
+  end
+
+  test "자동 설명은 어절 경계 100자 이내로 절사된다 (Q58)" do
+    post = BlogPost.create!(@valid_attrs.merge(body_md: "가나다라마바사아자차카타파하 " * 40))
+    assert post.meta_description.length <= 100
+    assert_equal 92, post.meta_description.length
+    assert post.meta_description.end_with?("...")
   end
 
   test "publish! — 충족 시 published·published_at 기록, 재호출 멱등 (BLOG-5)" do
