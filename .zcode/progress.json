@@ -1,12 +1,17 @@
 {
-  "domain": "블로그 글 화면 가독성(본문 타이포그래피 — BLOG-4, 마케팅 팀 제안서 2026-12-16) + 세율 커밋 dc981bf와 함께 운영 배포",
-  "currentPhase": "8",
-  "pipelineType": "Standard",
+  "domain": null,
+  "currentPhase": null,
+  "pipelineType": null,
   "context": {
-    "lastCompleted": "2026-12-16 표면 ① 검색 노출 3건(사이트맵 정적 9개·SeoHelper#share_meta_tags OG·canonical·랜딩·Article JSON-LD — 마케팅 팀 화면 수정 제안서, SURF-3·BLOG-2) + 네이버 서치어드바이저 소유 확인 파일 — 커밋 0ec36f5·eb01f4e, 11:01 운영 배포 완료(Kamal 251.7초), 운영 확인(사이트맵 9·랜딩 OG 7·JSON-LD 1·네이버 파일 200·스키마 불변), 원격 CI 49697248831 success, bin/ci 2,294 runs 0 failures·시스템 테스트 32 runs 0 failures",
-    "nextPending": "사람 몫(검색 노출) — public/og-default.png 1200×630 제작(넣고 배포하면 og:image·summary_large_image로 자동 전환, 교체 때 SeoHelper::IMAGE_VERSION 올림) · 채널 주소 3개(유튜브·인스타그램·네이버 블로그)가 정해지면 랜딩 JSON-LD에 sameAs 추가 · 메신저별 미리보기 실제 확인 · 검색 도구 사이트맵 제출(운영자 진행 중) · 마케팅 문서 3개(docs/MARKETING_TEAM_PROMPT.md·docs/marketing/)는 2026-12-16 기준 미커밋 · 사용자 결정 — 세금계산서 기능을 켠 채로 런칭(실제 발급 성공 경로는 미검증): 첫 실발행이 생기면 운영 MessageLog·TaxInvoice·바로빌 상태로 발급 성공 응답 → 상태 조회 → 승인번호 표시 → 회원 알림 구간을 확인하고, 실패하면 관리자 콘솔 환불(PLAN-9) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존 — 테스트 staff#3은 유지 중)·§7 90·§7 92"
+    "lastCompleted": "2026-12-16 원천징수 세율 인하 대응(3.3% → 2.2% — WithholdingRate 단일 출처·청구서 세율 저장·반복 청구 고정 선택지·원천징수 계산기·PDF·문구, Q57·INV-2·LP-11·SALES-5, PRD v0.63) + 블로그 글 본문 가독성(.blog-body 표시 규칙·640px 본문·캐시 키 버전, BLOG-4) — 마케팅 팀 화면 수정 제안서 2건, 절약 모드(Full·직렬 → Standard). 커밋 dc981bf·f92e99e, 15:52 운영 배포 완료(Kamal 47.3초 — 운영자 결정으로 함께 배포), 운영 확인(스키마 20261216055203·계산기 두 지급 시기 금액·발행 3편 본문 상자 blog-body·운영 CSS 클래스 7종·저장 없는 PDF 렌더 행 제목·로그 오류 0), 원격 CI 49735747168·49738524426 success, bin/ci 2,337 runs 0 failures·시스템 테스트 32 runs 0 failures",
+    "nextPending": "세율 인하 후속 — ① 공포문 대조(2027-01-01 전: 국가법령정보센터 소득세법 제129조 — 12-02 본회의 통과분은 2026-12-16 기준 아직 공포 전, 다르면 app/models/withholding_rate.rb와 JS 미러만 수정·재배포) ② 회원 공지 초안은 개발팀 세션이 전달(공포 확인 뒤 관리자 콘솔 공지로 올리는 것은 운영자 몫) ③ 계산기 URL의 선택지 밖 payment_year 가장자리 · 마케팅 팀 — 블로그 초안 4·5 문구 수정·팩트 시트 갱신·가독성 전·후 캡처 보고 · 사람 몫(검색 노출) — public/og-default.png 제작·채널 주소 3개 sameAs·메신저별 미리보기 확인·검색 도구 사이트맵 제출(운영자 진행 중) · 마케팅 문서(docs/MARKETING_TEAM_PROMPT.md·docs/marketing/)는 2026-12-16 기준 미커밋(커밋에서 제외) · 사용자 결정 — 세금계산서는 켠 채로 런칭(첫 실발행 때 발급 성공 → 승인번호 → 회원 알림 확인, 실패 시 관리자 콘솔 환불) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존)·§7 90·§7 92"
   },
   "phaseHistory": [
+    {
+      "phase": "9",
+      "note": "커밋 dc981bf(세율 51파일)·f92e99e(블로그 가독성 8파일) push → 15:51~15:52 Kamal 배포(47.3초, 운영자 결정으로 함께 배포)·운영 확인(스키마 20261216055203·계산기 두 지급 시기 금액·발행 3편 본문 상자 blog-body·운영 CSS 클래스 7종·저장 없는 PDF 렌더 행 제목·반복 작업 13·로그 오류 0) → 원격 CI 49735747168·49738524426 success → 운영 로그·AGENTS.md·08_run_report 갱신, progress 리셋. 공포문은 아직 공포 전 — 공포 뒤 withholding_rate.rb 대조",
+      "at": "2026-12-16T15:57:00+09:00"
+    },
     {
       "phase": "8",
       "note": "Developer-lite 완료(블로그 상세 뷰 4곳·캐시 키 blog-body-v1·.blog-body CSS 95줄·테스트 2단언) → 메인이 CSS 블록을 제안서와 글자 단위 대조(동일)·Tailwind 빌드로 클래스 6종·테마 변수 11종 생성 확인·머리 주석 줄 번호 기계적 수정 → Reviewer-lite APPROVED(지적 0건, Phase 6 생략) → bin/ci(15:50~15:51) rubocop 508 files 0·젬 권고 0·brakeman 0·2,337 runs 15,274 assertions 0 failures·시드 통과, 시스템 테스트 32 runs 0 failures → 커밋·push 뒤 세율 dc981bf와 함께 운영 배포 직전",
@@ -133,5 +138,5 @@
       "at": "2026-12-15T16:16:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-16T15:53:00+09:00"
+  "lastUpdated": "2026-12-16T15:57:00+09:00"
 }
