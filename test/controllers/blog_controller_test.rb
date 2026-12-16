@@ -80,6 +80,8 @@ class BlogControllerTest < ActionDispatch::IntegrationTest
 
     get blog_post_path(slug: "public-post")
     assert_response :success
+    assert_select "div.blog-body", count: 1                     # BLOG-4 본문 타이포그래피 — 2026-12-16 운영자 결정
+    assert_select "div.blog-body.space-y-4", count: 0           # 옛 본문 상자 클래스가 남지 않는다
     assert_includes response.body, %(<h2 id="toc-)
     assert_includes response.body, "#toc-서론-1" # 목차 앵커 링크
     assert_includes response.body, "application/ld+json"

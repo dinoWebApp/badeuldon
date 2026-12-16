@@ -20,3 +20,9 @@
 - **공포문**: 국가법령정보센터의 소득세법 최신 공포는 법률 제21221호(2025-12-23)이고 제129조 제1항 제3호도 "100분의 3" 그대로다(15:20 확인). 12-02 본회의 통과분은 **아직 공포 전** — 개정 내용(3% → 2%, 2027-01-01 이후 지급분, 예외 업종)은 언론·회계법인 자료에서 일관된다. 배포 뒤 공포가 나면 `app/models/withholding_rate.rb` 한 파일을 다시 대조한다.
 - 계산기 URL에 선택지 밖의 `payment_year`(예: 2028·오타)가 있으면 서버 계산은 올해 기준으로 하지만 라디오는 아무 것도 선택되지 않는다(조작된 URL에서만 생기는 가장자리 — 후속).
 - 프리필 만기일(작성일+30)을 그대로 둔 초안에서 회원이 기본값과 같은 세율을 골랐는지는 구분되지 않는다 — 발행 때 만기일이 재계산되면 세율도 새 만기일 기준으로 바뀐다(2026-12-02 이전에 만든 초안만 해당).
+
+## 함께 배포 — 블로그 글 화면 가독성(본문 타이포그래피, BLOG-4·SURF-6)
+- 운영자 결정(15:40경): 세율 커밋 `dc981bf`는 단독 배포하지 않고 이 제안(`docs/marketing/2026-12-16-blog-readability-proposal.md`)을 먼저 반영해 한 번에 배포. 7절 세 가지는 모두 권장안(글 폭 640px·본문 17px / 소제목 굵은 글자만 / 좁은 화면 목차는 범위 밖). 승인은 `AskUserQuestion` — "승인 — 함께 배포까지".
+- 오케스트레이터 Standard·절약: Developer-lite(뷰 4곳 + 캐시 키 버전 `blog-body-v1` + `.blog-body` CSS 95줄 + 블로그 컨트롤러 테스트 2단언) → 메인이 CSS 블록을 제안서 코드 블록과 글자 단위 대조(동일)·머리 주석의 밀린 줄 번호를 기계적으로 수정 → Reviewer-lite **APPROVED(지적 0건)**.
+- Tailwind 빌드 확인: `.blog-body h2`(`font-size:1.625rem;font-weight:700`)·`.blog-body ol{list-style:decimal}`·`.blog-body ul{list-style:outside}`(압축기가 초깃값 `disc`를 생략한 것 — 원형 불릿 그대로)·`.break-keep{word-break:keep-all}`·`lg:justify-between{justify-content:space-between}`·`lg:grid-cols-[minmax(0,40rem)_16rem]`(`grid-template-columns:minmax(0,40rem) 16rem`)·`.max-w-[40rem]` 생성, 테마 변수 11종 존재.
+- 최종 `bin/ci`(15:50~15:51): rubocop 508파일 0위반 · 젬 권고 0 · Brakeman 경고 0 · **2,337 runs · 15,274 assertions · 0 failures** · 시드 통과. 시스템 테스트 **32 runs · 0 failures**.

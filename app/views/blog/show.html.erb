@@ -1,6 +1,6 @@
 <%# BLOG-4 — 블로그 상세: 목차 사이드바(h2/h3 앵커)·본문(fragment 캐시 — SURF-6)·
     관련 글(동일 카테고리 3건)·CTA·공유 버튼(BLOG-7 — JS 최소)·Article JSON-LD(BLOG-2).
-    본문 body_html은 저장 시(RenderService allowlist)·출력 시 이중 sanitize 통과 출력(48행) — raw 미사용.
+    본문 body_html은 저장 시(RenderService allowlist)·출력 시 이중 sanitize 통과 출력(아래 본문 상자 div.blog-body) — raw 미사용.
     메타 기본값(title·description — BLOG-2)도 여기서 지정한다(뷰 content_for). %>
 <% content_for :title, @post.meta_title.presence || @post.title %>
 <% content_for :description, @post.meta_description.presence || @post.display_summary %>
@@ -24,15 +24,15 @@
   </script>
 <% end %>
 
-<div class="grid gap-10 lg:grid-cols-[1fr_16rem]">
-  <article class="min-w-0">
+<div class="grid gap-10 lg:grid-cols-[minmax(0,40rem)_16rem] lg:justify-between">
+  <article class="mx-auto w-full max-w-[40rem] min-w-0">
     <div class="flex items-center gap-2 text-xs">
       <span class="rounded-full bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-700"><%= category_label(@post.category) %></span>
       <% if @post.display_published_at %>
         <time datetime="<%= @post.display_published_at.to_date.iso8601 %>" class="text-stone-400"><%= l(@post.display_published_at.to_date, format: :long) %></time>
       <% end %>
     </div>
-    <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-stone-900"><%= @post.title %></h1>
+    <h1 class="mt-3 text-3xl font-extrabold leading-tight tracking-tight text-stone-900 break-keep"><%= @post.title %></h1>
     <% if @post.tags.present? %>
       <p class="mt-3 flex flex-wrap gap-1.5 text-xs text-stone-500">
         <% @post.tags.to_s.split(",").map(&:strip).reject(&:blank?).each do |tag| %>
@@ -41,11 +41,12 @@
       </p>
     <% end %>
 
-    <%# SURF-6 — 본문·목차 fragment 캐시(갱신 시 updated_at 키 변경으로 만료) %>
-    <% cache @post do %>
+    <%# SURF-6 — 본문·목차 fragment 캐시(갱신 시 updated_at 키 변경으로 만료),
+        뷰를 바꿀 때는 키 버전(`blog-body-v1`)을 올려 옛 조각을 버린다 %>
+    <% cache [@post, "blog-body-v1"] do %>
       <%# 저장된 body_html은 RenderService allowlist 통과값이나, 방어 심층화로 저장 시점과
           출력 시점 이중 sanitize(멱등 — allowlist 재적용)를 적용해 brakeman 경고도 0으로 유지한다. %>
-      <div class="mt-8 space-y-4 leading-relaxed text-stone-700">
+      <div class="blog-body mt-8">
         <%= sanitize @post.body_html, tags: BlogPosts::RenderService::ALLOWED_TAGS, attributes: BlogPosts::RenderService::ALLOWED_ATTRIBUTES %>
       </div>
     <% end %>

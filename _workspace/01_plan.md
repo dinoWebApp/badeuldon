@@ -1,50 +1,36 @@
-# 01_plan.md — 원천징수 세율 인하 대응 (3.3% → 2.2%) (2026-12-16)
+# 01_plan.md — 블로그 글 화면 가독성(본문 타이포그래피) + 세율 커밋과 함께 배포 (2026-12-16)
 
-- 계기: 마케팅 팀 세션 → 개발팀 세션 전달(절약 모드). 제안서 `docs/marketing/2026-12-16-withholding-rate-change-proposal.md`. 기한 — **2026-12-31 전 운영 배포**(2027-01-01 이후 지급분부터 적용).
-- 규모·실행: **Full(직렬) · 절약(lite)** — DB 마이그레이션 + 구현 파일 20개+. Developer-lite 3단계로 나눠 위임(D1 근원·저장 → D2 입력 경로 → D3 표시·문구) → Reviewer-lite → Tester-lite 2단계(T1 모델·서비스 → T2 컨트롤러·뷰·PDF·기존 테스트 날짜 폭탄 정리) → `bin/ci` → 커밋·push → 배포.
+- 계기·결정: 운영자 결정(2026-12-16 15:40경, 마케팅 팀장 세션) "배포 전 수정까지는 완료. 해당 제안서 반영 후 같이 배포 처리" — 세율 커밋 `dc981bf`는 단독 배포하지 않고, `docs/marketing/2026-12-16-blog-readability-proposal.md`를 먼저 반영한 뒤 한 번에 배포한다. 제안서 7절 세 가지는 모두 권장안(글 폭 640px·본문 17px / 소제목은 굵은 글자만 / 좁은 화면 목차 3-3은 범위 밖). 관리자 콘솔 작업은 끝났으니 배포 시점 제약 없음(발송 시간대 회피는 그대로).
+- 규모·실행: **Standard · 절약(lite)** — 뷰 1파일(클래스 4곳 + 캐시 키 버전)·CSS 1블록·테스트 1건. Developer-lite → Reviewer-lite(필수) → 메인이 Tailwind 빌드로 클래스 생성을 검증 → `bin/ci` + 시스템 테스트 → 커밋·push → 운영 배포(`dc981bf` 포함) → 운영 확인.
 
-## 법 개정 확인 (2026-12-16, 구현 전 직접 확인)
+## 구현 범위
+### A. `app/views/blog/show.html.erb`
+- 27행 `grid gap-10 lg:grid-cols-[1fr_16rem]` → `grid gap-10 lg:grid-cols-[minmax(0,40rem)_16rem] lg:justify-between`
+- 28행 `min-w-0` → `mx-auto w-full max-w-[40rem] min-w-0`
+- 35행 h1 클래스에 `break-keep` 추가
+- 48행 `mt-8 space-y-4 leading-relaxed text-stone-700` → `blog-body mt-8`
+- 45행 `cache @post do` → **`cache [@post, "blog-body-v1"] do`** — 운영 캐시(`solid_cache_store`)에 남은 옛 조각(옛 클래스)을 버린다. 키 버전만으로 해결되므로 배포 뒤 캐시를 지우는 운영 조치는 하지 않는다.
 
-- **언론로 확인**: 뉴스1(2026-12-03 "세법 개정안이 전날 국회 본회의를 통과 … 인적용역 원천징수율, 내년 1월 3→2%(일부 소득 제외)")·비건뉴스(2026-12-05 "2027년 1월 1일 이후 지급되는 일정한 인적용역 사업소득 … 3%에서 2% … 3.3%에서 2.2%", "기준은 … 지급일", 예외 — 외국인 프로선수·간편장부대상자 보험판매원·방문판매원·음료품배달판매원 등 현행 세율 유지).
-- **공포문 최종 문언은 아직 못 봄**: 국가법령정보센터 소득세법 개정문 목록(lsId=001565)의 최신 공포는 법률 제21221호(2025-12-23, 연금 관련)로 이 번 개정이 아직 실려 있지 않다. 재경위 보도자료(korea.go.kr)는 인증서 오류로 열지 못했다.
-- 대응: 세율 값·기준일은 `WithholdingRate` 한 곳에 둔다. **배포 직전에 공포문을 다시 확인**하고 다르면 그 한 파일만 고친다. 회원이 폼에서 세율을 고르게 두어 기본값이 달라도 바로잡을 수 있게 한다.
+### B. `app/assets/tailwind/application.css`
+- 끝에 제안서 3-2의 `@layer components { .blog-body … }` 블록을 그대로 추가(BLOG-4 주석 포함).
 
-## 설계
+### C. 테스트
+- `test/controllers/blog_controller_test.rb` show 테스트에 `assert_select "div.blog-body"` + 본문 상자에 옛 `space-y-4`가 없는지 1건.
 
-### A. 단일 출처 — `app/models/withholding_rate.rb`(신규, DB 없는 모듈)
-- `LEGACY_PER_MILLE = 33`(2026-12-31 이전 지급분), `REDUCED_PER_MILLE = 22`(2027-01-01 이후 지급분), `REDUCED_START_ON = Date.new(2027, 1, 1)`, `OPTIONS = [ 33, 22 ].freeze`.
-- `WithholdingRate.per_mille_for(지급일)` → 그 날이 2027-01-01 전이면 33, 아니면 22. `WithholdingRate.label(33)` → "3.3%". `WithholdingRate.option_label(33)` → "2026년 지급분(3.3%)", 22 → "2027년 이후 지급분(2.2%)".
+### D. PRD(Phase 2 — 오케스트레이터)
+- 372행 BLOG-4에 본문 타이포그래피 결정 보강(표시 규칙·640px·17px·소제목 굵은 글자만·좁은 화면 목차 범위 밖·캐시 키 버전). 신규 Rule ID·Q 행 없음, 버전 번호 그대로(v0.63).
 
-### B. 청구서에 저장 (D1)
-- 마이그레이션(UTC 접두): `invoices.withholding_rate_per_mille` integer `null: false, default: 33` — 기존 행은 모두 3.3%로 계산돼 있어 33이 맞다. `db/schema.rb` 커밋.
-- `Invoice`: `attribute :withholding_rate_per_mille, :integer`(새 행이 nil로 시작하게 — DB 기본값 33이 자동으로 박혀 만기일 기준 판정을 건너뛰지 않게), `before_validation … on: :create`으로 비어 있으면 `WithholdingRate.per_mille_for(due_on)` 부여, `validates … inclusion: { in: WithholdingRate::OPTIONS }`, `compute_amounts(…, withholding_rate_per_mille:)`가 저장된 천분율로 계산(원 단위 내림 그대로), `PROTECTED_CONTENT_COLUMNS`에 추가(발행 후 불변 — INV-5), `withholding_rate_label`.
-- `issue!`의 `reset_due_on_if_prefilled`(만기일이 발행일+30으로 재계산) 때 **세율이 옛 만기일의 기본값 그대로면 새 만기일 기준으로 다시 정한다** — 회원가 다른 값을 골랐으면 건드리지 않는다. (배포 전에 만든 초안이 33으로 채워져 있고 발행 때 만기일이 2027년으로 넘어가는 경우를 막는다.)
-- 반복 청구(운영자 선택 Q4-③): `recurring_invoices.withholding_rate_per_mille` integer **nullable**(nil = 매월 발행 때 만기일 기준 자동). 예외 업종 회원은 "3.3% 고정"을 고른다. `RecurringInvoices::IssueService#build_invoice`에 넘긴다.
+## 내가 읽어서 확인한 것(코드 수정 없음)
+- 줄 번호 일치 — 27·28·35·45·48. 57행은 `dc981bf`가 바꾼 안내 문구("원천징수 계산")라 겹치지 않는다.
+- 현재 빌드 CSS(`app/assets/builds/tailwind.css`)의 `:root`에 테마 변수 11종(stone-50·100·200·600·700·800·900, emerald-50·700·800·950)이 모두 있다. `break-keep`은 이미 빌드에 있고, `lg:justify-between`·`lg:grid-cols-[minmax(0,40rem)_16rem]`·`max-w-[40rem]`·`.blog-body`는 아직 없다(사용 전이라 당연). 변경 뒤 `bin/rails tailwindcss:build`로 네 가지가 생기는지 확인한다 — 제안서가 빌드로 확인하지 못한 부분.
+- test 환경은 `null_store`·캐시 미수행이라 `assert_select`는 항상 새로 렌더한 본문을 본다.
+- 블로그 글 화면의 옛 클래스를 참조하는 테스트는 없다(`space-y-4`는 `test/controllers/tools_controller_test.rb:60` 한 곳 — 도구 화면).
 
-### C. 입력 경로 (D2)
-- 청구서 폼: 체크 라벨 "원천징수 표기", 체크 시 세율 라디오(위 옵션 라벨) — 서버가 만기일 기준 기본값을 미리 선택. 안내 "입금 예정일(만기일)이 속한 해의 세율이 기본으로 선택됩니다. 세율은 실제 지급일 기준이니 입금 시기에 맞춰 골라 주세요." 폼에서 만기일을 바꾸면 JS가 직접 고르지 않은 동안 기본값을 따라가고, 요약의 "원천징수 (x.x%)" 라벨과 금액(`Math.floor(subtotal * rate / 1000)`)을 함께 바꾼다. `invoice_params`에 세율 추가.
-- 반복 청구 폼: 라벨 "원천징수 표기 적용" + 자동 안내(+ Q4-③ 선택지), 상세 표기.
-- 무료 계산기: "지급 시기" 라디오(두 옵션), 기본값 = 올해, GET param `payment_year`(공유 URL 유지), `Tools::TaxCalculatorService.call(…, payment_year: nil)`, 화면 JS도 선택된 라디오의 천분율로. 이름은 "원천징수 계산기"(Q2) — 주소 `/tools/tax-calculator` 유지.
-
-### D. 표시·문구 (D3)
-- 회원 상세·거래처 뷰어·수금완료 PDF·내용증명 PDF: "3.3%" 고정 문구를 `@invoice.withholding_rate_per_mille`의 라벨로 그린다(저장된 금액은 이미 저장값).
-- 숫자 빼기: 프로필 설정("원천징수 표기 적용"·"원천징수 대상 소득으로 청구합니다"), 랜딩 FAQ ⑧, 블로그 도구 카드·글 CTA·블로그 레이아웃 링크, 도구 목록, 관리자 블로그 폼 태그 예시, 주석(invoice.rb·user.rb·세금계산서 컨트롤러 등).
-- 영업 수수료 안내(Q4-①): "지급 시 원천징수가 공제됩니다(지급 시기의 세율)"로.
-
-### E. PRD (Phase 2 — 오케스트레이터)
-- INV-2(132행) 세율 규칙 보강, AUTH-1.3(103행) "프리랜서 3.3% 해당 여부" → "원천징수 해당 여부", LP-8 ⑧(349행), LP-11(355행 — 계산기 이름·두 세율), SALES-5(311행 — Q4-①), §10에 Q57 행, 헤더 v0.63. VIEW-3(224행)은 숫자가 없어 변경 없음.
-
-### F. 테스트 (Tester-lite 2단계)
-- T1: `WithholdingRate` 경계(지급일 2026-12-31 → 33, 2027-01-01 → 22 — `travel_to` 고정), `Invoice` 기본값 부여·검증·`compute_amounts`·발행 후 불변·`reset_due_on_if_prefilled` 재판정, 반복 청구 발행 세율·고정 옵션, 계산기 서비스.
-- T2: 컨트롤러·뷰(폼 라디오 기본 선택·요약 문구)·뷰어·PDF 2종·계산기 화면(두 지급 시기·기본값), 기존 테스트의 "3.3%" 문구·계산기 이름 단언 교체.
-- **날짜 폭탄 방지**: 기본값이 "오늘+30일"에 달려 있어 2027-01-01부터 깨질 단언(33,000원·1,067,000원 등)은 전부 명시적 세율 또는 `travel_to` 고정으로 바꾼다. 검증값 — 공급가액 1,000,000원: 33 → 33,000원·1,067,000원, 22 → 22,000원·1,078,000원.
-
-### G. 커밋·배포·확인
-- `bin/ci` + 시스템 테스트 → 커밋·push → **공포문 재확인** → 배포(발송 시간대 06:05~06:35·09:00~09:35·14:00~14:15 회피, 마케팅 팀 세션의 관리자 콘솔 블로그 입력 작업이 비어 있는 때) → 스키마 버전·마이그레이션 확인 → 운영 확인: 계산기 두 지급 시기 결과(공개 페이지), 청구서 화면·PDF는 **저장 없이 렌더**해 확인(운영 데이터에 청구서·블로그 글을 만들지 않는다).
-- 범위 밖: 마케팅 문서·운영 블로그 글·관리자 콘솔 세션은 건드리지 않는다.
+## 배포·확인
+- 커밋(마케팅 문서 2건 제외)·push → 원격 CI → 발송 시간대(평일 06:05~06:35·09:00~09:35·14:00~14:15 KST)를 피해 `bin/kamal deploy` — 세율 마이그레이션 포함(스키마 `20261216055203`).
+- 운영 확인(운영 데이터에 글·청구서를 만들지 않는다): ① 발행 3편(`/blog/invoice-no-response`·`/blog/overdue-payment-reminder-examples`·`/blog/unpaid-invoice-action-plan`)의 본문 상자가 `blog-body`이고 옛 `space-y-4`가 없는지(캐시 버전 적용) ② 운영 CSS에 `.blog-body h2`·`lg:justify-between`·`lg:grid-cols-[minmax(0,40rem)_16rem]`·`break-keep` ③ 세율 — 계산기 두 지급 시기 금액·라벨, 저장 없는 PDF 렌더(수금완료·내용증명 행 제목), 스키마 버전, 컨테이너·로그.
+- 공포문: 국가법령정보센터 최신 공포는 법률 제21221호(2025-12-23) — 12-02 본회의 통과분은 공포 전. 배포 뒤 공포가 나면 `app/models/withholding_rate.rb`를 다시 대조한다.
+- Phase 9: 운영 로그·AGENTS.md·`08_run_report.md`·progress 리셋, 회원 공지 초안 전달, 완료 보고.
 
 ## 승인 게이트에서 확인하는 것
-1. 승인·배포 범위(검증 뒤 바로 배포 / 커밋·push까지만).
-2. 청구서 기본 세율 기준 — 만기일 기본값 + 회원 선택(권장) / 발행일 고정.
-3. 계산기 이름 — "원천징수 계산기"(권장) / "3.3% 계산기" 유지.
-4. 함께 할 것 — ① 영업 수수료 안내 문구 ② 회원 공지 초안 ③ 반복 청구 "3.3% 고정" 선택지.
+1. 이 플랜대로 반영하고 세율 커밋과 함께 운영까지 배포하는지(승인 / 수정 요청 / 중단 — 세율만 먼저 배포).
