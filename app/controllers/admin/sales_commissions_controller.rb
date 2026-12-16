@@ -1,6 +1,6 @@
 # SALES-5 — 수수료 정산 목록 콘솔. 연월 필터로 스냅샷을 열람하고 지급 처리(mark paid)는
 # 상태 전이라 member PATCH로 수행한다(감사 전건 — ADMIN-2). 지급 자체(계좌 이체·원천징수
-# 3.3% 공제)는 오프라인이며 이 콘솔은 상태 기록만 담당한다(Q24).
+# — 지급 시기의 세율 공제)는 오프라인이며 이 콘솔은 상태 기록만 담당한다(Q24).
 class Admin::SalesCommissionsController < Admin::BaseController
   def index
     @year = filter_year

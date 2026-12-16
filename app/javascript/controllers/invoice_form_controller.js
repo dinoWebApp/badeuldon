@@ -7,7 +7,8 @@ export default class extends Controller {
   static targets = [
     "rows", "rowTemplate", "row", "itemSelect", "addRowButton",
     "subtotalValue", "taxValue", "totalValue",
-    "withholdingValue", "netValue", "withholdingBlock", "withholdingCheckbox"
+    "withholdingValue", "netValue", "withholdingBlock", "withholdingCheckbox",
+    "withholdingRate", "withholdingLabel", "dueOn"
   ]
 
   static values = {
@@ -77,7 +78,7 @@ export default class extends Controller {
   // 실시간 요약 — 서버 산식의 JS 미러(정수 연산 유지, 부동소수점 없음).
   //   부가세 별도: 부가세 = 공급가액의 10% 반올림(사사오입)
   //   부가세 포함: 공급가액 = (총액/1.1) 반올림, 부가세 = 총액 − 공급가액
-  //   원천징수: 공급가액의 3.3% 내림
+  //   원천징수: 공급가액 × 선택한 세율(천분율 33 또는 22, WithholdingRate 단일 출처) 내림
   recalculate() {
     let rowsSum = 0
     this.rowTargets.forEach((row) => {
@@ -99,14 +100,44 @@ export default class extends Controller {
     const totalAmount = subtotal + taxAmount
 
     const withholdingEnabled = this.withholdingCheckboxTarget.checked
-    const withholding = withholdingEnabled ? Math.floor((subtotal * 33) / 1000) : 0
+    const perMille = this.currentPerMille()
+    const withholding = withholdingEnabled ? Math.floor((subtotal * perMille) / 1000) : 0
 
     this.subtotalValueTarget.textContent = this.won(subtotal)
     this.taxValueTarget.textContent = this.won(taxAmount)
     this.totalValueTarget.textContent = this.won(totalAmount)
     this.withholdingBlockTargets.forEach((block) => block.classList.toggle("hidden", !withholdingEnabled))
+    if (this.hasWithholdingLabelTarget) {
+      this.withholdingLabelTarget.textContent = `원천징수 (${this.perMilleLabel(perMille)})`
+    }
     this.withholdingValueTarget.textContent = this.won(withholding)
     this.netValueTarget.textContent = this.won(totalAmount - withholding)
+  }
+
+  currentPerMille() {
+    const checked = this.withholdingRateTargets.find((radio) => radio.checked)
+    return checked ? parseInt(checked.value, 10) : 33
+  }
+
+  perMilleLabel(perMille) {
+    return `${Math.floor(perMille / 10)}.${perMille % 10}%`
+  }
+
+  // 회원이 세율을 직접 고르면 이후 만기일을 바꿔도 따라가지 않는다.
+  rateChosen() {
+    this.rateManuallyChosen = true
+  }
+
+  // 만기일이 바뀌면(직접 고르기 전까지) 그 해의 세율을 따라간다.
+  // (2027·33·22은 app/models/withholding_rate.rb의 미러다 — 세율이 바뀌면 함께 고친다.)
+  dueOnChanged() {
+    if (this.rateManuallyChosen) return
+    const year = parseInt((this.dueOnTarget.value || "").slice(0, 4), 10)
+    if (!year) return
+    const perMille = year < 2027 ? 33 : 22
+    const radio = this.withholdingRateTargets.find((entry) => parseInt(entry.value, 10) === perMille)
+    if (radio) radio.checked = true
+    this.recalculate()
   }
 
   isDestroyed(row) {

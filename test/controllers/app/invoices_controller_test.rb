@@ -86,6 +86,20 @@ class App::InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: "공급가액의 3.3% 원천징수 후 실수령액 기준으로 안내됩니다."
   end
 
+  test "원천징수 2.2% 청구서 상세는 저장 세율 라벨로 표기한다 (Q57)" do
+    invoices(:delta_viewed).update_columns(withholding_rate_per_mille: 22,
+                                           withholding_amount: 1_100, net_amount: 53_900)
+    sign_in_as users(:delta)
+    get app_invoice_path(invoices(:delta_viewed))
+    assert_response :success
+
+    assert_select "dt", text: "원천징수 (공급가액의 2.2%)"
+    assert_select "dd", text: "−1,100원"
+    assert_select "dt", text: "실수령액"
+    assert_select "dd", text: "53,900원"
+    assert_select "p", text: "공급가액의 2.2% 원천징수 후 실수령액 기준으로 안내됩니다."
+  end
+
   test "포함 모드 상세는 부가세 역산 표기를 렌더한다 (INV-1)" do
     sign_in_as users(:delta)
     get app_invoice_path(invoices(:delta_promised))
@@ -161,7 +175,7 @@ class App::InvoicesControllerTest < ActionDispatch::IntegrationTest
   test "포함+원천 조합 초안 저장은 스냅샷 컬럼에 산식값을 저장한다 (금액 통합)" do
     sign_in_as users(:gamma)
     post app_invoices_path, params: draft_params(
-      client_id: clients(:gamma_main).id, due_on: (Date.current + 30).to_s,
+      client_id: clients(:gamma_main).id, due_on: "2026-12-20",   # Q57 — 기본 세율은 만기일 연도 의존이라 고정 날짜(33‰)
       tax_mode: "included", withholding: "1",
       rows: [ row(description: "랜딩 제작", unit_price: "55000"),
               row(description: "아이콘 세트", unit_price: "55000") ]
@@ -169,10 +183,85 @@ class App::InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_response :see_other
 
     invoice = Invoice.order(:id).last.reload
+    assert_equal 33, invoice.withholding_rate_per_mille
     assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
                    withholding_amount: 3_300, net_amount: 106_700 },
                  invoice.slice(:subtotal, :tax_amount, :total_amount,
                                :withholding_amount, :net_amount).symbolize_keys)
+  end
+
+  # ── Q57 — 새 청구서 폼 기본 선택(오늘+30일이 속한 해)·저장 파라미터 ──
+
+  test "새 청구서 폼의 세율 기본 선택은 프리필 만기일(오늘+30일)이 속한 해를 따른다 (Q57)" do
+    travel_to(Time.zone.parse("2026-11-20 10:00")) do
+      sign_in_as users(:gamma)
+      get new_app_invoice_path
+      assert_response :success
+      assert_select "input[type=radio][name='invoice[withholding_rate_per_mille]'][value='33'][checked]", count: 1
+      assert_select "input[type=radio][name='invoice[withholding_rate_per_mille]'][value='22'][checked]", count: 0
+    end
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      sign_in_as users(:gamma)
+      get new_app_invoice_path
+      assert_response :success
+      assert_select "input[type=radio][name='invoice[withholding_rate_per_mille]'][value='22'][checked]", count: 1
+      assert_select "input[type=radio][name='invoice[withholding_rate_per_mille]'][value='33'][checked]", count: 0
+    end
+
+    sign_in_as users(:gamma)
+    get new_app_invoice_path
+    assert_response :success
+    assert_select "label", text: "원천징수 표기"
+    assert_select "fieldset legend", text: "원천징수 세율"
+    assert_select "*", text: /2026년 지급분\(3\.3%\)/
+    assert_select "*", text: /2027년 이후 지급분\(2\.2%\)/
+  end
+
+  test "청구서 저장 — 세율 생략 시 만기일 기본값(2027년 만기 → 22‰)으로 저장된다 (Q57)" do
+    sign_in_as users(:gamma)
+    post app_invoices_path, params: draft_params(
+      client_id: clients(:gamma_main).id, due_on: "2027-01-15",
+      tax_mode: "included", withholding: "1",
+      rows: [ row(description: "랜딩 제작", unit_price: "55000"),
+              row(description: "아이콘 세트", unit_price: "55000") ]
+    )
+    assert_response :see_other
+
+    invoice = Invoice.order(:id).last.reload
+    assert_equal 22, invoice.withholding_rate_per_mille
+    assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
+                   withholding_amount: 2_200, net_amount: 107_800 },
+                 invoice.slice(:subtotal, :tax_amount, :total_amount,
+                               :withholding_amount, :net_amount).symbolize_keys)
+  end
+
+  test "청구서 저장 — 명시 33은 만기일이 2027년이어도 유지되고 999는 422다 (Q57)" do
+    sign_in_as users(:gamma)
+    post app_invoices_path, params: draft_params(
+      client_id: clients(:gamma_main).id, due_on: "2027-01-15",
+      tax_mode: "included", withholding: "1",
+      extra: { withholding_rate_per_mille: "33" },
+      rows: [ row(description: "랜딩 제작", unit_price: "55000"),
+              row(description: "아이콘 세트", unit_price: "55000") ]
+    )
+    assert_response :see_other
+
+    invoice = Invoice.order(:id).last.reload
+    assert_equal 33, invoice.withholding_rate_per_mille
+    assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
+                   withholding_amount: 3_300, net_amount: 106_700 },
+                 invoice.slice(:subtotal, :tax_amount, :total_amount,
+                               :withholding_amount, :net_amount).symbolize_keys)
+
+    sign_in_as users(:gamma)
+    post app_invoices_path, params: draft_params(
+      client_id: clients(:gamma_main).id, due_on: "2027-01-15",
+      tax_mode: "included", withholding: "1",
+      extra: { withholding_rate_per_mille: "999" },
+      rows: [ row(description: "랜딩 제작", unit_price: "55000"),
+              row(description: "아이콘 세트", unit_price: "55000") ]
+    )
+    assert_response :unprocessable_entity
   end
 
   test "필수 누락 생성은 422와 한글 오류로 거부된다 (Turbo 규약)" do

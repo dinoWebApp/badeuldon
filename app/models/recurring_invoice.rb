@@ -19,6 +19,8 @@ class RecurringInvoice < ApplicationRecord
   accepts_nested_attributes_for :items, reject_if: :all_blank
 
   validates :day_of_month, presence: true, inclusion: { in: DAY_OF_MONTH_RANGE }
+  # Q57 — nil은 매월 발행 때 만기일 기준 자동, 33은 3.3% 고정(예외 업종)
+  validates :withholding_rate_per_mille, inclusion: { in: [ WithholdingRate::LEGACY_PER_MILLE ] }, allow_nil: true
   # 거래처는 본인 소유만 허용(Invoice.client_must_be_owned와 동일 소유권 격리)
   validate :client_must_be_owned
   validate :must_have_at_least_one_item

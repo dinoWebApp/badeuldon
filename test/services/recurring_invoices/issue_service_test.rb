@@ -137,6 +137,51 @@ class RecurringInvoices::IssueServiceTest < ActiveSupport::TestCase
     end
   end
 
+  # ── Q57 — 발행 때 세율(스케줄 고정값·nil이면 만기일 기준 자동) ──
+
+  test "Q57 — 세율 미지정 스케줄은 발행일 기준 만기일 세율(2027년 발행분 22)을 적용한다" do
+    schedule = create_schedule
+    travel_to(Time.zone.parse("2027-01-10 06:30")) do
+      schedule.update!(next_issue_on: Date.current)
+      result = RecurringInvoices::IssueService.new.call(schedule)
+      assert_equal :issued, result[:result]
+
+      invoice = result[:invoice].reload
+      assert_equal 22, invoice.withholding_rate_per_mille
+      assert_equal 2_200, invoice.withholding_amount
+      assert_equal 107_800, invoice.net_amount
+    end
+  end
+
+  test "Q57 — 세율 미지정 스케줄의 2026년 발행분은 33을 적용한다" do
+    schedule = create_schedule
+    travel_to(Time.zone.parse("2026-12-01 06:30")) do
+      schedule.update!(next_issue_on: Date.current)
+      result = RecurringInvoices::IssueService.new.call(schedule)
+      assert_equal :issued, result[:result]
+
+      invoice = result[:invoice].reload
+      assert_equal 33, invoice.withholding_rate_per_mille
+      assert_equal 3_300, invoice.withholding_amount
+      assert_equal 106_700, invoice.net_amount
+    end
+  end
+
+  test "Q57 — 33 고정 스케줄은 2027년 발행분에도 33을 유지한다" do
+    schedule = create_schedule
+    schedule.update!(withholding_rate_per_mille: 33)
+    travel_to(Time.zone.parse("2027-01-10 06:30")) do
+      schedule.update!(next_issue_on: Date.current)
+      result = RecurringInvoices::IssueService.new.call(schedule)
+      assert_equal :issued, result[:result]
+
+      invoice = result[:invoice].reload
+      assert_equal 33, invoice.withholding_rate_per_mille
+      assert_equal 3_300, invoice.withholding_amount
+      assert_equal 106_700, invoice.net_amount
+    end
+  end
+
   # ── 오늘 외 호출·Job 스캔 ──
 
   test "오늘이 발행일이 아니면 기록 없이 무시한다(멱등)" do

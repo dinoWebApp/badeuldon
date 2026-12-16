@@ -66,8 +66,18 @@
         </div>
         <div class="flex items-start gap-3">
           <%= form.check_box :withholding_enabled, class: "mt-1 size-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600" %>
-          <%= form.label :withholding_enabled, "원천징수(3.3%) 적용", class: "text-sm font-medium text-stone-700" %>
-          <p class="text-xs text-stone-500">프리랜서 지급 건에 해당합니다.</p>
+          <div>
+            <%= form.label :withholding_enabled, "원천징수 표기 적용", class: "text-sm font-medium text-stone-700" %>
+            <p class="text-xs text-stone-500">프리랜서 지급 건에 해당합니다. 세율은 매월 발행되는 청구서의 만기일이 속한 해 기준으로 자동 적용됩니다.</p>
+            <div class="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-stone-700">
+              <%= form.label :withholding_rate_per_mille, class: "flex min-h-11 cursor-pointer items-center gap-2" do %>
+                <%= form.radio_button :withholding_rate_per_mille, "", checked: @schedule.withholding_rate_per_mille.nil? %> 자동(만기일 기준)
+              <% end %>
+              <%= form.label :withholding_rate_per_mille, value: WithholdingRate::LEGACY_PER_MILLE, class: "flex min-h-11 cursor-pointer items-center gap-2" do %>
+                <%= form.radio_button :withholding_rate_per_mille, WithholdingRate::LEGACY_PER_MILLE %> 3.3% 고정
+              <% end %>
+            </div>
+          </div>
         </div>
         <div class="flex items-start gap-3">
           <%= form.check_box :hold_if_unpaid, class: "mt-1 size-4 rounded border-stone-300 text-emerald-700 focus:ring-emerald-600" %>

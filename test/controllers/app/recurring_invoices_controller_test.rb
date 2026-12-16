@@ -199,4 +199,62 @@ class App::RecurringInvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "input[type=checkbox][name='recurring_invoice[withholding_enabled]']:not([checked])", count: 1
   end
+
+  # ── Q57 — 반복 청구 세율(빈 값 = 자동(만기일 기준)·33 = 3.3% 고정·22 고정은 거부) ──
+
+  test "신규 폼은 원천징수 세율 선택지(자동 기본·3.3% 고정)를 보인다 (Q57)" do
+    get new_app_recurring_invoice_path
+    assert_response :ok
+    assert_select "label", text: "원천징수 표기 적용"
+    assert_select "input[type=radio][name='recurring_invoice[withholding_rate_per_mille]'][value=''][checked]", count: 1
+    assert_select "input[type=radio][name='recurring_invoice[withholding_rate_per_mille]'][value='33'][checked]", count: 0
+    assert_select "*", text: /자동\(만기일 기준\)/
+    assert_select "*", text: /3\.3% 고정/
+  end
+
+  test "생성 — 세율 빈 값은 nil(자동)·33은 고정으로 저장되고 22은 422다 (Q57)" do
+    post app_recurring_invoices_path, params: valid_params
+    assert_response :see_other
+    assert_nil RecurringInvoice.order(:id).last.withholding_rate_per_mille
+
+    params = valid_params
+    params[:recurring_invoice][:withholding_rate_per_mille] = "33"
+    post app_recurring_invoices_path, params: params
+    assert_response :see_other
+    assert_equal 33, RecurringInvoice.order(:id).last.withholding_rate_per_mille
+
+    assert_no_difference "RecurringInvoice.count" do
+      params = valid_params
+      params[:recurring_invoice][:withholding_rate_per_mille] = "22"
+      post app_recurring_invoices_path, params: params
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "상세 — 세율 표시는 자동·고정·미적용 3종으로 나뉜다 (Q57)" do
+    auto = RecurringInvoice.create!(
+      user: @user, client: @client, day_of_month: 10, withholding_enabled: true,
+      items_attributes: [ { name: "월정액", quantity: 1, unit_price: 100_000 } ]
+    )
+    get app_recurring_invoice_path(auto)
+    assert_response :ok
+    assert_includes response.body, "원천징수 적용(자동 — 만기일 기준)"
+
+    fixed = RecurringInvoice.create!(
+      user: @user, client: @client, day_of_month: 10, withholding_enabled: true,
+      withholding_rate_per_mille: 33,
+      items_attributes: [ { name: "월정액", quantity: 1, unit_price: 100_000 } ]
+    )
+    get app_recurring_invoice_path(fixed)
+    assert_response :ok
+    assert_includes response.body, "원천징수 적용(3.3% 고정)"
+
+    off = RecurringInvoice.create!(
+      user: @user, client: @client, day_of_month: 10, withholding_enabled: false,
+      items_attributes: [ { name: "월정액", quantity: 1, unit_price: 100_000 } ]
+    )
+    get app_recurring_invoice_path(off)
+    assert_response :ok
+    assert_includes response.body, "원천징수 미적용"
+  end
 end

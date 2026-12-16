@@ -1,6 +1,6 @@
 <%# 영업 직원 대시보드(SALES-6 — /sales). SALES-7 — 모든 @변수는 로그인 본인 rep 스코프로만
     적재됐다(컨트롤러 격리). 결제 총액 그래프는 리포트와 같은 CSS bar chart(bar_height_percent
-    재사용), 수수료는 스냅샷(SalesCommission)이 단일 소스다. 원천징수 3.3%는 지급 시 오프라인
+    재사용), 수수료는 스냅샷(SalesCommission)이 단일 소스다. 원천징수(지급 시기의 세율)는 지급 시 오프라인
     처리 고지(Q24). %>
 <div class="py-4">
   <header>
@@ -62,7 +62,7 @@
       <div class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
         <p class="text-xs font-medium text-stone-500"><%= Date.current.year %>년 수수료 누적 <span class="text-stone-400">(전체 <%= number_with_delimiter(@total_amount) %>원)</span></p>
         <p class="mt-1 text-2xl font-bold tabular-nums text-emerald-900"><%= number_with_delimiter(@year_total) %>원</p>
-        <p class="mt-1 text-xs text-stone-400">지급 시 원천징수 3.3%가 공제됩니다(사업자 소득 신고 기준 — 지급은 별도 이체).</p>
+        <p class="mt-1 text-xs text-stone-400">지급 시 원천징수가 공제됩니다(지급 시기의 세율 — 사업자 소득 신고 기준, 지급은 별도 이체).</p>
       </div>
     </div>
   </section>

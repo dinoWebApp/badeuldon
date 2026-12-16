@@ -347,7 +347,7 @@ class TaxInvoices::IssueServiceTest < ActiveSupport::TestCase
 
   def amounts_for(rows, tax_mode)
     Invoice.compute_amounts(rows.map { |q, p| q * p }, tax_mode: tax_mode,
-                            withholding_enabled: false)
+                            withholding_enabled: false, withholding_rate_per_mille: 33)
            .slice(:subtotal, :tax_amount, :total_amount, :withholding_amount, :net_amount)
   end
 

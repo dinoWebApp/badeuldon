@@ -451,6 +451,20 @@ class ViewerControllerTest < ActionDispatch::IntegrationTest
     assert_select "p", text: "원천징수 3.3%는 제외한 「입금하실 금액」만 입금해 주세요."
   end
 
+  test "원천징수 2.2% 건 뷰어는 저장 세율 라벨로 안내한다 (Q57·INV-2·P1)" do
+    # 발행본은 본문 불변(INV-5)이라 PDF 테스트와 같은 update_columns 스냅샷 우회
+    invoices(:delta_viewed).update_columns(withholding_rate_per_mille: 22,
+                                           withholding_amount: 1_100, net_amount: 53_900)
+    get viewer_path(invoices(:delta_viewed).token), headers: { "User-Agent" => DESKTOP_UA }
+    assert_response :success
+
+    assert_select "dt", text: "원천징수 (공급가액의 2.2%)"
+    assert_select "dd", text: "−1,100원"
+    assert_select "dt", text: "입금하실 금액"
+    assert_select "dd", text: "53,900원"
+    assert_select "p", text: "원천징수 2.2%는 제외한 「입금하실 금액」만 입금해 주세요."
+  end
+
   test "만료·미존재 화면에는 열람 비콘 컨트롤러를 싣지 않는다 (Q36)" do
     get viewer_path("Z" * 43)
     assert_response :not_found

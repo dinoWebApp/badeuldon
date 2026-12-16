@@ -1,23 +1,22 @@
-# 08_run_report — 표면 ① 검색 노출 3건 + 네이버 소유 확인 파일 (2026-12-16) 실행 보고
+# 08_run_report — 원천징수 세율 인하 대응 (3.3% → 2.2%) (2026-12-16) 실행 보고
 
 ## 결과 요약
-- 오케스트레이터 Full·직렬·절약(lite). 승인은 `AskUserQuestion` — "승인 — 배포까지 진행" + 마케팅 문서 3개는 커밋에서 제외(재승인 없음).
-- 구현(Developer-lite 8파일) → Reviewer-lite **APPROVED(지적 0건, Phase 6 생략)** → Tester-lite(테스트 3파일) → 메인이 `landing_controller_test.rb`의 의도치 않은 줄바꿈 삭제 1곳을 복원.
-- 최종 `bin/ci`(2026-12-16 10:54~10:55): rubocop 503파일 0위반 · 젬 권고 0 · importmap 감사 0 · Brakeman 경고 0 · **2,294 runs · 15,021 assertions · 0 failures · 0 errors**. 시스템 테스트 **32 runs · 272 assertions · 0 failures**.
-- 라우트·마이그레이션·부트 영향 변경 없음 — 바뀐 뷰는 통합 테스트가 전부 렌더했다(랜딩·도구 4화면·블로그 허브·카테고리·법적 페이지 3종·글 상세·사이트맵).
+- 오케스트레이터 Full·직렬·절약(lite). 승인은 `AskUserQuestion` — "승인 — 검증 뒤 바로 배포" / 세율 기준 "만기일 기본값 + 회원 선택" / 계산기 이름 "원천징수 계산기" / 함께 할 것 3가지(영업 수수료 안내 문구·반복 청구 세율 고정 선택지·회원 공지 초안) 모두.
+- Developer-lite 3단계(근원·저장 → 입력 경로 → 표시·문구, 구현 29파일 + 신규 3파일) → Reviewer-lite 지적 3건(WARNING) 수정(초안 보정 마이그레이션·반복 청구 검증·계산기 메타 설명) → 재검증 통과 → Tester-lite 2단계(신규 2파일·수정 12파일).
+- 최종 `bin/ci`(2026-12-16 15:27~15:28): rubocop 508파일 0위반 · 젬 권고 0 · importmap 감사 0 · Brakeman 경고 0 · **2,337 runs · 15,272 assertions · 0 failures · 0 errors** · 시드 통과. 시스템 테스트 **32 runs · 272 assertions · 0 failures**(15:30).
+- 메인이 서브에이전트 편집 뒤 삭제 줄을 전부 대조 — 새 필수 인자(`withholding_rate_per_mille`)·`payment_year: "2026"` 핀·옛 문구로 교체된 줄뿐, 의도 밖 변경 없음.
 
-## 산출 테스트(6건 추가·교체)
-- `test/controllers/blog_controller_test.rb` — 사이트맵 정적 9개(lastmod 없음)·글 있는 카테고리만·초안만 있는 카테고리 제외·글은 lastmod 유지 / 글 상세 JSON-LD의 author·publisher `@id`·`url`·`name`·`image`.
-- `test/integration/head_single_render_test.rb` — 랜딩 OG 7종·twitter:card·canonical·JSON-LD 각 1개와 제목·설명 일치 / 공개 9페이지 OG·canonical 각 1개 / 인증 화면·`/app`엔 OG·canonical 없음 / 글 상세 `og:site_name`·`og:locale` 1개.
-- `test/controllers/landing_controller_test.rb` — 랜딩 `@graph` Organization·WebSite 필드·`sameAs` 없음·publisher `@id`.
+## 산출 테스트(43건 추가·교체)
+- `test/models/withholding_rate_test.rb`(신규) — 경계 2026-12-31 → 33·2027-01-01 → 22, nil은 오늘 기준(travel), 라벨·선택지 문구·연도 옵션.
+- `test/models/invoice_test.rb` — 22‰ 산식(1,000,000원 → 22,000원·실수령액 1,078,000원·내림 경계·상한), 만기일 기준 기본값, 명시 선택 우선, 검증(999·"abc" 거부·빈 값은 기본값), 라벨 폴백, `Invoice.new` → `issue!` 직접 발행 경로, 발행 후 불변·초안 재계산, 프리필 재계산 4경로(a~d). 기존 `compute_amounts` 호출은 전부 33 핀.
+- `test/models/recurring_invoice_test.rb`·`test/services/recurring_invoices/issue_service_test.rb` — 스케줄 세율 검증(nil·33 통과·22 거부), 발행 2027년 자동 22·2026년 자동 33·33 고정.
+- `test/services/tools/tax_calculator_service_test.rb` — 기존값 `payment_year: "2026"` 핀, 2027 지급·nil 올해 폴백·빈 값·범위 밖.
+- 컨트롤러·뷰·PDF — `tools_controller_test`(제목·두 지급 시기 금액·기본 선택 경계·옛 명칭 부재), `app/invoices_controller_test`(새 폼 기본 선택·저장 3경로·22 상세), `viewer_controller_test`(22 뷰어), `app/recurring_invoices_controller_test`(폼·생성·상세 3종), `sales/dashboards_controller_test`(세율 숫자 없는 고지), 수금완료·내용증명 PDF 행 제목(`pdftotext`).
+- `test/integration/withholding_rate_mirror_test.rb`(신규 가드) — 청구서 폼 JS의 미러 상수(`year < 2027 ? 33 : 22`)와 계산기 뷰가 `WithholdingRate`로 그리는지.
 
 ## 특기
-- 기본 미리보기 이미지 `public/og-default.png`는 아직 없음 → `og:image`는 `/icon.png?v=1`, `twitter:card`는 `summary`. 파일을 넣으면 자동으로 그 파일·`summary_large_image`로 바뀐다(이미지를 바꿀 때 `SeoHelper::IMAGE_VERSION`을 올린다).
-- `sameAs`(유튜브·인스타그램·네이버 블로그)는 채널 주소가 정해지면 `landing/index.html.erb`의 JSON-LD에 추가한다.
-## 배포·배포 뒤 확인(2026-12-16 10:57~11:05)
-- 커밋 `0ec36f5`(코드·테스트·PRD 14파일)·`eb01f4e`(네이버 소유 확인 파일) push → `bin/kamal deploy` exit 0, 251.7초, 11:01 종료. 새 컨테이너 `badeuldon-web-eb01f4e…`.
-- 공개 응답 — 사이트맵 `<loc>` 9개(정적 lastmod 0) · 랜딩 OG 7·canonical 1·JSON-LD 1·twitter:card `summary`(`og:image` `/icon.png?v=1`) · 도구 4화면·블로그·법적 3페이지 OG 7·canonical 1 · `/session/new`·`/registration/new`·`/app` OG·canonical 0 · 네이버 파일 `HTTP/2 200`(text/html, 본문 일치) · `/up`·`/`·`/sitemap.xml`·`/icon.png` 200.
-- 서버 — 컨테이너 안 소스 대조 일치(`seo_helper.rb`·랜딩·사이트맵·글 상세·naver 파일), 프로세스 5 ruby·1 thruster, 스키마 불변 `20261207030000`, 발행 글 0편, 반복 작업 13, 큐 대기 0(미완료 1건은 12-02 09:00의 옛 기록), Solid Queue Dispatcher·Scheduler·Supervisor·Worker 각 1.
-- 로그 오류 키워드 4줄 — 기동 중 `/up` 프록시 실패 2줄(INFO)·메인 검증이 없는 경로(`/login`)를 요청해 만든 RoutingError 2줄. 실제 오류 아님.
-- 원격 CI 49697248831 success(머리 커밋 `eb01f4e`).
-- 마케팅 문서 3개(`docs/MARKETING_TEAM_PROMPT.md`·`docs/marketing/*`)는 사용자 선택으로 커밋하지 않았다.
+- **날짜 폭탄**: 오늘+30일이 이미 2027년이라 기본 세율은 지금부터 22가 적용된다. 연도가 바뀌며 뒤집히는 단언(계산기 기본 연도·`Date.current + N` 만기일의 금액·라벨)은 전부 `travel_to` 고정 또는 명시적 세율로 묶었다.
+- **마이그레이션 초안 보정**은 개발 DB 사본에서 실행해 확인했다 — 초안(만기일 2027-01-05) → 22, 초안(만기일 2026-12-20) → 33, 발행본(만기일 2027) → 33 그대로.
+- **공포문**: 국가법령정보센터의 소득세법 최신 공포는 법률 제21221호(2025-12-23)이고 제129조 제1항 제3호도 "100분의 3" 그대로다(15:20 확인). 12-02 본회의 통과분은 **아직 공포 전** — 개정 내용(3% → 2%, 2027-01-01 이후 지급분, 예외 업종)은 언론·회계법인 자료에서 일관된다. 배포 뒤 공포가 나면 `app/models/withholding_rate.rb` 한 파일을 다시 대조한다.
+- 계산기 URL에 선택지 밖의 `payment_year`(예: 2028·오타)가 있으면 서버 계산은 올해 기준으로 하지만 라디오는 아무 것도 선택되지 않는다(조작된 URL에서만 생기는 가장자리 — 후속).
+- 프리필 만기일(작성일+30)을 그대로 둔 초안에서 회원이 기본값과 같은 세율을 골랐는지는 구분되지 않는다 — 발행 때 만기일이 재계산되면 세율도 새 만기일 기준으로 바뀐다(2026-12-02 이전에 만든 초안만 해당).

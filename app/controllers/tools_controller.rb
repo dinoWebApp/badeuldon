@@ -22,11 +22,12 @@ class ToolsController < ApplicationController
     )
   end
 
-  # 3.3% 계산기 — 폼+결과 동일 페이지(GET params, 공유 URL 가능).
+  # 원천징수 계산기(Q57) — 폼+결과 동일 페이지(GET params, 공유 URL 가능). 지급 시기(payment_year)를 받고 비어 있으면 올해.
   def tax_calculator
     @amount_raw = params[:amount]
     @vat_included = params[:vat_included]
-    @result = Tools::TaxCalculatorService.call(amount_raw: @amount_raw, vat_included: @vat_included)
+    @payment_year = params[:payment_year].presence || Date.current.year.to_s
+    @result = Tools::TaxCalculatorService.call(amount_raw: @amount_raw, vat_included: @vat_included, payment_year: @payment_year)
   rescue Tools::TaxCalculatorService::InvalidAmount => e
     @calculation_error = e.message unless @amount_raw.blank?
     @result = nil

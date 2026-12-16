@@ -509,7 +509,7 @@
       </div>
       <% if @invoice.withholding_enabled? %>
         <div class="flex items-baseline justify-between gap-4">
-          <dt class="text-orange-600">원천징수 (공급가액의 3.3%)</dt>
+          <dt class="text-orange-600">원천징수 (공급가액의 <%= @invoice.withholding_rate_label %>)</dt>
           <dd class="font-medium tabular-nums text-orange-600">−<%= won(@invoice.withholding_amount) %></dd>
         </div>
         <div class="flex items-baseline justify-between gap-4">
@@ -520,7 +520,7 @@
     </dl>
     <% if @invoice.withholding_enabled? %>
       <p class="mt-4 text-xs leading-relaxed text-stone-400">
-        공급가액의 3.3% 원천징수 후 실수령액 기준으로 안내됩니다.
+        공급가액의 <%= @invoice.withholding_rate_label %> 원천징수 후 실수령액 기준으로 안내됩니다.
       </p>
     <% end %>
   </section>

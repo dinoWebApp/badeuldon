@@ -11,63 +11,64 @@ class InvoiceTest < ActiveSupport::TestCase
     assert_equal(
       { subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
         withholding_amount: 0, net_amount: 110_000 },
-      Invoice.compute_amounts([ 100_000 ], tax_mode: :separate, withholding_enabled: false)
+      Invoice.compute_amounts([ 100_000 ], tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)
     )
   end
 
   test "금액 산식 — 부가세 사사오입 경계(104→10·105→11·정확반 15→2)" do
-    assert_equal 10, Invoice.compute_amounts([ 104 ], tax_mode: :separate, withholding_enabled: false)[:tax_amount]
-    assert_equal 11, Invoice.compute_amounts([ 105 ], tax_mode: :separate, withholding_enabled: false)[:tax_amount]
-    assert_equal 2, Invoice.compute_amounts([ 15 ], tax_mode: :separate, withholding_enabled: false)[:tax_amount]
+    assert_equal 10, Invoice.compute_amounts([ 104 ], tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)[:tax_amount]
+    assert_equal 11, Invoice.compute_amounts([ 105 ], tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)[:tax_amount]
+    assert_equal 2, Invoice.compute_amounts([ 15 ], tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)[:tax_amount]
   end
 
   test "금액 산식 — 포함 모드는 총액을 1.1로 역분해하고 총액을 보존한다" do
     assert_equal(
       { subtotal: 1_000_000, tax_amount: 100_000, total_amount: 1_100_000,
         withholding_amount: 0, net_amount: 1_100_000 },
-      Invoice.compute_amounts([ 1_100_000 ], tax_mode: :included, withholding_enabled: false)
+      Invoice.compute_amounts([ 1_100_000 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)
     )
     # 극소 경계 — 109→공급 99·부가세 10, 11→공급 10·부가세 1, 1→공급 1·부가세 0
-    assert_equal 99, Invoice.compute_amounts([ 109 ], tax_mode: :included, withholding_enabled: false)[:subtotal]
-    assert_equal 109, Invoice.compute_amounts([ 109 ], tax_mode: :included, withholding_enabled: false)[:total_amount]
-    assert_equal 10, Invoice.compute_amounts([ 11 ], tax_mode: :included, withholding_enabled: false)[:subtotal]
-    assert_equal 1, Invoice.compute_amounts([ 11 ], tax_mode: :included, withholding_enabled: false)[:tax_amount]
+    assert_equal 99, Invoice.compute_amounts([ 109 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)[:subtotal]
+    assert_equal 109, Invoice.compute_amounts([ 109 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)[:total_amount]
+    assert_equal 10, Invoice.compute_amounts([ 11 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)[:subtotal]
+    assert_equal 1, Invoice.compute_amounts([ 11 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)[:tax_amount]
     assert_equal({ subtotal: 1, tax_amount: 0, total_amount: 1 },
-                 Invoice.compute_amounts([ 1 ], tax_mode: :included, withholding_enabled: false)
+                 Invoice.compute_amounts([ 1 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)
                         .slice(:subtotal, :tax_amount, :total_amount))
   end
 
   test "금액 산식 — 원천징수는 공급가액의 3.3%를 원 단위 내림한다(결정 #4)" do
     # 경계: 101→3 · 10,000→330 · 33→1 · 1,000→33 · 100→3 · 1→0
     { 101 => 3, 10_000 => 330, 33 => 1, 1_000 => 33, 100 => 3, 1 => 0 }.each do |subtotal, expected|
-      amounts = Invoice.compute_amounts([ subtotal ], tax_mode: :separate, withholding_enabled: true)
+      amounts = Invoice.compute_amounts([ subtotal ], tax_mode: :separate, withholding_enabled: true, withholding_rate_per_mille: 33)
       assert_equal expected, amounts[:withholding_amount],
                    "공급가액 #{subtotal}원의 원천징수 내림 불일치"
     end
   end
 
   test "금액 산식 — 별도·포함 × 원천징수 on/off 4조합(행 합계 110,000)" do
-    separate_off = Invoice.compute_amounts([ 110_000 ], tax_mode: :separate, withholding_enabled: false)
+    separate_off = Invoice.compute_amounts([ 110_000 ], tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)
     assert_equal({ subtotal: 110_000, tax_amount: 11_000, total_amount: 121_000,
                    withholding_amount: 0, net_amount: 121_000 }, separate_off)
 
-    separate_on = Invoice.compute_amounts([ 110_000 ], tax_mode: :separate, withholding_enabled: true)
+    separate_on = Invoice.compute_amounts([ 110_000 ], tax_mode: :separate, withholding_enabled: true, withholding_rate_per_mille: 33)
     assert_equal({ subtotal: 110_000, tax_amount: 11_000, total_amount: 121_000,
                    withholding_amount: 3_630, net_amount: 117_370 }, separate_on)
 
-    included_off = Invoice.compute_amounts([ 110_000 ], tax_mode: :included, withholding_enabled: false)
+    included_off = Invoice.compute_amounts([ 110_000 ], tax_mode: :included, withholding_enabled: false, withholding_rate_per_mille: 33)
     assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
                    withholding_amount: 0, net_amount: 110_000 }, included_off)
 
     # 03 §2 러너 실측값 — 포함+원천 110,000 → 실수령 106,700
-    included_on = Invoice.compute_amounts([ 110_000 ], tax_mode: :included, withholding_enabled: true)
+    included_on = Invoice.compute_amounts([ 110_000 ], tax_mode: :included, withholding_enabled: true, withholding_rate_per_mille: 33)
     assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
                    withholding_amount: 3_300, net_amount: 106_700 }, included_on)
   end
 
   test "금액 산식 — 0원 행은 전 컬럼 0원이다" do
     [ [ :separate, false ], [ :separate, true ], [ :included, false ], [ :included, true ] ].each do |tax_mode, withholding|
-      amounts = Invoice.compute_amounts([ 0, 0 ], tax_mode: tax_mode, withholding_enabled: withholding)
+      amounts = Invoice.compute_amounts([ 0, 0 ], tax_mode: tax_mode, withholding_enabled: withholding,
+                                                withholding_rate_per_mille: 33)
       assert_equal({ subtotal: 0, tax_amount: 0, total_amount: 0,
                      withholding_amount: 0, net_amount: 0 }, amounts)
     end
@@ -75,13 +76,13 @@ class InvoiceTest < ActiveSupport::TestCase
 
   test "금액 산식 — 복수 행 합계와 50행 원천징수 내림이 정확하다" do
     # 3행 Σ130,456 → 부가세 (130456+5)/10 = 13,046
-    amounts = Invoice.compute_amounts([ 43_456, 50_000, 37_000 ], tax_mode: :separate, withholding_enabled: false)
+    amounts = Invoice.compute_amounts([ 43_456, 50_000, 37_000 ], tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)
     assert_equal 13_046, amounts[:tax_amount]
     assert_equal 143_502, amounts[:total_amount]
 
     # 50행 Σ1,275,000 → 원천 내림 42,075·실수령 = 총액 1,402,500 − 42,075 = 1,360,425
     rows = Array.new(50, 25_500)
-    amounts = Invoice.compute_amounts(rows, tax_mode: :separate, withholding_enabled: true)
+    amounts = Invoice.compute_amounts(rows, tax_mode: :separate, withholding_enabled: true, withholding_rate_per_mille: 33)
     assert_equal 1_275_000, amounts[:subtotal]
     assert_equal 42_075, amounts[:withholding_amount]
     assert_equal 1_360_425, amounts[:net_amount]
@@ -90,15 +91,50 @@ class InvoiceTest < ActiveSupport::TestCase
   test "금액 산식 — 상한 조합(수량 10,000×단가 1e9)에서도 64bit 정수로 정확하다" do
     max_row = [ InvoiceItem::MAX_QUANTITY * InvoiceItem::MAX_UNIT_PRICE ]
 
-    separate = Invoice.compute_amounts(max_row, tax_mode: :separate, withholding_enabled: false)
+    separate = Invoice.compute_amounts(max_row, tax_mode: :separate, withholding_enabled: false, withholding_rate_per_mille: 33)
     assert_equal({ subtotal: 10_000_000_000_000, tax_amount: 1_000_000_000_000,
                    total_amount: 11_000_000_000_000, withholding_amount: 0,
                    net_amount: 11_000_000_000_000 }, separate)
 
-    included_on = Invoice.compute_amounts(max_row, tax_mode: :included, withholding_enabled: true)
+    included_on = Invoice.compute_amounts(max_row, tax_mode: :included, withholding_enabled: true, withholding_rate_per_mille: 33)
     assert_equal({ subtotal: 9_090_909_090_909, tax_amount: 909_090_909_091,
                    total_amount: 10_000_000_000_000, withholding_amount: 299_999_999_999,
                    net_amount: 9_700_000_000_001 }, included_on)
+  end
+
+  # ── Q57 원천징수 세율(WithholdingRate — 22‰ 산식) ──
+
+  test "금액 산식 — 22‰은 공급가액의 2.2%를 원 단위 내림한다(Q57)" do
+    # 경계: 101→2 · 10,000→220 · 45→0 · 46→1 · 1,000→22 · 100→2 · 1→0
+    { 101 => 2, 10_000 => 220, 45 => 0, 46 => 1, 1_000 => 22, 100 => 2, 1 => 0 }.each do |subtotal, expected|
+      amounts = Invoice.compute_amounts([ subtotal ], tax_mode: :separate, withholding_enabled: true,
+                                                withholding_rate_per_mille: 22)
+      assert_equal expected, amounts[:withholding_amount],
+                   "공급가액 #{subtotal}원의 원천징수(22‰) 내림 불일치"
+    end
+  end
+
+  test "금액 산식 — 22‰ 별도·포함·상한·off 조합(Q57)" do
+    separate_on = Invoice.compute_amounts([ 1_000_000 ], tax_mode: :separate, withholding_enabled: true,
+                                                   withholding_rate_per_mille: 22)
+    assert_equal({ subtotal: 1_000_000, tax_amount: 100_000, total_amount: 1_100_000,
+                   withholding_amount: 22_000, net_amount: 1_078_000 }, separate_on)
+
+    included_on = Invoice.compute_amounts([ 110_000 ], tax_mode: :included, withholding_enabled: true,
+                                                  withholding_rate_per_mille: 22)
+    assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
+                   withholding_amount: 2_200, net_amount: 107_800 }, included_on)
+
+    max_row = [ InvoiceItem::MAX_QUANTITY * InvoiceItem::MAX_UNIT_PRICE ]
+    max_on = Invoice.compute_amounts(max_row, tax_mode: :included, withholding_enabled: true,
+                                              withholding_rate_per_mille: 22)
+    assert_equal 199_999_999_999, max_on[:withholding_amount]
+    assert_equal 9_800_000_000_001, max_on[:net_amount]
+
+    off = Invoice.compute_amounts([ 1_000_000 ], tax_mode: :separate, withholding_enabled: false,
+                                          withholding_rate_per_mille: 22)
+    assert_equal 0, off[:withholding_amount]
+    assert_equal 1_100_000, off[:net_amount]
   end
 
   # ── 저장 스냅샷(before_validation :recalculate_amounts) — 컬럼 저장값 검증 ──
@@ -107,6 +143,7 @@ class InvoiceTest < ActiveSupport::TestCase
     invoice = Invoice.create!(invoice_attributes(due_on: Date.current + 30,
                                                  tax_mode: :included,
                                                  withholding: true,
+                                                 withholding_rate: 33,  # Q57 — 기본 세율은 만기일 연도 의존이라 33으로 핀 고정
                                                  rows: [ [ 1, 55_000 ], [ 1, 55_000 ] ]))
     invoice.reload
     assert_equal({ subtotal: 100_000, tax_amount: 10_000, total_amount: 110_000,
@@ -589,12 +626,184 @@ class InvoiceTest < ActiveSupport::TestCase
     assert_not invoice.reload.reminder_cap_reached?               # 자동 상한 집계는 여전히 0
   end
 
+  # ── Q57 — 기본 세율(만기일 연도)·명시 선택·검증·라벨·발행 경로·불변·만기 재계산 연동 ──
+
+  test "기본 세율은 만기일이 속한 해로 정해진다(Q57 — 2026·2027 경계)" do
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      legacy = Invoice.create!(invoice_attributes(due_on: Date.new(2026, 12, 20), withholding: true,
+                                                  rows: [ [ 1, 1_000_000 ] ]))
+      assert_equal 33, legacy.reload.withholding_rate_per_mille
+      assert_equal 33_000, legacy.withholding_amount
+      assert_equal 1_067_000, legacy.net_amount
+
+      reduced = Invoice.create!(invoice_attributes(due_on: Date.new(2027, 1, 5), withholding: true,
+                                                   rows: [ [ 1, 1_000_000 ] ]))
+      assert_equal 22, reduced.reload.withholding_rate_per_mille
+      assert_equal 22_000, reduced.withholding_amount
+      assert_equal 1_078_000, reduced.net_amount
+
+      off = Invoice.create!(invoice_attributes(due_on: Date.new(2027, 1, 5), withholding: false,
+                                               rows: [ [ 1, 1_000_000 ] ]))
+      assert_equal 22, off.reload.withholding_rate_per_mille   # 원천징수 off여도 세율은 저장된다
+      assert_equal 0, off.withholding_amount
+    end
+  end
+
+  test "명시 선택 세율은 만기일 기본값보다 우선한다(Q57)" do
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      legacy_chosen = Invoice.create!(invoice_attributes(due_on: Date.new(2027, 1, 5), withholding: true,
+                                                         withholding_rate: 33, rows: [ [ 1, 1_000_000 ] ]))
+      assert_equal 33, legacy_chosen.reload.withholding_rate_per_mille
+      assert_equal 33_000, legacy_chosen.withholding_amount
+      assert_equal 1_067_000, legacy_chosen.net_amount
+
+      reduced_chosen = Invoice.create!(invoice_attributes(due_on: Date.new(2026, 12, 20), withholding: true,
+                                                          withholding_rate: 22, rows: [ [ 1, 1_000_000 ] ]))
+      assert_equal 22, reduced_chosen.reload.withholding_rate_per_mille
+      assert_equal 22_000, reduced_chosen.withholding_amount
+      assert_equal 1_078_000, reduced_chosen.net_amount
+    end
+  end
+
+  test "세율 검증 — 999·\"abc\"는 거부되고 빈 문자열은 만기일 기본값이다(Q57)" do
+    over = Invoice.new(invoice_attributes(due_on: Date.new(2026, 12, 20)))
+    over.withholding_rate_per_mille = 999
+    assert_not over.valid?
+    assert over.errors[:withholding_rate_per_mille].present?
+
+    blank = Invoice.new(invoice_attributes(due_on: Date.new(2026, 12, 20)))
+    blank.withholding_rate_per_mille = ""
+    assert blank.valid?
+    assert_equal 33, blank.withholding_rate_per_mille
+
+    garbage = Invoice.new(invoice_attributes(due_on: Date.new(2026, 12, 20)))
+    garbage.withholding_rate_per_mille = "abc"
+    assert_not garbage.valid?
+  end
+
+  test "세율 라벨 — 저장 세율 표기와 미저장 만기일 폴백(Q57)" do
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      saved = Invoice.create!(invoice_attributes(due_on: Date.new(2027, 1, 5), withholding: true,
+                                                 withholding_rate: 22))
+      assert_equal "2.2%", saved.reload.withholding_rate_label
+
+      legacy_saved = Invoice.create!(invoice_attributes(due_on: Date.new(2026, 12, 20)))
+      assert_equal "3.3%", legacy_saved.reload.withholding_rate_label
+    end
+
+    fallback = Invoice.new(due_on: Date.new(2027, 1, 5))
+    assert_equal "2.2%", fallback.withholding_rate_label
+  end
+
+  test "Invoice.new → issue! 직접 발행 경로도 만기일 기준 기본 세율을 적용한다(Q57·반복 청구와 같은 경로)" do
+    travel_to(Time.zone.parse("2026-12-16 10:00")) do
+      invoice = Invoice.new(invoice_attributes(due_on: Date.new(2027, 1, 15), withholding: true,
+                                               rows: [ [ 1, 1_000_000 ] ]))
+      assert invoice.issue!, -> { invoice.errors.full_messages.join(", ") }
+      invoice.reload
+      assert_equal 22, invoice.withholding_rate_per_mille
+      assert_equal 22_000, invoice.withholding_amount
+      assert_equal 1_078_000, invoice.net_amount
+      assert_equal Date.new(2027, 1, 15), invoice.due_on
+    end
+  end
+
+  test "발행 후 세율은 불변이고 초안은 세율 변경 시 금액이 재계산된다(Q57·INV-5)" do
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      issued = create_and_issue!(due_on: Date.new(2027, 1, 5), withholding: true,
+                                 withholding_rate: 33, rows: [ [ 1, 1_000_000 ] ])
+      assert_equal 33, issued.withholding_rate_per_mille
+      assert_raises(ActiveRecord::RecordNotSaved) do
+        issued.update!(withholding_rate_per_mille: 22)
+      end
+      assert_equal 33, issued.reload.withholding_rate_per_mille
+
+      draft = Invoice.create!(invoice_attributes(due_on: Date.new(2027, 1, 5), withholding: true,
+                                                 withholding_rate: 33, rows: [ [ 1, 1_000_000 ] ]))
+      assert_equal 33, draft.withholding_rate_per_mille
+      assert_equal 33_000, draft.withholding_amount
+      draft.update!(withholding_rate_per_mille: 22)
+      assert_equal 22, draft.reload.withholding_rate_per_mille
+      assert_equal 22_000, draft.withholding_amount
+
+      kept = Invoice.create!(invoice_attributes(due_on: Date.new(2027, 1, 5), withholding: true,
+                                                withholding_rate: 33, rows: [ [ 1, 1_000_000 ] ]))
+      kept.update!(bank_name: "신한은행")
+      assert_equal 33, kept.reload.withholding_rate_per_mille   # 재저장해도 기본값이 덮어쓰지 않는다
+      assert_equal 33_000, kept.withholding_amount
+    end
+  end
+
+  test "프리필 만기일이 발행일+30으로 재계산되면 세율도 새 만기일 기준으로 다시 정해진다(Q57-a)" do
+    invoice = nil
+    travel_to(Time.zone.parse("2026-11-20 10:00")) do
+      invoice = Invoice.create!(invoice_attributes(due_on: Date.current + 30, withholding: true,
+                                                   rows: [ [ 1, 1_000_000 ] ]))  # 프리필 2026-12-20·기본 33
+    end
+    travel_to(Time.zone.parse("2027-01-05 10:00")) do
+      assert invoice.issue!, -> { invoice.errors.full_messages.join(", ") }
+      invoice.reload
+      assert_equal Date.new(2027, 2, 4), invoice.due_on
+      assert_equal 22, invoice.withholding_rate_per_mille
+      assert_equal 22_000, invoice.withholding_amount
+      assert_equal 1_078_000, invoice.net_amount
+    end
+  end
+
+  test "프리필 재계산 때 회원이 고른 33은 유지된다(Q57-b)" do
+    invoice = nil
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      invoice = Invoice.create!(invoice_attributes(due_on: Date.current + 30, withholding: true,
+                                                   withholding_rate: 33, rows: [ [ 1, 1_000_000 ] ]))  # 프리필 2027-01-14
+    end
+    travel_to(Time.zone.parse("2026-12-20 10:00")) do
+      assert invoice.issue!, -> { invoice.errors.full_messages.join(", ") }
+      invoice.reload
+      assert_equal Date.new(2027, 1, 19), invoice.due_on
+      assert_equal 33, invoice.withholding_rate_per_mille
+      assert_equal 33_000, invoice.withholding_amount
+      assert_equal 1_067_000, invoice.net_amount
+    end
+  end
+
+  test "프리필 재계산 때 기본값 세율은 새 만기일 기준으로 다시 정해진다(Q57-c)" do
+    invoice = nil
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      invoice = Invoice.create!(invoice_attributes(due_on: Date.current + 30, withholding: true,
+                                                   rows: [ [ 1, 1_000_000 ] ]))  # 프리필 2027-01-14·기본 22
+    end
+    travel_to(Time.zone.parse("2026-12-20 10:00")) do
+      assert invoice.issue!, -> { invoice.errors.full_messages.join(", ") }
+      invoice.reload
+      assert_equal Date.new(2027, 1, 19), invoice.due_on
+      assert_equal 22, invoice.withholding_rate_per_mille
+      assert_equal 22_000, invoice.withholding_amount
+    end
+  end
+
+  test "수동 만기일은 프리필 재계산 대상이 아니고 세율도 생성 때 값이 유지된다(Q57-d)" do
+    invoice = nil
+    travel_to(Time.zone.parse("2026-12-15 10:00")) do
+      invoice = Invoice.create!(invoice_attributes(due_on: Date.new(2026, 12, 28), withholding: true,
+                                                   rows: [ [ 1, 1_000_000 ] ]))  # 기본 33
+    end
+    travel_to(Time.zone.parse("2026-12-20 10:00")) do
+      assert invoice.issue!, -> { invoice.errors.full_messages.join(", ") }
+      invoice.reload
+      assert_equal Date.new(2026, 12, 28), invoice.due_on
+      assert_equal 33, invoice.withholding_rate_per_mille
+      assert_equal 33_000, invoice.withholding_amount
+    end
+  end
+
   private
 
   # 발행 가능한 최소 속성 — user·client·만기일·품목 행(수량·단가). due_on은 명시값(프리필 재계산과 구분).
+  # withholding_rate는 nil이 아닐 때만 withholding_rate_per_mille로 전달한다(미지정 = 만기일 기준 기본값).
   def invoice_attributes(due_on:, rows: [ [ 1, 100_000 ] ], tax_mode: :separate,
-                         withholding: false, user: users(:gamma), client: clients(:gamma_main))
-    {
+                         withholding: false, withholding_rate: nil,
+                         user: users(:gamma), client: clients(:gamma_main))
+    attrs = {
       user: user, client: client, due_on: due_on, tax_mode: tax_mode,
       withholding_enabled: withholding,
       issuer_display_name: user.display_name.presence || "테스트발행자",
@@ -603,6 +812,8 @@ class InvoiceTest < ActiveSupport::TestCase
         [ index.to_s, { description: "품목#{index + 1}", quantity: quantity.to_s, unit_price: unit_price.to_s } ]
       end
     }
+    attrs[:withholding_rate_per_mille] = withholding_rate unless withholding_rate.nil?
+    attrs
   end
 
   def create_and_issue!(**options)

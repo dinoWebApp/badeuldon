@@ -53,6 +53,21 @@ class RecurringInvoiceTest < ActiveSupport::TestCase
     assert schedule.errors[:base].present?
   end
 
+  test "검증 — 세율은 nil(매월 자동)·33 고정만 허용하고 22 고정은 거부된다(Q57)" do
+    auto = build_schedule
+    assert_nil auto.withholding_rate_per_mille
+    assert auto.valid?
+
+    legacy_fixed = build_schedule
+    legacy_fixed.withholding_rate_per_mille = 33
+    assert legacy_fixed.valid?
+
+    reduced_fixed = build_schedule
+    reduced_fixed.withholding_rate_per_mille = 22
+    assert_not reduced_fixed.valid?
+    assert reduced_fixed.errors[:withholding_rate_per_mille].present?
+  end
+
   test "next_issue_on 초기화 — 당월 N일이 남아 있으면 당월에 시작한다" do
     travel_to(Time.zone.parse("2026-11-05 07:00")) do
       schedule = build_schedule(day: 10)

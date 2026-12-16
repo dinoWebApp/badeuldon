@@ -90,7 +90,7 @@
     </table>
     <p class="mt-4 text-xs text-stone-500">
       부가세 <%= @schedule.tax_mode == "separate" ? "별도" : "포함" %>
-      · 원천징수 <%= @schedule.withholding_enabled ? "적용(3.3%)" : "미적용" %>
+      · 원천징수 <%= @schedule.withholding_enabled ? (@schedule.withholding_rate_per_mille.nil? ? "적용(자동 — 만기일 기준)" : "적용(#{WithholdingRate.label(@schedule.withholding_rate_per_mille)} 고정)") : "미적용" %>
       · 직전 미수금 시 보류 <%= @schedule.hold_if_unpaid ? "설정됨" : "설정 안 함" %>
     </p>
   </section>

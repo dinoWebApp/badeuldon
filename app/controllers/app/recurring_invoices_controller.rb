@@ -102,9 +102,11 @@ class App::RecurringInvoicesController < App::BaseController
   end
 
   def schedule_params
-    params.expect(recurring_invoice: [
-      :client_id, :day_of_month, :tax_mode, :withholding_enabled, :hold_if_unpaid,
+    permitted = params.expect(recurring_invoice: [
+      :client_id, :day_of_month, :tax_mode, :withholding_enabled, :withholding_rate_per_mille, :hold_if_unpaid,
       { items_attributes: [ [ :name, :quantity, :unit_price ] ] }
     ])
+    permitted[:withholding_rate_per_mille] = nil if permitted[:withholding_rate_per_mille].blank?   # Q57 — 빈 값은 자동
+    permitted
   end
 end

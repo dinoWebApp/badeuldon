@@ -1,55 +1,50 @@
-# 01_plan.md — 표면 ① 검색 노출 3건 + 네이버 소유 확인 파일 (2026-12-16)
+# 01_plan.md — 원천징수 세율 인하 대응 (3.3% → 2.2%) (2026-12-16)
 
-- 계기: 마케팅 팀 세션 → 개발팀 세션 전달. 원 지시 "화면 수정 제안서(`docs/marketing/2026-12-16-seo-proposals.md`)를 절약모드로 반영하고 배포하라". 운영자가 `public/naverdb8554d1c118dc9f00005c0f6321d22f.html`(10:24)을 넣음.
-- 규모·실행: **Full(직렬) · 절약(lite)** — 구현 파일 8개+라서 Full. 병렬은 불리(블로그 목록·상세·공용 헬퍼 공유) → 순차. Developer-lite(구현만) → Reviewer-lite(필수) → Tester-lite(테스트 전담) → `bin/ci` → 커밋·push·운영 배포.
-- Rule ID: 신규 없음. **SURF-3**(`PRD.md` 330행 — 표면 ①에 "메타 태그·구조화 데이터·SEO 콘텐츠 적용")·**BLOG-2**(370행 — Article 구조화 데이터·사이트맵)·LP-11(355행 — 무료 도구 3종).
+- 계기: 마케팅 팀 세션 → 개발팀 세션 전달(절약 모드). 제안서 `docs/marketing/2026-12-16-withholding-rate-change-proposal.md`. 기한 — **2026-12-31 전 운영 배포**(2027-01-01 이후 지급분부터 적용).
+- 규모·실행: **Full(직렬) · 절약(lite)** — DB 마이그레이션 + 구현 파일 20개+. Developer-lite 3단계로 나눠 위임(D1 근원·저장 → D2 입력 경로 → D3 표시·문구) → Reviewer-lite → Tester-lite 2단계(T1 모델·서비스 → T2 컨트롤러·뷰·PDF·기존 테스트 날짜 폭탄 정리) → `bin/ci` → 커밋·push → 배포.
 
-## 제안서 조각 실행 검증(2026-12-16, test env 읽기 전용)
+## 법 개정 확인 (2026-12-16, 구현 전 직접 확인)
 
-- 라우트 헬퍼 9개 모두 존재: `root tools reminder_generator_tool tax_calculator_tool invoice_template_tool blog terms refund privacy`(+ `blog_category_url`).
-- `BlogPost.published_now.with_category(key).exists?` 정상(status published + category 조건).
-- `content_for(:title)` 조회 값은 헬퍼 안에서 재사용 가능, `content_for :head, x` 여러 번 호출은 누적, `tag.meta(property: "og:…")`는 `<meta property="og:…" content="…">`로 출력돼 배포 뒤 확인 grep과 맞음.
-- `.to_json`은 `< > &`를 `\u003c` 등으로 이미 이스케이프한다 → 글 상세의 `raw(… .to_json)` 패턴을 그대로 준용(새 `raw` 사용처는 랜딩 JSON-LD 상수 1곳).
+- **언론로 확인**: 뉴스1(2026-12-03 "세법 개정안이 전날 국회 본회의를 통과 … 인적용역 원천징수율, 내년 1월 3→2%(일부 소득 제외)")·비건뉴스(2026-12-05 "2027년 1월 1일 이후 지급되는 일정한 인적용역 사업소득 … 3%에서 2% … 3.3%에서 2.2%", "기준은 … 지급일", 예외 — 외국인 프로선수·간편장부대상자 보험판매원·방문판매원·음료품배달판매원 등 현행 세율 유지).
+- **공포문 최종 문언은 아직 못 봄**: 국가법령정보센터 소득세법 개정문 목록(lsId=001565)의 최신 공포는 법률 제21221호(2025-12-23, 연금 관련)로 이 번 개정이 아직 실려 있지 않다. 재경위 보도자료(korea.go.kr)는 인증서 오류로 열지 못했다.
+- 대응: 세율 값·기준일은 `WithholdingRate` 한 곳에 둔다. **배포 직전에 공포문을 다시 확인**하고 다르면 그 한 파일만 고친다. 회원이 폼에서 세율을 고르게 두어 기본값이 달라도 바로잡을 수 있게 한다.
 
-## 변경 파일(구현 — Developer-lite)
+## 설계
 
-1. `app/controllers/sitemaps_controller.rb` — 정적 URL 9개(랜딩·무료 도구 목록·도구 3종·블로그·이용약관·환불·개인정보) + 글이 1편 이상인 카테고리만. 정적 URL의 `lastmod`(매일 오늘 날짜)는 생략, 글은 `updated_at` 유지.
-2. `app/helpers/seo_helper.rb`(신규) — `share_meta_tags(url:)`: `og:type website`·`og:site_name`·`og:locale ko_KR`·`og:title`·`og:description`(그 페이지가 지정한 `:title`·`:description` 재사용)·`og:url`·`og:image` + `canonical` + `twitter:card`. 공용 머리(`layouts/_head.html.erb`)에 넣지 않는다 — 머리는 `/app`·`/b`·`/admin`(noindex)도 같이 쓰므로 페이지별로 명시해 넣는다.
-   - `og:image`: `public/og-default.png`가 있으면 그 파일, 없으면 `/icon.png`(512×512). 둘 다 `?v=` 버전 쿼리. `twitter:card`는 전용 이미지가 있으면 `summary_large_image`, 없으면 `summary`.
-3. `app/views/landing/index.html.erb` — `content_for :head`에 `share_meta_tags(url: root_url)` + Organization·WebSite JSON-LD(`@graph`). `sameAs`는 넣지 않음(채널 주소 없음 — 주소가 정해지면 추가). 제목·설명은 지금 문구 그대로('3분 만에 시작' 포함 — 문구 변경 없음).
-4. `app/views/pages/terms.html.erb`·`refund.html.erb`·`privacy.html.erb` — `share_meta_tags` 1줄씩(canonical 신규).
-5. `app/views/blog/index.html.erb` — 허브·카테고리 두 곳의 canonical 줄을 `share_meta_tags`로 교체.
-6. `app/helpers/tools_helper.rb` — `tools_meta`가 canonical 대신 `share_meta_tags`를 출력(`canonical:` 인자·쿼리 제거 동작 유지).
-7. `app/views/blog/_og_tags.html.erb` — `og:site_name`·`og:locale` 2줄 추가(글 상세는 자체 OG 태그가 있어 그 밖에는 더하지 않음).
-8. `app/views/blog/show.html.erb` — Article JSON-LD: `author`·`publisher`에 `@id`(랜딩과 같은 `…/#organization`)·`url`(이름은 유지), `image`에 글의 OG 이미지(첨부된 경우).
+### A. 단일 출처 — `app/models/withholding_rate.rb`(신규, DB 없는 모듈)
+- `LEGACY_PER_MILLE = 33`(2026-12-31 이전 지급분), `REDUCED_PER_MILLE = 22`(2027-01-01 이후 지급분), `REDUCED_START_ON = Date.new(2027, 1, 1)`, `OPTIONS = [ 33, 22 ].freeze`.
+- `WithholdingRate.per_mille_for(지급일)` → 그 날이 2027-01-01 전이면 33, 아니면 22. `WithholdingRate.label(33)` → "3.3%". `WithholdingRate.option_label(33)` → "2026년 지급분(3.3%)", 22 → "2027년 이후 지급분(2.2%)".
 
-## 테스트(Tester-lite — Full 규모)
+### B. 청구서에 저장 (D1)
+- 마이그레이션(UTC 접두): `invoices.withholding_rate_per_mille` integer `null: false, default: 33` — 기존 행은 모두 3.3%로 계산돼 있어 33이 맞다. `db/schema.rb` 커밋.
+- `Invoice`: `attribute :withholding_rate_per_mille, :integer`(새 행이 nil로 시작하게 — DB 기본값 33이 자동으로 박혀 만기일 기준 판정을 건너뛰지 않게), `before_validation … on: :create`으로 비어 있으면 `WithholdingRate.per_mille_for(due_on)` 부여, `validates … inclusion: { in: WithholdingRate::OPTIONS }`, `compute_amounts(…, withholding_rate_per_mille:)`가 저장된 천분율로 계산(원 단위 내림 그대로), `PROTECTED_CONTENT_COLUMNS`에 추가(발행 후 불변 — INV-5), `withholding_rate_label`.
+- `issue!`의 `reset_due_on_if_prefilled`(만기일이 발행일+30으로 재계산) 때 **세율이 옛 만기일의 기본값 그대로면 새 만기일 기준으로 다시 정한다** — 회원가 다른 값을 골랐으면 건드리지 않는다. (배포 전에 만든 초안이 33으로 채워져 있고 발행 때 만기일이 2027년으로 넘어가는 경우를 막는다.)
+- 반복 청구(운영자 선택 Q4-③): `recurring_invoices.withholding_rate_per_mille` integer **nullable**(nil = 매월 발행 때 만기일 기준 자동). 예외 업종 회원은 "3.3% 고정"을 고른다. `RecurringInvoices::IssueService#build_invoice`에 넘긴다.
 
-- `test/controllers/blog_controller_test.rb`: 사이트맵 정적 9개·글 있는 카테고리만 포함(초안만 있는 카테고리 제외)·정적 URL에 lastmod 없음. 글 상세 JSON-LD의 `@id`·`image`.
-- `test/integration/head_single_render_test.rb`: 랜딩·도구 4화면·블로그 허브·카테고리·법적 페이지 3종의 OG 태그·canonical이 각각 1개, 글 상세 `og:title` 1개 유지, `/app`·뷰어 등 noindex 표면엔 OG 태그 없음.
-- `test/controllers/landing_controller_test.rb`: 랜딩 JSON-LD가 파싱되고 Organization·WebSite 노드가 랜딩과 글 상세에서 같은 `@id`를 가리킴, `sameAs` 없음.
-- 요청 경로에 외부 호출 없음(솔라피·메일·포트원·바로빌 미경유) — 스텁 불필요.
+### C. 입력 경로 (D2)
+- 청구서 폼: 체크 라벨 "원천징수 표기", 체크 시 세율 라디오(위 옵션 라벨) — 서버가 만기일 기준 기본값을 미리 선택. 안내 "입금 예정일(만기일)이 속한 해의 세율이 기본으로 선택됩니다. 세율은 실제 지급일 기준이니 입금 시기에 맞춰 골라 주세요." 폼에서 만기일을 바꾸면 JS가 직접 고르지 않은 동안 기본값을 따라가고, 요약의 "원천징수 (x.x%)" 라벨과 금액(`Math.floor(subtotal * rate / 1000)`)을 함께 바꾼다. `invoice_params`에 세율 추가.
+- 반복 청구 폼: 라벨 "원천징수 표기 적용" + 자동 안내(+ Q4-③ 선택지), 상세 표기.
+- 무료 계산기: "지급 시기" 라디오(두 옵션), 기본값 = 올해, GET param `payment_year`(공유 URL 유지), `Tools::TaxCalculatorService.call(…, payment_year: nil)`, 화면 JS도 선택된 라디오의 천분율로. 이름은 "원천징수 계산기"(Q2) — 주소 `/tools/tax-calculator` 유지.
 
-## 문서
+### D. 표시·문구 (D3)
+- 회원 상세·거래처 뷰어·수금완료 PDF·내용증명 PDF: "3.3%" 고정 문구를 `@invoice.withholding_rate_per_mille`의 라벨로 그린다(저장된 금액은 이미 저장값).
+- 숫자 빼기: 프로필 설정("원천징수 표기 적용"·"원천징수 대상 소득으로 청구합니다"), 랜딩 FAQ ⑧, 블로그 도구 카드·글 CTA·블로그 레이아웃 링크, 도구 목록, 관리자 블로그 폼 태그 예시, 주석(invoice.rb·user.rb·세금계산서 컨트롤러 등).
+- 영업 수수료 안내(Q4-①): "지급 시 원천징수가 공제됩니다(지급 시기의 세율)"로.
 
-- Phase 2: `PRD.md` 330·370행에 구현 보강 한 줄씩(규칙 변경 없음 — 버전·Q 번호 그대로).
-- 배포 뒤: `docs/OPERATIONS_LOG.md`·`AGENTS.md`·`.zcode/progress.json` 리셋.
+### E. PRD (Phase 2 — 오케스트레이터)
+- INV-2(132행) 세율 규칙 보강, AUTH-1.3(103행) "프리랜서 3.3% 해당 여부" → "원천징수 해당 여부", LP-8 ⑧(349행), LP-11(355행 — 계산기 이름·두 세율), SALES-5(311행 — Q4-①), §10에 Q57 행, 헤더 v0.63. VIEW-3(224행)은 숫자가 없어 변경 없음.
 
-## 커밋·배포
+### F. 테스트 (Tester-lite 2단계)
+- T1: `WithholdingRate` 경계(지급일 2026-12-31 → 33, 2027-01-01 → 22 — `travel_to` 고정), `Invoice` 기본값 부여·검증·`compute_amounts`·발행 후 불변·`reset_due_on_if_prefilled` 재판정, 반복 청구 발행 세율·고정 옵션, 계산기 서비스.
+- T2: 컨트롤러·뷰(폼 라디오 기본 선택·요약 문구)·뷰어·PDF 2종·계산기 화면(두 지급 시기·기본값), 기존 테스트의 "3.3%" 문구·계산기 이름 단언 교체.
+- **날짜 폭탄 방지**: 기본값이 "오늘+30일"에 달려 있어 2027-01-01부터 깨질 단언(33,000원·1,067,000원 등)은 전부 명시적 세율 또는 `travel_to` 고정으로 바꾼다. 검증값 — 공급가액 1,000,000원: 33 → 33,000원·1,067,000원, 22 → 22,000원·1,078,000원.
 
-- 커밋 2개(코드+PRD 보강 / 네이버 소유 확인 파일) → push → 원격 CI 확인 → `bin/kamal deploy`(평일 06:05~06:35·09:00~09:35·14:00~14:15 회피) → 배포 뒤 확인.
-- 마케팅 문서(`docs/MARKETING_TEAM_PROMPT.md`·`docs/marketing/*`)는 코드 커밋과 분리가 기본 — 포함 여부는 승인 질의에서 확인.
+### G. 커밋·배포·확인
+- `bin/ci` + 시스템 테스트 → 커밋·push → **공포문 재확인** → 배포(발송 시간대 06:05~06:35·09:00~09:35·14:00~14:15 회피, 마케팅 팀 세션의 관리자 콘솔 블로그 입력 작업이 비어 있는 때) → 스키마 버전·마이그레이션 확인 → 운영 확인: 계산기 두 지급 시기 결과(공개 페이지), 청구서 화면·PDF는 **저장 없이 렌더**해 확인(운영 데이터에 청구서·블로그 글을 만들지 않는다).
+- 범위 밖: 마케팅 문서·운영 블로그 글·관리자 콘솔 세션은 건드리지 않는다.
 
-## 배포 뒤 확인
-
-- `curl -s https://badeuldon.kr/sitemap.xml | grep -o "<loc>" | wc -l` → 9(글 0편).
-- `curl -s https://badeuldon.kr/ | grep -o 'property="og:' | wc -l` → 7, `rel="canonical"` 1, `application/ld+json` 1.
-- `curl -sI https://badeuldon.kr/naverdb8554d1c118dc9f00005c0f6321d22f.html` → 200.
-- 도구·법적 페이지·블로그 목록의 OG·canonical 1개씩, 뷰어·`/app`에 OG 없음.
-
-## 리스크·주의
-
-- 머리 태그 이중 출력(가드 `head_single_render_test`) — `yield :head`는 공용 머리 한 곳.
-- 메신저별 미리보기 모양은 배포 뒤 실제로 붙여넣어 봐야 안다(카카오톡 이미지 최소 200×200 — 아이콘 512 OK).
-- 검색엔진 색인 반영은 1~2주 뒤 확인(이번 작업 범위 밖). 구글·빙·네이버 등록은 운영자 진행 중.
-- `public/` 정적 파일은 1년 캐시 헤더로 나간다 — 네이버 파일 내용은 바뀌지 않는다.
+## 승인 게이트에서 확인하는 것
+1. 승인·배포 범위(검증 뒤 바로 배포 / 커밋·push까지만).
+2. 청구서 기본 세율 기준 — 만기일 기본값 + 회원 선택(권장) / 발행일 고정.
+3. 계산기 이름 — "원천징수 계산기"(권장) / "3.3% 계산기" 유지.
+4. 함께 할 것 — ① 영업 수수료 안내 문구 ② 회원 공지 초안 ③ 반복 청구 "3.3% 고정" 선택지.

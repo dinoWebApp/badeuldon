@@ -96,7 +96,7 @@ module Invoices
       rows = [ [ "공급가액", won(@invoice.subtotal) ],
                [ "부가세", won(@invoice.tax_amount) ] ]
       if @invoice.withholding_enabled?  # INV-2 — 원천징수는 옵션 건에만 표기
-        rows << [ "원천징수(3.3%)", "-#{won(@invoice.withholding_amount)}" ]
+        rows << [ "원천징수(#{@invoice.withholding_rate_label})", "-#{won(@invoice.withholding_amount)}" ]  # Q57 — 저장된 세율
         rows << [ "실수령액", won(@invoice.net_amount) ]
       end
       rows << [ { content: "총액", font_style: :bold }, { content: won(@invoice.total_amount), font_style: :bold } ]

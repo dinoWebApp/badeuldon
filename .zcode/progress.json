@@ -1,12 +1,42 @@
 {
-  "domain": null,
-  "currentPhase": null,
-  "pipelineType": null,
+  "domain": "원천징수 세율 인하 대응(3.3% → 2.2% — INV-2·AUTH-1.3·LP-8·LP-11·SALES-5, 마케팅 팀 제안서 2026-12-16)",
+  "currentPhase": "8",
+  "pipelineType": "Full",
   "context": {
     "lastCompleted": "2026-12-16 표면 ① 검색 노출 3건(사이트맵 정적 9개·SeoHelper#share_meta_tags OG·canonical·랜딩·Article JSON-LD — 마케팅 팀 화면 수정 제안서, SURF-3·BLOG-2) + 네이버 서치어드바이저 소유 확인 파일 — 커밋 0ec36f5·eb01f4e, 11:01 운영 배포 완료(Kamal 251.7초), 운영 확인(사이트맵 9·랜딩 OG 7·JSON-LD 1·네이버 파일 200·스키마 불변), 원격 CI 49697248831 success, bin/ci 2,294 runs 0 failures·시스템 테스트 32 runs 0 failures",
     "nextPending": "사람 몫(검색 노출) — public/og-default.png 1200×630 제작(넣고 배포하면 og:image·summary_large_image로 자동 전환, 교체 때 SeoHelper::IMAGE_VERSION 올림) · 채널 주소 3개(유튜브·인스타그램·네이버 블로그)가 정해지면 랜딩 JSON-LD에 sameAs 추가 · 메신저별 미리보기 실제 확인 · 검색 도구 사이트맵 제출(운영자 진행 중) · 마케팅 문서 3개(docs/MARKETING_TEAM_PROMPT.md·docs/marketing/)는 2026-12-16 기준 미커밋 · 사용자 결정 — 세금계산서 기능을 켠 채로 런칭(실제 발급 성공 경로는 미검증): 첫 실발행이 생기면 운영 MessageLog·TaxInvoice·바로빌 상태로 발급 성공 응답 → 상태 조회 → 승인번호 표시 → 회원 알림 구간을 확인하고, 실패하면 관리자 콘솔 환불(PLAN-9) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존 — 테스트 staff#3은 유지 중)·§7 90·§7 92"
   },
   "phaseHistory": [
+    {
+      "phase": "7",
+      "note": "Tester-lite 2단계 완료 — T1(모델·서비스: WithholdingRate 신규·Invoice 22‰ 산식·기본값·불변·프리필 4경로·반복 청구·계산기 서비스)·T2(컨트롤러·뷰·PDF 행 제목·영업 고지 문구·JS 미러 가드 신규), 신규 2파일·수정 12파일. 메인이 삭제 줄 전부 대조(의도 밖 변경 없음·pdftotext는 CI가 poppler-utils 설치). 전체 bin/rails test 2,337 runs 0 failures → Phase 8 bin/ci(15:27~15:28) rubocop 508 files 0 offenses·젬 권고 0·brakeman 0·2,337 runs 0 failures·시드 통과, 시스템 테스트 32 runs 0 failures(15:30). 날짜 폭탄 정적 점검·마이그레이션 초안 보정은 개발 DB 사본에서 확인(초안 2027 만기 → 22). 공포문 15:20 재확인 — 국가법령정보센터 최신 공포 법률 제21221호(2025-12-23), 12-02 통과분은 아직 공포 전 → 배포 뒤 재대조. 커밋·push 직전",
+      "at": "2026-12-16T15:31:00+09:00"
+    },
+    {
+      "phase": "6",
+      "note": "Reviewer-lite 지적 3건(WARNING) Developer-lite 수정 — ① 배포 전 생성 초안(만기일 2027년)이 33으로 고정되는 문제 → 마이그레이션 20261216055202에 데이터 보정 UPDATE(draft·due_on ≥ 2027-01-01 → 22, reversible dir.up) ② 반복 청구가 22를 저장 가능·상세 표시 고정 → 검증 [LEGACY_PER_MILLE]·표시는 저장값 ③ 계산기 메타 설명 세율 하드코딩 → WithholdingRate 보간. 재검증 rubocop 506 files 0 offenses·zeitwerk OK·brakeman 경고 0(15:09 KST). 메인이 개발 DB 롤백 트랜잭션으로 기댓값 실측(22‰ 22,000·1,078,000, 프리필 초안 11-20 생성 → 이듬해 발행 시 22 재판정, 발행본 세율 변경 RecordNotSaved 차단) → Tester-lite T1(모델·서비스·픽스처) 위임",
+      "at": "2026-12-16T15:17:00+09:00"
+    },
+    {
+      "phase": "4",
+      "note": "Developer-lite D2(폼·JS·반복 청구·계산기)·D3(화면·PDF·문구) 완료 — 내 지시 오류 3곳을 Developer가 점검으로 정정(Stimulus 액션 이름 change->…#dueOnChanged·점검 기댓값·클래스명 오타)하고 422 재렌더의 nil 세율 크래시를 폴백으로 해결. 메인 변경분 대조(삭제 줄 전부 의도된 교체). Phase 4 rubocop 506 files 0·zeitwerk·brakeman 0 → Reviewer-lite 위임",
+      "at": "2026-12-16T15:05:00+09:00"
+    },
+    {
+      "phase": "3",
+      "note": "Developer-lite D1 완료(WithholdingRate·마이그레이션 20261216055202/03·Invoice·RecurringInvoice, rubocop 0·zeitwerk OK·점검 22‰→22,000원/1,078,000원·33‰→33,000원/1,067,000원) — `attribute` 선언만으로는 DB 기본값이 새 행에 박혀 `default: nil`로 정정. 메인이 추가 결함 발견: issue!가 save!(context: :issue)라 on: :create 콜백이 안 돌아 바로 발행하는 경로(반복 청구)의 세율이 nil → D2 지시에 `if: :new_record?` 수정 포함. D2(폼·JS·반복 청구·계산기) 진행 중",
+      "at": "2026-12-16T15:32:00+09:00"
+    },
+    {
+      "phase": "3",
+      "note": "승인('검증 뒤 바로 배포'·만기일 기본값+회원 선택·계산기 이름 '원천징수 계산기'·함께 할 것 3가지 모두) → Phase 2 PRD v0.63(Q57·INV-2·AUTH-1.3·SALES-5·LP-8·LP-11) → Developer-lite D1(WithholdingRate 단일 출처·마이그레이션 2개·Invoice·RecurringInvoice) 진행 중",
+      "at": "2026-12-16T15:20:00+09:00"
+    },
+    {
+      "phase": "awaiting_approval",
+      "note": "마케팅 팀 → 개발팀 세션 전달(절약 모드, 기한 2026-12-31) — 법 개정은 언론 2곳으로 확인(12-02 본회의·2027-01-01 이후 지급분 3%→2%), 공포문은 국가법령정보센터에 아직 없음. _workspace/01_plan.md 보고 후 AskUserQuestion(승인·배포 범위/기준일/계산기 이름/함께 할 것)",
+      "at": "2026-12-16T15:05:00+09:00"
+    },
     {
       "phase": "9",
       "note": "bin/ci 2,294 runs 0 failures·시스템 테스트 32 runs 0 failures → 커밋 0ec36f5(코드·테스트·PRD)·eb01f4e(네이버 파일) push → 10:57~11:01 Kamal 배포(251.7초)·운영 확인(사이트맵 9·랜딩 OG 7·canonical 1·JSON-LD 1·공개 8페이지 OG 7·noindex 화면 0·네이버 파일 200·컨테이너 소스 대조·스키마 불변·반복 작업 13·큐 대기 0) → 원격 CI success → 운영 로그·AGENTS.md 갱신, progress 리셋",
@@ -88,5 +118,5 @@
       "at": "2026-12-15T16:16:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-16T11:12:00+09:00"
+  "lastUpdated": "2026-12-16T15:31:00+09:00"
 }

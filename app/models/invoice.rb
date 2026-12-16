@@ -15,9 +15,7 @@ class Invoice < ApplicationRecord
   TOKEN_URLSAFE_BYTES = 32
   # SHARE-2 — 링크 유효기간: 만기일 후 60일(기본)
   TOKEN_VALIDITY_DAYS_AFTER_DUE = 60
-  # INV-2 — 원천징수 3.3%: 공급가액 기준, 원 단위 내림(결정 #4). 소수 연산을 피하기 위해
-  # 천분율 정수(33/1000)로 산식을 표현한다.
-  WITHHOLDING_RATE_PER_MILLE = 33
+  # INV-2·Q57 — 원천징수 세율의 단일 출처는 WithholdingRate(천분율 33/22 — 지급일 기준).
 
   # INV-6 — 무효 가능 상태 = 발행 계열(초안은 삭제, 수금완료·무효는 종결 상태).
   # 부분입금까지 포함하는 INV-4 발행 분기 전체를 발행 계열로 본다.
@@ -44,7 +42,7 @@ class Invoice < ApplicationRecord
   # INV-5 — 발행 후 본문 불변(모델 레벨 가드). 발행 계열 갱신 시 이 컬럼들과 품목 행의
   # 변경을 차단한다. due_on 재계산은 초안→발행 전이 안에서만 일어나므로 이 가드 대상이 아니다.
   PROTECTED_CONTENT_COLUMNS = %w[
-    client_id due_on tax_mode withholding_enabled issuer_display_name
+    client_id due_on tax_mode withholding_enabled withholding_rate_per_mille issuer_display_name
     bank_name account_number account_holder subtotal tax_amount total_amount
     withholding_amount net_amount
   ].freeze
@@ -71,6 +69,11 @@ class Invoice < ApplicationRecord
   # INV-1 — 부가세 별도/포함
   enum :tax_mode, { separate: 0, included: 1 }, default: :separate
 
+  # Q57 — 적용 원천징수 세율(천분율). DB 기본값 33은 기존 행용이고, 새 행은 nil로 시작해
+  # 만기일이 속한 해의 세율(assign_default_withholding_rate)로 정해지게 한다.
+  attribute :withholding_rate_per_mille, :integer, default: nil
+
+  validates :withholding_rate_per_mille, inclusion: { in: WithholdingRate::OPTIONS }
   validates :due_on, :issuer_display_name, :bank_name, :account_number, :account_holder,
             presence: true
   validate :client_must_be_owned
@@ -91,6 +94,7 @@ class Invoice < ApplicationRecord
 
   normalizes :issuer_display_name, :bank_name, :account_holder, with: ->(value) { value.strip }
 
+  before_validation :assign_default_withholding_rate, if: :new_record?
   before_validation :recalculate_amounts
   before_update :enforce_issued_content_immutable
 
@@ -333,26 +337,37 @@ class Invoice < ApplicationRecord
     [ total_amount - payments_total, 0 ].max
   end
 
+  # Q57 — 저장된 세율의 표기("3.3%"·"2.2%") — 회원 상세·뷰어·PDF 문구가 이 값을 쓴다.
+  # 세율이 아직 비어 있으면(422 재렌더 등) 만기일 기준으로 표기한다.
+  def withholding_rate_label
+    WithholdingRate.label(withholding_rate_per_mille || WithholdingRate.per_mille_for(due_on))
+  end
+
   # 금액 산식(정수 원) — 폼 실시간 요약(invoice_form_controller.js)과 동일 산식을 유지하고
   # 최종값은 서버 계산을 기준으로 한다.
   # - 행 합계 = Σ(수량 × 단가)
   # - 부가세 별도: 공급가액 = 행 합계, 부가세 = 공급가액의 10%(원 단위 반올림 — 사사오입)
   # - 부가세 포함: 청구 총액 = 행 합계, 공급가액 = (총액/1.1) 반올림, 부가세 = 총액 − 공급가액
-  # - 원천징수(INV-2): 공급가액의 3.3% 내림(결정 #4), 실수령액 = 청구 총액 − 원천징수
-  def self.compute_amounts(row_totals, tax_mode:, withholding_enabled:)
+  # - 원천징수(INV-2·Q57): 공급가액 × 적용 세율(천분율 33 또는 22) 내림, 실수령액 = 청구 총액 − 원천징수
+  def self.compute_amounts(row_totals, tax_mode:, withholding_enabled:, withholding_rate_per_mille:)
     rows_sum = row_totals.sum
     separate = tax_mode.to_s == "separate"
 
     subtotal = separate ? rows_sum : (rows_sum * 10 + 5) / 11
     tax_amount = separate ? (subtotal + 5) / 10 : rows_sum - subtotal
     total_amount = subtotal + tax_amount
-    withholding = withholding_enabled ? subtotal * WITHHOLDING_RATE_PER_MILLE / 1000 : 0
+    withholding = withholding_enabled ? subtotal * withholding_rate_per_mille / 1000 : 0
 
     { subtotal: subtotal, tax_amount: tax_amount, total_amount: total_amount,
       withholding_amount: withholding, net_amount: total_amount - withholding }
   end
 
   private
+
+  # Q57 — 새 청구서의 세율이 비어 있으면 만기일이 속한 해의 세율로 정한다(회원이 고른 값은 그대로).
+  def assign_default_withholding_rate
+    self.withholding_rate_per_mille ||= WithholdingRate.per_mille_for(due_on)
+  end
 
   # 거래처는 본인 소유만 허용(소유권 격리 — Client와 동일 원칙)
   def client_must_be_owned
@@ -433,7 +448,10 @@ class Invoice < ApplicationRecord
   def reset_due_on_if_prefilled
     return if created_at.nil? || due_on != created_at.to_date + DEFAULT_DUE_IN_DAYS
 
+    previous_default = WithholdingRate.per_mille_for(created_at.to_date + DEFAULT_DUE_IN_DAYS)
     self.due_on = issued_at.to_date + DEFAULT_DUE_IN_DAYS
+    # Q57 — 세율이 옛 만기일의 기본값 그대로면 새 만기일 기준으로 다시 정한다(회원이 고른 값은 유지).
+    self.withholding_rate_per_mille = WithholdingRate.per_mille_for(due_on) if withholding_rate_per_mille == previous_default
   end
 
   # INV-1 — BD-YYYYMMDD-NNN 일별 순번 채번. 서비스 전역 일별 순번으로 고유 인덱스
@@ -450,7 +468,8 @@ class Invoice < ApplicationRecord
     rows = items.reject(&:marked_for_destruction?)
     amounts = self.class.compute_amounts(
       rows.map { |item| item.quantity.to_i * item.unit_price.to_i },
-      tax_mode: tax_mode, withholding_enabled: withholding_enabled
+      tax_mode: tax_mode, withholding_enabled: withholding_enabled,
+      withholding_rate_per_mille: withholding_rate_per_mille
     )
     assign_attributes(amounts)
   end

@@ -66,7 +66,9 @@ class App::InvoicesController < App::BaseController
   def new
     @invoice = Current.user.invoices.build(
       due_on: Date.current + Invoice::DEFAULT_DUE_IN_DAYS,          # INV-3
+      # Q57 — 폼 프리필 만기일(오늘+30일)이 속한 해의 세율을 기본 선택으로 넘긴다.
       withholding_enabled: Current.user.freelancer?,                # INV-2 프리랜서 기본
+      withholding_rate_per_mille: WithholdingRate.per_mille_for(Date.current + Invoice::DEFAULT_DUE_IN_DAYS),  # Q57 — 만기일이 속한 해의 세율
       bank_name: Current.user.bank_name,                            # 계좌 프로필 프리필
       account_number: Current.user.account_number,
       account_holder: Current.user.account_holder
@@ -409,7 +411,7 @@ class App::InvoicesController < App::BaseController
   def invoice_params
     # expect 중첩 폼 — 임의 키(행 인덱스) 해시를 허용하는 문서형 [[...]] 배열(8.1 검증 실측).
     params.expect(invoice: [
-      :client_id, :due_on, :tax_mode, :withholding_enabled,
+      :client_id, :due_on, :tax_mode, :withholding_enabled, :withholding_rate_per_mille,
       :bank_name, :account_number, :account_holder,
       { items_attributes: [ [ :id, :description, :quantity, :unit_price, :_destroy ] ] }
     ])

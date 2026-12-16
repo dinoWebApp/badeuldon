@@ -52,7 +52,8 @@ class Sales::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_match(/3,960/, response.body, "직전월 스냅샷 금액 — 이번 달 수령 예정 + 당해년 누적")
     assert_match(/지급 예정/, response.body, "pending 상태 배지")
     assert_match(/5,940/, response.body, "전체 누적(3,960 + 1,980) — 과거 연도 포함")
-    assert_match(/원천징수 3\.3%/, response.body, "Q24 오프라인 원천징수 고지")
+    assert_match(/지급 시 원천징수가 공제됩니다/, response.body, "Q24 오프라인 원천징수 고지 — 세율 숫자 없는 문구(Q57)")
+    assert_no_match(/3\.3%/, response.body, "화면 문구에 세율 숫자를 적지 않는다(Q57)")
   end
 
   test "paid 스냅샷은 지급 완료 배지로 표시된다 (SALES-6)" do

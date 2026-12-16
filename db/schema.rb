@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_07_030000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_16_055203) do
   create_table "active_storage_attachments", force: :cascade do |t|
     t.string "name", null: false
     t.string "record_type", null: false
@@ -187,6 +187,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_030000) do
     t.datetime "updated_at", null: false
     t.datetime "reminders_suspended_at"
     t.datetime "sequence_finished_at"
+    t.integer "withholding_rate_per_mille", default: 33, null: false
     t.index ["client_id"], name: "index_invoices_on_client_id"
     t.index ["issue_number"], name: "index_invoices_on_issue_number", unique: true
     t.index ["token"], name: "index_invoices_on_token", unique: true
@@ -345,6 +346,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_07_030000) do
     t.string "last_skip_reason"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "withholding_rate_per_mille"
     t.index ["client_id"], name: "index_recurring_invoices_on_client_id"
     t.index ["last_invoice_id"], name: "index_recurring_invoices_on_last_invoice_id"
     t.index ["user_id", "next_issue_on"], name: "index_recurring_invoices_on_user_id_and_next_issue_on"

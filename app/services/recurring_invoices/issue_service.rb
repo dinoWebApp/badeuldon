@@ -76,6 +76,7 @@ module RecurringInvoices
         due_on: Date.current + DEFAULT_DUE_IN_DAYS,             # INV-3 발행일+30일 준용
         tax_mode: schedule.tax_mode,
         withholding_enabled: schedule.withholding_enabled,
+        withholding_rate_per_mille: schedule.withholding_rate_per_mille,  # Q57 — nil이면 발행 때 만기일 기준(모델이 정한다)
         issuer_display_name: user.display_name,                  # INV-1 발행자 표시명 스냅샷
         bank_name: user.bank_name,                               # 계좌 프로필 스냅샷
         account_number: user.account_number,

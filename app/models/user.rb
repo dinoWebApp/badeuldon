@@ -36,7 +36,7 @@ class User < ApplicationRecord
   # 두 경로가 모두 user.destroy! 를 쓰므로 여기서 한 번에 보장된다.
   before_destroy :archive_payment_records, prepend: true
 
-  # AUTH-1.3 사업자 유형 — 사업자(business)·프리랜서(freelancer, 3.3% 원천징수 해당).
+  # AUTH-1.3 사업자 유형 — 사업자(business)·프리랜서(freelancer, 원천징수 해당).
   # 미선택 허용: 가입 시점엔 결정하지 않고, 프로필 설정(:profile 컨텍스트)에서 필수가 된다.
   enum :business_type, { business: 0, freelancer: 1 }
 

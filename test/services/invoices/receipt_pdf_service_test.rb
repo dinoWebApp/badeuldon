@@ -49,15 +49,24 @@ module Invoices
       assert_equal 2, invoice.items.count
     end
 
-    test "원천징수 옵션 건도 렌더한다 (INV-2)" do
+    test "원천징수 옵션 건도 렌더한다 — 행 제목에 저장 세율 라벨이 나온다 (INV-2·Q57)" do
       invoice = invoices(:delta_paid)
       # fixture는 withholding_enabled: false — 옵션 켬 스냅샷으로 대체 산출(발행 후 본문 불변 INV-5라
       # update_column으로 검증 우회 — 테스트 전용 스냅샷 목적).
-      invoice.update_columns(withholding_enabled: true, withholding_amount: 3_300, net_amount: 106_700)
+      invoice.update_columns(withholding_enabled: true, withholding_amount: 3_300, net_amount: 106_700,
+                             withholding_rate_per_mille: 33)
 
-      pdf = Invoices::ReceiptPdfService.call(invoice: invoice)
+      text = extract_text(Invoices::ReceiptPdfService.call(invoice: invoice))
+      assert_includes text, "원천징수(3.3%)"
+    end
 
-      assert pdf.start_with?("%PDF")
+    test "원천징수 2.2% 건의 수금완료 PDF 행 제목은 원천징수(2.2%)다 (Q57)" do
+      invoice = invoices(:delta_paid)
+      invoice.update_columns(withholding_enabled: true, withholding_amount: 2_200, net_amount: 107_800,
+                             withholding_rate_per_mille: 22)
+
+      text = extract_text(Invoices::ReceiptPdfService.call(invoice: invoice))
+      assert_includes text, "원천징수(2.2%)"
     end
 
     test "마이그레이션 불요 — 서비스는 기존 컬럼만 참조한다" do
@@ -88,6 +97,20 @@ module Invoices
     # Prawn은 TrueType 서브셋을 TrueType 태그로 내장한다 — CFF(CIDFontType0) 혼입 감시.
     assert_match(/\/Subtype \/TrueType/, pdf)
     assert_no_match(/CIDFontType0/, pdf)
+  end
+
+  private
+
+  # pdftotext(로컬 poppler)로 한글 전문을 추출한다 — content_proof_pdf_service_test와 같은 방식.
+  def extract_text(pdf)
+    dir = Dir.mktmpdir
+    path = File.join(dir, "receipt.pdf")
+    File.binwrite(path, pdf)
+    output = IO.popen([ "pdftotext", path, "-" ], &:read)
+    assert $CHILD_STATUS.success?, "pdftotext 실행 실패"
+    output
+  ensure
+    FileUtils.remove_entry(dir) if dir
   end
   end
 end

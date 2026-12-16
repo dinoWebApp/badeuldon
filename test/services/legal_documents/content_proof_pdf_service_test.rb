@@ -103,6 +103,18 @@ module LegalDocuments
       assert_not_includes text, "2026-10-02"
     end
 
+    # Q57 — 원천징수 행 제목은 저장 세율 라벨("원천징수(3.3%)"/"원천징수(2.2%)")을 따른다.
+    test "원천징수 건의 행 제목은 저장 세율 라벨로 나온다 (INV-2·Q57)" do
+      invoice = invoices(:delta_overdue)
+      invoice.update_columns(withholding_enabled: true, withholding_amount: 3_300,
+                             withholding_rate_per_mille: 33, net_amount: invoice.total_amount - 3_300)
+      assert_includes extract_text(ContentProofPdfService.call(invoice: invoice)), "원천징수(3.3%)"
+
+      invoice.update_columns(withholding_amount: 2_200,
+                             withholding_rate_per_mille: 22, net_amount: invoice.total_amount - 2_200)
+      assert_includes extract_text(ContentProofPdfService.call(invoice: invoice)), "원천징수(2.2%)"
+    end
+
     private
 
     # pdftotext(로컬 poppler)로 한글 전문을 추출한다 — 한글 렌더 실측(Q17 계열 검증).
