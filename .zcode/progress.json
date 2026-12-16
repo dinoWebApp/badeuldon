@@ -1,12 +1,22 @@
 {
-  "domain": null,
-  "currentPhase": null,
-  "pipelineType": null,
+  "domain": "무료 도구 3종 소개 문구·결과 화면 CTA 안내 문장 — 안전형 반영(뷰 5파일 문구 10줄, 마케팅 팀 제안서 2026-12-16-tools-copy-proposal.md, LP-11)",
+  "currentPhase": "3",
+  "pipelineType": "Fast",
   "context": {
     "lastCompleted": "2026-12-16 블로그·랜딩 메타 태그 보완(글 og:image 절대 주소·트위터 카드·발행일 태그, public/og-default.png, 랜딩 메타 설명, BlogPost fill_meta_defaults(+publishable? 채움), JSON-LD articleSection·keywords, 관리자 폼 라벨 — Q58·BLOG-2·4·5, PRD v0.64) — 마케팅 팀 메타 태그 제안서, 절약 모드(Full·직렬). 커밋 adaf7a4, 20:18 운영 배포 완료(Kamal 42.0초), 운영 확인(글 og:image https://badeuldon.kr/ 접두·twitter:card summary_large_image 1개·article 발행일 태그·JSON-LD articleSection·keywords·/og-default.png 200·랜딩 새 메타 설명·공개 4페이지 summary_large_image 전환·스키마 불변 20261216055203·반복 작업 13·로그 오류 0), 원격 CI 49784067345 success, bin/ci 2,343 runs 0 failures·시스템 테스트 32 runs 0 failures",
     "nextPending": "세율 인하 후속 — ① 공포문 대조(2027-01-01 전: 국가법령정보센터 소득세법 제129조 — 12-02 본회의 통과분은 2026-12-16 기준 아직 공포 전, 다르면 app/models/withholding_rate.rb와 JS 미러만 수정·재배포) ② 회원 공지 초안은 개발팀 세션이 전달(공포 확인 뒤 관리자 콘솔 공지로 올리는 것은 운영자 몫) ③ 계산기 URL의 선택지 밖 payment_year 가장자리 · 마케팅 팀 — 블로그 초안 4·5 문구 수정·팩트 시트 갱신·가독성 전·후 캡처 보고 · 사람 몫(검색 노출) — 채널 주소 3개 sameAs·메신저별 미리보기 실제 확인(글 미리보기 이미지는 운영자 결정으로 리다이렉트 방식 — 메신저가 따르지 않아 이미지가 빠지면 프록시 방식 검토)·검색 도구 사이트맵 제출(운영자 진행 중) · 랜딩 본문 안내 띠의 '3분' 문구는 메타 설명에서만 빠졌다(남길지는 운영자 결정) · 마케팅 문서(docs/MARKETING_TEAM_PROMPT.md·docs/marketing/)는 2026-12-16 기준 미커밋(커밋에서 제외) · 사용자 결정 — 세금계산서는 켠 채로 런칭(첫 실발행 때 발급 성공 → 승인번호 → 회원 알림 확인, 실패 시 관리자 콘솔 환불) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존)·§7 90·§7 92"
   },
   "phaseHistory": [
+    {
+      "phase": "3",
+      "note": "승인 '승인 — 09:35 뒤 배포까지'(2026-12-17 08:0x). Fast — 메인이 뷰 5파일 문구 10줄을 제안서 표 그대로 수정(글자 단위 대조 통과, app/views에 '자동 독촉' 0건). 로컬 확인(bin/rails server + ego-browser 폭 1280·1024·768·640·560·390·360·320) — 도구 목록 카드 3개는 격자 stretch로 가로 배치에서 높이 모두 189px, 설명 두 줄(한 열에서는 한 줄); 블로그 도구 카드 3개 199.5px(640px에서 세 줄 222.3px)로 버튼 정렬; CTA 안내 문장 3곳 정상 렌더·넘침 0. 관찰 — 도구 목록 가운데 카드의 '바로 사용하기' 줄이 24px 위(굵은 제목이 한 줄이라서 — 제목은 변경 전부터 그렇다), 모바일 블로그 카드 2·3번 설명은 마지막 글자 '구'만 둘째 줄(한글 글자 단위 줄바꿈) → bin/ci·시스템 테스트 진행",
+      "at": "2026-12-17T08:09:37+09:00"
+    },
+    {
+      "phase": "awaiting_approval",
+      "note": "마케팅 팀 → 개발팀 세션 전달(절약 모드, 운영자 결정 2026-12-17 08:0x — 도구 문구 제안서(안전형) 반영). 대상 뷰 5파일 문구 10줄 확인(app/views/tools/index.html.erb 17·24·31·36행, blog/_tool_cards.html.erb 8·10·12행, tools/reminder_generator.html.erb:54, tax_calculator.html.erb:89, invoice_template.html.erb:43) — 옛 문구를 단언하는 테스트 0건(버튼 '무료로 시작하기' 단언만 — 버튼 불변), PRD LP-11은 카드 문구를 인용하지 않아 규칙 변경 없음. 규모 Fast(문구만·기능 변경 없음 — 메인 직접 수정) 간이 플랸 보고 후 AskUserQuestion. 배포는 09:00~09:35 발송 시간대 밖(지시 — 09:35 뒤)",
+      "at": "2026-12-17T08:03:59+09:00"
+    },
     {
       "phase": "9",
       "note": "커밋 adaf7a4(17파일 — 앱 5·public/og-default.png·테스트 6·PRD v0.64·하네스 자산, 마케팅 문서 제외) push → 20:17~20:18 Kamal 배포(42.0초, 발송 시간대 밖)·운영 확인(글 og:image https://badeuldon.kr/ 접두·twitter:card·article 발행일 태그·JSON-LD articleSection·keywords·/og-default.png 200 image/png 32,781바이트·랜딩 제목 유지·새 메타 설명·공개 4페이지 summary_large_image·서버 runner로 메타 자동 채움 동작·스키마 불변·반복 작업 13·로그 오류 0) → 원격 CI 49784067345 success → 운영 로그·AGENTS.md·08_run_report 갱신, progress 리셋. 남은 것(사람) — 메신저별 미리보기 실제 확인·채널 주소 3개 sameAs·검색 도구 사이트맵 제출",
@@ -168,5 +178,5 @@
       "at": "2026-12-15T16:16:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-16T20:25:38+09:00"
+  "lastUpdated": "2026-12-17T08:09:37+09:00"
 }
