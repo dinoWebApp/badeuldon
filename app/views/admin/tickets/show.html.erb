@@ -13,7 +13,7 @@
       </p>
     </div>
     <% status_label, status_class = admin_ticket_status_badge(@ticket) %>
-    <span class="rounded-full px-2 py-0.5 text-xs font-semibold <%= status_class %>"><%= status_label %></span>
+    <span class="rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap <%= status_class %>"><%= status_label %></span>
   </div>
 
   <div class="mt-5 space-y-3">

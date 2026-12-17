@@ -22,8 +22,8 @@
     <thead>
       <tr class="text-left text-xs text-stone-500 border-b border-stone-200">
         <th class="py-2 pr-4">제목</th>
-        <th class="py-2 pr-4">카테고리</th>
-        <th class="py-2 pr-4">상태</th>
+        <th class="py-2 pr-4 whitespace-nowrap">카테고리</th>
+        <th class="py-2 pr-4 whitespace-nowrap">상태</th>
         <th class="py-2 pr-4">발행일</th>
         <th class="py-2"></th>
       </tr>
@@ -33,9 +33,9 @@
         <% status_label, status_class = blog_status_badge(post) %>
         <tr class="border-b border-stone-100 hover:bg-stone-50">
           <td class="py-2 pr-4"><%= post.title %><p class="text-xs text-stone-400">/<%= post.slug %></p></td>
-          <td class="py-2 pr-4"><span class="rounded-full px-2 py-0.5 text-xs font-semibold bg-emerald-50 text-emerald-700"><%= category_label(post.category) %></span></td>
+          <td class="py-2 pr-4"><span class="rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap bg-emerald-50 text-emerald-700"><%= category_label(post.category) %></span></td>
           <td class="py-2 pr-4">
-            <span class="rounded-full px-2 py-0.5 text-xs font-semibold <%= status_class %>"><%= status_label %></span>
+            <span class="rounded-full px-2 py-0.5 text-xs font-semibold whitespace-nowrap <%= status_class %>"><%= status_label %></span>
             <% if post.publish_at.present? && !post.published? %>
               <p class="text-xs text-stone-400">예약: <%= l(post.publish_at, format: :short) %></p>
             <% end %>

@@ -18,6 +18,11 @@ class Admin::BlogPostsControllerTest < ActionDispatch::IntegrationTest
     assert_match "초안 글", response.body
     assert_match "초안", response.body
 
+    # 배지는 한 줄로만 — 줄바꿈 금지 클래스가 없으면 표의 자동 폭 배정이 한글을 글자 단위로 꺾어
+    # "공개" 배지가 '공'/'개' 두 줄로 보였다(2026-12-17 운영). 표 안 배지는 모두 이 클래스를 가져야 한다.
+    assert_select "tbody td span.whitespace-nowrap", text: "초안"
+    assert_select "tbody span.rounded-full:not(.whitespace-nowrap)", count: 0
+
     get admin_blog_posts_path, params: { status: "draft", category: "scripts" }
     assert_response :success
     assert_match "초안 글", response.body
