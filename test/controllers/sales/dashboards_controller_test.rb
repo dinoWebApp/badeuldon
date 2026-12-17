@@ -142,9 +142,11 @@ class Sales::DashboardsControllerTest < ActionDispatch::IntegrationTest
     assert_includes robots, "Disallow: /sales"
   end
 
-  test "가입 폼(공개 표면)은 색인 허용을 유지한다 (SURF-3 역방향 — 리뷰 중점 11)" do
+  # 2026-12-17 운영자 결정으로 가입 폼은 색인에서 뺀다 — 옛 단언(가입 폼 robots 메타 0개)은 뒤집혔다.
+  # 인증 화면의 noindex와 robots.txt 처리는 surf3_indexing_test가 담당한다.
+  test "가입 폼은 noindex 메타를 출력한다 (SURF-3)" do
     get new_registration_path
     assert_response :success
-    assert_select "meta[name=robots]", count: 0
+    assert_select "meta[name=robots][content='noindex, nofollow']", count: 1
   end
 end

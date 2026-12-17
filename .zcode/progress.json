@@ -1,12 +1,27 @@
 {
-  "domain": null,
-  "currentPhase": null,
-  "pipelineType": null,
+  "domain": "인증 화면 noindex·robots.txt 사이트맵 줄 + 도구 카드 줄바꿈 잔여 2곳(마케팅 팀 → 개발팀, 2026-12-17 12:0x — 절약 모드·한 번의 승인 질의)",
+  "currentPhase": "8",
+  "pipelineType": "Fast",
   "context": {
     "lastCompleted": "2026-12-17 관리자 목록 표 배지 줄바꿈 결함 수정(관리자 배지 6곳 — 블로그 목록 카테고리·상태, 공지 목록 중요도·상태, 티켓 목록·상세 상태 — 과 블로그 목록 머리글에 whitespace-nowrap, 컨트롤러 테스트 단언 2줄, ADMIN-10·BLOG-5, PRD 변경 없음) — 사용자 지적(운영 관리자 콘솔 스크린샷), Fast(메인 직접 수정). 커밋 f13fd8f, 10:46 운영 배포 완료(Kamal 63.7초), 운영 확인(컨테이너 안 관리자 뷰 4파일 배지 6곳 nowrap·없는 배지 0·머리글 2·스키마 불변 20261216055203·반복 작업 13·로그 오류 0·공개 페이지 200), 로컬 재현 전/후(tmp/ 일회용 시스템 테스트 — 운영과 같은 글 5건: 상태·카테고리 배지 2줄 → 1줄, 열 폭 [378,114,51,97,166] → [367,121,53,99,166], 넘침 0), 원격 CI 49953050941 success, bin/ci 2,343 runs 0 failures·시스템 테스트 32 runs 0 failures",
     "nextPending": "세율 인하 후속 — ① 공포문 대조(2027-01-01 전: 국가법령정보센터 소득세법 제129조 — 12-02 본회의 통과분은 2026-12-16 기준 아직 공포 전, 다르면 app/models/withholding_rate.rb와 JS 미러만 수정·재배포) ② 회원 공지 초안은 개발팀 세션이 전달(공포 확인 뒤 관리자 콘솔 공지로 올리는 것은 운영자 몫) ③ 계산기 URL의 선택지 밖 payment_year 가장자리 · 마케팅 팀 — 도구 카드 줄바꿈·버튼 정렬 반영분(9f45fe8)의 화면 모양 최종 확인(운영), 블로그 초안 4·5 문구 수정·팩트 시트 갱신·가독성 전·후 캡처 보고 · 관찰(미수정 — 요청 시 반영) — keep-all은 띄어쓰기 단위라 '세 개를'이 '세'/'개를'로 나뉘는 폭이 있고 /tools 640px에서는 3번 카드 보조 문구만 세 줄(높이·버튼 위치는 같음), text-wrap: balance를 모르는 오래된 브라우저에서는 어절 경계 줄바꿈까지만 적용 · 사람 몫(검색 노출) — 채널 주소 3개 sameAs·메신저별 미리보기 실제 확인(글 미리보기 이미지는 운영자 결정으로 리다이렉트 방식 — 메신저가 따르지 않아 이미지가 빠지면 프록시 방식 검토)·검색 도구 사이트맵 제출(운영자 진행 중) · 랜딩 본문 안내 띠의 '3분' 문구는 메타 설명에서만 빠졌다(남길지는 운영자 결정) · 마케팅 문서(docs/MARKETING_TEAM_PROMPT.md·docs/marketing/)는 2026-12-16 기준 미커밋(커밋에서 제외) · 사용자 결정 — 세금계산서는 켠 채로 런칭(첫 실발행 때 발급 성공 → 승인번호 → 회원 알림 확인, 실패 시 관리자 콘솔 환불) · 정리 과제 — 시스템 테스트 헬퍼 dismiss_unread_notice_dialog가 dialog[open]을 보고 있어 div[role=dialog] 팝업과 맞지 않음 · 런칭 뒤 — 관리자 계정 삭제 기능(감사 로그 보존)·§7 90·§7 92"
   },
   "phaseHistory": [
+    {
+      "phase": "8",
+      "note": "bin/ci(12:17~12:18) rubocop 508 files 0 offenses·젬 권고 0·importmap 권고 통과·brakeman 오류 0·2,346 runs 15,351 assertions 0 failures(새 테스트 3건 포함). 시스템 테스트 — 1·2번째 전체 실행이 각 1건 실패(viewer_refusal 수신 거부 summary 클릭 뒤 안내문 미노출 · viewer_test 계좌 복사 버튼 클릭 뒤 '복사됨' 미노출 — 서로 다른 테스트, 둘 다 이번 변경이 건드리지 않는 뷰어 화면의 클릭 효과) → 실패 파일 단독 2회 통과·3번째 전체 실행 32 runs 272 assertions 0 failures(기기 부하 평균 5~6 — zcode-cli·Ego Lite·Logitech 에이전트). 플레이크로 보고 기록, 수정은 요청 때. 커밋(코드·PRD·progress 9파일, 마케팅 문서 제외)·push·원격 CI·운영 배포(14:00 발송 시간대 전) 직전",
+      "at": "2026-12-17T12:23:00+09:00"
+    },
+    {
+      "phase": "3",
+      "note": "승인(AskUserQuestion 12:1x) — robots 처리 'noindex만 — Disallow 3줄 제외' + 승인 범위 '두 작업 모두 배포까지'. Fast — 메인이 직접 수정: ① app/helpers/application_helper.rb NOINDEX_PATH_PREFIXES에 /session·/registration·/passwords 추가(주석 3줄 보강) ② public/robots.txt에 Sitemap 줄 + 인증 경로를 막지 않는 이유 주석(Disallow 3줄은 넣지 않음) ③ layouts/_head.html.erb 주석 보강 ④ test/integration/surf3_indexing_test.rb 인증 new 화면 3개 noindex 단언·접두어 겹침 가드(공개 경로 8개 역방향)·Sitemap 줄 단언·인증 경로 Disallow 부재 단언 ⑤ sales/dashboards_controller_test.rb 가입 폼 색인 허용 단언을 noindex로 뒤집음 ⑥ tools/index.html.erb 17행 세&nbsp;개를·제목줄 3곳 text-balance ⑦ blog/_tool_cards.html.erb 8행 세\\u00a0개를(자동 이스케이프 때문에 엔티티는 글자로 보임) ⑧ PRD SURF-3 구현 확정(2026-12-17) 문장·최종 갱신 날짜(v0.64 유지). 로컬 확인(bin/rails server) — 인증 3화면 noindex 메타 1개씩·랜딩·/blog·/tools 0개, robots.txt Disallow 5줄 그대로 + Sitemap 줄·인증 Disallow 0, /tools 엔티티 1·제목줄 text-balance 3, /blog U+00A0 1·&amp;nbsp; 노출 0. ego-browser 8폭 실측이 제안서 기대표와 일치(/tools 1280·1024·768 첫 설명 '독촉 문구 ⏎ 세 개를 바로 만드는 무료 도구', 셋째 제목 'PDF 청구서 양식을 ⏎ 만들어 드립니다', 390 한 줄, 320 두 줄, /blog 390 한 줄·360·320 두 줄, /tools 가로 배치 세 카드 높이 189·버튼줄 같음, 넘침 0). 관련 테스트 10파일 139 runs 0 failures·rubocop 0 → bin/ci·시스템 테스트 진행. 12:17 KST — 14:00 발송 시간대 전 배포 목표",
+      "at": "2026-12-17T12:17:08+09:00"
+    },
+    {
+      "phase": "awaiting_approval",
+      "note": "마케팅 팀 → 개발팀 세션 전달(절약 모드, 운영자 결정 2026-12-17 12:0x '1 -> 1, 2 -> 1' — 두 제안을 한 번의 승인 질의로). 작업 1(인증 화면 noindex·robots.txt Sitemap 줄, 제안서 docs/marketing/2026-12-17-auth-pages-noindex-proposal.md): app/helpers/application_helper.rb NOINDEX_PATH_PREFIXES에 /session·/registration·/passwords 추가, public/robots.txt에 Sitemap 줄(+Disallow 3줄), test/integration/surf3_indexing_test.rb 단언 보강. 라우트 확인 — 세 접두어 아래에 인증 라우트 12개만 있고 다른 공개 경로와 겹치지 않음. 작업 2(도구 카드 줄바꿈 잔여 2곳, 제안서 docs/marketing/2026-12-17-card-line-break-followup-proposal.md): tools/index.html.erb 17행 세&nbsp;개를·16·23·30행 제목줄 text-balance, blog/_tool_cards.html.erb 8행. 탐침(파일 수정 없음) ① _tool_cards.html.erb의 설명은 루비 문자열이 <%= %> 자동 이스케이프를 거쳐 &nbsp;를 그대로 쓰면 화면에 '세&nbsp;개를'이 글자로 보임 → \u00a0으로 내야 함(보이는 결과 같음) ② sales/dashboards_controller_test.rb:146 '가입 폼은 색인 허용(robots 메타 0개)' 단언이 제안대로면 깨짐 → 새 규칙으로 뒤집어야 함 ③ 인증 화면 3개(/session/new·/registration/new·/passwords/new)가 이미 검색 색인에 제목·설명과 함께 실려 있음 — 구글 공식 문서(block-indexing)는 noindex가 듣기 위해 robots.txt로 차단되지 않아야 하고 차단되면 크롤러가 noindex를 못 보고 검색 결과에 계속 나올 수 있다고 함 → Disallow 3줄은 이미 실린 화면을 색인에 남게 할 수 있어 승인 질의에 선택지로 올림(권고 — noindex 메타 + Sitemap 줄만). 빌드 CSS에 .text-balance 규칙 이미 있음. 규모 Fast(상수 1줄·정적 파일·뷰 글자 몇 개·테스트 보강 — 메인 직접 수정) 플랜 보고 후 AskUserQuestion(질의 2개 — robots 처리·승인 범위). 12:12 KST — 다음 발송 시간대는 14:00~14:15",
+      "at": "2026-12-17T12:12:18+09:00"
+    },
     {
       "phase": "9",
       "note": "커밋 f13fd8f(6파일 — 관리자 뷰 4·테스트 1·progress, 마케팅 문서 제외) 10:43 push → 원격 CI 49953050941 success → 10:44~10:46 Kamal 배포(63.7초, 발송 시간대 밖) → 운영 확인(컨테이너 안 관리자 뷰 4파일 배지 6곳 whitespace-nowrap·없는 배지 0·블로그 목록 머리글 2·프로세스 ruby 5·thruster 1·스키마 불변·반복 작업 13·로그는 기동 중 /up 프록시 실패 2줄뿐·공개 페이지 200) → 운영 로그·AGENTS.md 갱신, progress 리셋. 일회용 재현 테스트(tmp/)는 삭제. 남은 것(사람) — 운영 관리자 콘솔 목록 새로고침 확인",
@@ -213,5 +228,5 @@
       "at": "2026-12-15T16:16:00+09:00"
     }
   ],
-  "lastUpdated": "2026-12-17T10:47:00+09:00"
+  "lastUpdated": "2026-12-17T12:23:00+09:00"
 }

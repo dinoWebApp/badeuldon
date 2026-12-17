@@ -2,9 +2,14 @@
 
 # SURF-3 — 대시보드·청구서 뷰어·관리자 콘솔·영업 직원 표면(F-SALES)은 검색 엔진 수집을
 # 차단한다(랜딩·공개 콘텐츠는 수집 허용).
+# 인증 화면(/session·/registration·/passwords)은 여기서 차단하지 않는다 — 색인 제외는 페이지의
+# noindex 메타가 맡고, 크롤러가 그 메타를 읽어야 색인에서 빠진다(robots 로 막으면 noindex를
+# 못 보고 색인에 남는다 — 2026-12-17 운영자 결정).
 User-agent: *
 Disallow: /app
 Disallow: /b/
 Disallow: /admin
 Disallow: /sales
 Disallow: /card_registrations/
+
+Sitemap: https://badeuldon.kr/sitemap.xml

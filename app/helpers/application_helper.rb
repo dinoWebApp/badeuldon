@@ -1,7 +1,12 @@
 module ApplicationHelper
   # SURF-3 — 검색 색인 금지 표면(/app·/b/*·/admin·/sales — F-SALES 영업 표면 추가).
   # 랜딩(①)·공개 콘텐츠는 색인을 허용한다(noindex 미출력).
-  NOINDEX_PATH_PREFIXES = [ "/app", "/b/", "/admin", "/sales", "/card_registrations/" ].freeze
+  # 인증 화면(/session·/registration·/passwords)도 검색 색인에서 뺀다(2026-12-17 운영자 결정 — 검색
+  # 노출은 표면 ①이 담당한다). 회원이 늘어 로그인 화면을 다시 열 때는 아래에서 그 접두어를 뺀다.
+  # 접두어 매칭(start_with?)이라 같은 글자로 시작하는 공개 경로를 새로 만들 때는 주의한다.
+  NOINDEX_PATH_PREFIXES = [
+    "/app", "/b/", "/admin", "/sales", "/card_registrations/", "/session", "/registration", "/passwords"
+  ].freeze
 
   def noindex?
     NOINDEX_PATH_PREFIXES.any? { |prefix| request.path.start_with?(prefix) }
