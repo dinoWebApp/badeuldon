@@ -34,6 +34,14 @@ class DeployEnvTest < ActiveSupport::TestCase
                  "deploy.yml servers에는 web role만 있어야 한다 — job role은 주석 상태로 둔다"
   end
 
+  test "운영 배포 설정에는 GA4 측정 ID 자리가 있다 (GA4 — 빈 값이면 태그 미출력)" do
+    deploy = load_deploy
+
+    assert deploy.dig("env", "clear").key?("GA_MEASUREMENT_ID"),
+           "deploy.yml env.clear에 GA_MEASUREMENT_ID 키가 있어야 한다 — " \
+           "운영자가 GA4 속성을 만든 뒤 G- ID를 채운다(빈 값이면 태그를 출력하지 않는다)"
+  end
+
   private
 
   def load_deploy

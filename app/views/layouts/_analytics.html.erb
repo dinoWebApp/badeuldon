@@ -1,0 +1,10 @@
+<%# GA4 표준 gtag 스니펫 — _head가 analytics?일 때만 렌더한다(공개 표면·측정 ID 있음).
+    측정 ID는 deploy.yml env.clear의 GA_MEASUREMENT_ID(페이지 소스에 보이는 공개 값 — 운영자가
+    GA4 속성을 만든 뒤 채운다). 이벤트(begin_signup·tool_used)는 제안서 C — 별도 반영 대기. %>
+<script async src="https://www.googletagmanager.com/gtag/js?id=<%= ga_measurement_id %>"></script>
+<script>
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { dataLayer.push(arguments); }
+  gtag("js", new Date());
+  gtag("config", "<%= ga_measurement_id %>");
+</script>

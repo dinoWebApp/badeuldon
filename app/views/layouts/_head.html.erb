@@ -12,6 +12,9 @@
 
 <%= yield :head %>
 
+<%# GA4 방문 측정 — 공개 표면만(analytics? = 측정 ID 있음 && 색인 허용). ID가 비어 있으면 미출력. %>
+<%= render "layouts/analytics" if analytics? %>
+
 <%# 아이콘 갱신 시 v= 쿼리를 올린다 — CF 엣지·브라우저 1년 캐시 무효화(2026-10-16 교체) %>
 <link rel="icon" href="/icon.png?v=20261016" type="image/png">
 <link rel="icon" href="/icon.svg?v=20261016" type="image/svg+xml">
