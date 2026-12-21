@@ -63,7 +63,7 @@ env:
     # 그대로 보이는 공개 값이라 비밀이 아니다). 운영자가 analytics.google.com에서 속성을 만든 뒤
     # G- ID를 채운다 — 빈 값이면 어디에도 태그를 출력하지 않는다(2026-12-21 제안서 A~D 반영분).
     # 값은 test/config/deploy_env_test.rb가 지키고, 태그 출력 규칙은 test/integration/analytics_tag_test.rb가 지킨다.
-    GA_MEASUREMENT_ID: ""
+    GA_MEASUREMENT_ID: "G-0R8W56E1SC"
   secret:
     - RAILS_MASTER_KEY
 
