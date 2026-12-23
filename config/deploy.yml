@@ -80,5 +80,9 @@ volumes:
 asset_path: /rails/public/assets
 
 # arm64 Mac → amd64 서버 크로스 빌드
+# driver: docker — kamal 2.13의 기본(docker-container)은 buildx 빌더가 로컬 Docker의 insecure-registries를
+# 상속하지 못해 100.98.162.61:5000(무인증 HTTP) 푸시가 실패한다. docker 드라이버는 기존처럼 로컬 데몬으로
+# 직접 빌드·푸시한다(단일 arch 전제 — kamal 검증상 docker 드라이버는 다중 arch·캐시·remote를 지원하지 않는다).
 builder:
   arch: amd64
+  driver: docker
