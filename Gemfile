@@ -89,4 +89,4 @@ group :test do
 end
 
 # SEC-4 — 데이터 내보내기(회원별 CSV) 생성
-gem "csv", "~> 3.3"
+gem "csv", "~> 3.4"
